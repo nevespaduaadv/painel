@@ -388,6 +388,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Várias tarefas ao tratar uma publicação</b> (28/11, à tarde): na tela de tratamento, abra quantas tarefas precisar, para pessoas diferentes ou para a mesma. Para intimação de audiência, há um modelo com as quatro tarefas de sempre. ${ir('tratar','Ver Tratar publicação')}.</li>
 <li><b>Adimplência com o escritório na Carteira</b> (28/11): cada cliente mostra a marca verde “adimplente com o escritório” ou vermelha “inadimplente com o escritório”, na lista e no cabeçalho da ficha. A marca vem do Asaas (parcela atrasada) ou do que o Financeiro informar quando o cliente pagou no cartão ou à vista. Toda a equipe vê a marca; valores e cobranças continuam só no Financeiro. Quando um cliente fica inadimplente, o líder da carteira (PF ou PJ) recebe aviso no sino.</li>
 <li><b>Marcar alguém com @</b> (28/11): em qualquer comentário ou descrição, digite ${ui('@')} e escolha a pessoa. Ela recebe um aviso no sino com o link do registro. Vale para tarefas, cartões e pauta de conteúdo, dossiê do cliente, agenda e demais caixas de texto de várias linhas.</li>
 <li><b>Conteúdo para aprovação avisa as sócias</b> (28/11): quando um conteúdo entra na pauta como “aguardando aprovação”, as sócias recebem aviso no sino e uma mensagem no canal do Discord de aprovação.</li>
@@ -756,6 +757,17 @@ ${shot('tratar-cabimento',['Tipo de prazo.','Prazos deste ato (embargos de decla
 <h2>As tarefas que serão abertas</h2>
 ${shot('tratar-cadeia',['Tipo de prazo.','Data de vencimento.','Prazo fatal.','Tarefas que serão abertas, com as datas.','Revisar a peça.','Conferir protocolo.','Preparo: calcular o valor e informar o cliente.'],'Prévia da cadeia')}
 <p>Antes de concluir, a tela mostra toda a cadeia que será criada. As datas seguem a configuração de cada ${ir('tipos-prazo','tipo de prazo')}. A prioridade padrão é Normal.</p>
+<h2>Mais de uma tarefa no mesmo tratamento</h2>
+<p>Abaixo do prazo, em ${ui('Outras tarefas desta publicação')}, use ${ui('+ Adicionar outra tarefa')} quantas vezes precisar. Cada linha tem a tarefa, ${ui('para quem')}, o prazo e a marca de prazo fatal; pode ser a mesma pessoa ou pessoas diferentes. Todas nascem ligadas à publicação, ao processo e ao cliente, junto com a tarefa principal (ou a cadeia, ou a análise). Se alguma linha estiver incompleta, nada é criado.</p>
+<h2>Intimação de audiência</h2>
+<p>Quando a publicação é de audiência, aparece ${ui('Usar o modelo de audiência')} (ou escolha ${ui('Audiência — avisos e comparecimento')} em ${ui('Tipo de prazo')}). Informe a data e a hora da audiência; quando estão no teor, a tela já preenche, para você conferir. Saem quatro tarefas, sem ninguém marcado: o controller escolhe para quem vai cada uma.</p>
+${tabela(['Tarefa','Prazo'],[
+ ['Avisar o cliente da audiência','Dia útil seguinte à publicação'],
+ ['Ciência da audiência','Dia útil seguinte à publicação'],
+ ['Relembrar o cliente da audiência','3 dias úteis antes da audiência'],
+ ['Audiência — realizar e registrar o que foi feito','Dia da audiência, prazo fatal, com a hora']])}
+${regra('A tarefa do dia da audiência só é concluída com o registro do que foi feito: resultado, propostas, acordo e próximos passos.')}
+<p>Datas e títulos podem ser alterados, linhas podem ser removidas e outras tarefas podem ser acrescentadas. O prazo sugerido genérico (15 dias) costuma não se aplicar à intimação de audiência.</p>
 `});
 
 P.push({id:'negociacoes',g:'Jurídico',t:'Negociações',lead:'As negociações com os bancos, em lista ou quadro, por etapa, com alerta de paradas e de acordos que faltam registrar na base.',cam:'Jurídico > Negociações',sys:'negociacoes',quem:'Acordos',kw:'negociações acordo banco kanban quadro etapa parada mover etapa minuta formalizado pagamento pendente base de acordos reserva valores próximo passo',rel:['ficha-negocial','base-acordos','f-acordo'],h:`
