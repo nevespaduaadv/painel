@@ -81,7 +81,7 @@ function renderPerfilV3(v){
     ];
     v.append(el("section",{class:"np-cfg-sec np-form-leitura"},
       el("div",{class:"np-cfg-sh"},el("div",{},el("h2",{},"Dados pessoais e contato"),el("p",{class:"desc"},"Cargo, núcleo e datas de admissão só a administração altera."))),
-      el("dl",{class:"np-perfil-dl"},...props.flatMap(([k,val])=>[el("dt",{},k),el("dd",{},val||el("span",{class:"np-ts-sub"},"—"))])),
+      el("dl",{class:"np-perfil-dl"},...props.map(([k,val])=>el("div",{},el("dt",{},k),el("dd",{},val||el("span",{class:"np-ts-sub"},"—"))))), /* 29/11: rótulo e valor juntos em cada célula da grade (antes desalinhavam) */
       c.bio?el("p",{class:"np-perfil-bio"},c.bio):null
     ));
   }else{

@@ -89,7 +89,7 @@ function renderTelaV3(v){
       el("div",{class:"np-ts-tbl-wrap"},el("table",{class:"np-ts-tbl"},
         el("thead",{},el("tr",{},el("th",{},"Ordem"),el("th",{},"Medida"),el("th",{},"Descrição"),el("th",{},"Situação"),el("th",{class:"r"},""))),
         el("tbody",{},(G.medidas||[]).length?G.medidas.map(m=>el("tr",{},el("td",{class:"np-num"},String(m.ordem)),el("td",{},el("b",{},m.nome),el("div",{class:"np-ts-sub"},m.codigo)),el("td",{class:"np-ts-sub"},m.descricao||"—"),el("td",{},NPUI.marca(m.ativo?"ativa":"inativa",m.ativo?"ok":"muted")),el("td",{class:"r"},NPUI.btn("Editar",{variante:"ghost",onclick:()=>formMedida(m)})))):el("tr",{},el("td",{colspan:5,class:"np-ts-sub"},"Nenhuma medida cadastrada.")))))));
-  }else{
+  }else if(C3.aba==="wf"){   /* 29/11: antes era “else” e a aba Tipos de tarefa mostrava também a tabela de Tipos de prazo */
     v.append(el("section",{class:"np-cfg-sec"},
       el("div",{class:"np-cfg-sh"},el("div",{},el("h2",{},"Tipos de prazo (cadeias)"),el("div",{class:"desc"},"Ao tratar uma publicação com “Gerou prazo”, o tipo abre a cadeia completa em dias úteis a partir do prazo legal.")),novoNaSecao),
       G.wfErro?NPUI.vazio({titulo:"Workflows indisponíveis",texto:G.wfErro}):

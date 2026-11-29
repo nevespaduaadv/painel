@@ -167,7 +167,7 @@ function renderNegCliente(c,host){
     else sec.append(el("div",{style:"display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px"},its.map(n=>el("div",{},el("div",{class:"note",style:"margin-bottom:4px"},NEG_LABEL[n.etapa]),negCard(n,true)))))}
   host.append(sec);
   const m=ok?X.mon.find(x=>x.cliente_id===c.id):null;
-  const mon=el("section",{class:"card section"},el("div",{class:"section-h"},el("div",{},el("h2",{},"Monitoramento processual"),el("div",{class:"note"},"Checagem periódica (Escavador) dos CPFs/CNPJs do cliente, sócios e avalistas.")),el("div",{class:"actions edit-only"},m?el("button",{class:"btn sm",onclick:()=>checar(m)},"Checado hoje"):null,el("button",{class:"btn sm primary",onclick:()=>openMonForm(c.id,m||{})},m?"Editar":"Iniciar monitoramento"))));
+  const mon=el("section",{class:"card section"},el("div",{class:"section-h"},el("div",{},el("h2",{},"Monitoramento processual"),el("div",{class:"note"},"Checagem periódica dos CPFs/CNPJs do cliente, sócios e avalistas.")),el("div",{class:"actions edit-only"},m?el("button",{class:"btn sm",onclick:()=>checar(m)},"Checado hoje"):null,el("button",{class:"btn sm primary",onclick:()=>openMonForm(c.id,m||{})},m?"Editar":"Iniciar monitoramento"))));
   if(ok&&m)mon.append(el("div",{class:"ct-b",style:"padding:0;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"},
     kv("Status",el("span",{class:"pill "+(m.status==="nova_movimentacao"?"e2":m.status==="pausado"?"g":"e1")},MON_STATUS[m.status])),kv("Documentos monitorados",(m.documentos||[]).join(", ")||"—"),kv("Última checagem",m.ultima_checagem?fmtD(parseD(m.ultima_checagem)):"—"),
     kv("Próxima checagem",m.proxima_checagem?el("span",{style:m.checagem_vencida?"color:var(--crit);font-weight:700":""},fmtD(parseD(m.proxima_checagem))):"—"),kv("Responsável",m.responsavel_nome||"—"),kv("Processos ativos",String(m.processos_ativos||0))),
@@ -333,7 +333,7 @@ function renderMonitoramentoV3(v){
   M3.obra=obra;M3.painel=NPUI.painel({obra,label:"Detalhe do monitoramento",onClose:()=>{M3.aberto=null}});
   v.append(obra);
   if(!lista.length){
-    corpo.append(NPUI.vazio({titulo:"Nenhum monitoramento neste filtro",texto:M3.filtro!=="todos"?"Limpe o filtro para ver todos os clientes monitorados.":"Use “+ Iniciar” para acompanhar clientes no Escavador."}));
+    corpo.append(NPUI.vazio({titulo:"Nenhum monitoramento neste filtro",texto:M3.filtro!=="todos"?"Limpe o filtro para ver todos os clientes monitorados.":"Use “+ Iniciar” para acompanhar clientes no monitoramento."}));
     return;
   }
   const ul=el("ul",{class:"np-lst"});
@@ -368,7 +368,7 @@ function renderMonitoramento(){
   const v=$("#view-monitoramento");v.replaceChildren();
   if(negV3()){renderMonitoramentoV3(v);return}
   v.classList.remove("np-v3");
-  v.append(el("div",{class:"head"},el("div",{},el("div",{class:"eyebrow"},"Jurídico"),el("h1",{},"Monitoramento processual"),el("div",{class:"sub"},"Uma linha por cliente: documentos monitorados no Escavador, última e próxima checagem. “Checado hoje” marca a verificação e agenda a próxima para amanhã."))));
+  v.append(el("div",{class:"head"},el("div",{},el("div",{class:"eyebrow"},"Jurídico"),el("h1",{},"Monitoramento processual"),el("div",{class:"sub"},"Uma linha por cliente: documentos monitorados, última e próxima checagem. “Checado hoje” marca a verificação e agenda a próxima para amanhã."))));
   if(!garantir()){v.append(el("div",{class:"note"},"Carregando…"));return}
   const hojeStr=hojeISO();
   const vencidos=X.mon.filter(m=>m.checagem_vencida),novas=X.mon.filter(m=>m.status==="nova_movimentacao");
