@@ -27,7 +27,7 @@ const AREAS = [
 ];
 const ROT_AREA = Object.fromEntries(AREAS.flatMap(([, a]) => a.map(([k, l]) => [k, l])));
 const PAPEL = { admin: "Administradora", colaborador: "Colaborador(a)", cliente: "Cliente (portal)", pendente: "Sem acesso", robo: "Robô" };
-const P = { ok: false, carregando: false, erro: null, gente: [], perfis: [], previstos: [], filtro: "ativos", busca: "", aberta: null, painel: null };
+const P = { ok: false, carregando: false, erro: null, gente: [], perfis: [], previstos: [], logins: new Map(), filtro: "ativos", busca: "", aberta: null, painel: null };
 const admin = () => PP.perfil?.papel === "admin";
 const norm = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -55,11 +55,13 @@ async function carregar(force) {
   if (P.carregando || (P.ok && !force)) return; P.carregando = true; P.erro = null;
   try { window.NPUI?.fotos?.carregar?.(); } catch (_) {}
   try {
-    const [c, p, v] = await Promise.all([
+    const [c, p, v, lg] = await Promise.all([
       SB.from("v_colaboradores").select("*").order("nome"),
       admin() ? SB.from("perfis").select("id,email,nome,papel,acessos,cliente_id").order("email") : { data: [] },
-      admin() ? SB.from("perfis_previstos").select("email,nome,papel,acessos,colaborador_id,aplicado_em") : { data: [] }]);
+      admin() ? SB.from("perfis_previstos").select("email,nome,papel,acessos,colaborador_id,aplicado_em") : { data: [] },
+      admin() ? SB.rpc("pessoas_logins", {}).then((r) => r, () => ({ data: [] })) : { data: [] }]);
     if (c.error) throw c.error;
+    P.logins = new Map(((lg && !lg.error && lg.data) || []).map((x) => [x.id, x]));
     P.perfis = p.data || []; P.previstos = (v.data || []).filter((x) => !x.aplicado_em);
     const porPerfil = new Map(P.perfis.map((x) => [x.id, x]));
     const gente = (c.data || []).filter((x) => !x.fila_cargo_id && !x.conta_teste && !/^(teste|rob[oô]|distribui)/i.test(x.nome || ""))
@@ -80,7 +82,9 @@ const situacao = (g) => {
   if (g.c && g.c.ativo === false) return ["inativo", "Inativo", "muted"];
   const pf = g.perfil;
   if (pf?.papel === "pendente") return ["aguardando", "Aguardando liberação", "att"];
-  if (pf?.papel === "cliente") return ["cliente", "Cliente (portal)", "info"];
+  const nunca = pf && P.logins.has(pf.id) && !P.logins.get(pf.id).ultimo_acesso;
+  if (pf?.papel === "cliente") return nunca ? ["cliente", "Cliente · convite enviado", "att"] : ["cliente", "Cliente (portal)", "info"];
+  if (nunca) return ["convite", "Convite enviado, ainda não entrou", "att"];
   if (pf?.papel === "admin") return ["ativo", "Administradora", "ok"];
   if (pf?.papel === "colaborador") return ["ativo", "Com login", ""];
   if (g.previsto) return ["semlogin", "Pré-cadastrado, ainda não entrou", "att"];
@@ -113,26 +117,26 @@ function render() {
   const topo = v.querySelector(":scope > .np-eq-abas");
   v.replaceChildren(...(topo ? [topo] : [])); v.classList.add("np-v3", "np-pes");
   if (!P.ok) { if (!P.carregando) carregar(); v.append(P.erro ? NPUI.faixaErro({ texto: P.erro, onAcao: () => carregar(true) }) : NPUI.carregando(6)); return; }
-  const grupos = { aguardando: [], ativo: [], semlogin: [], cliente: [], inativo: [] };
+  const grupos = { aguardando: [], ativo: [], convite: [], semlogin: [], cliente: [], inativo: [] };
   const q = norm(P.busca);
   for (const g of P.gente) {
     if (q && !norm([g.nome, g.c?.cargo, g.perfil?.email, g.c?.email].join(" ")).includes(q)) continue;
     grupos[situacao(g)[0]].push(g);
   }
   const n = (k) => grupos[k].length;
-  const FIL = [["ativos", "Equipe", n("ativo") + n("semlogin") + n("aguardando")], ["semlogin", "Sem login", n("semlogin")], ["aguardando", "Aguardando liberação", n("aguardando")], ["cliente", "Clientes", n("cliente")], ["inativo", "Inativos", n("inativo")]].filter(([k, , c]) => k === "ativos" || c);
+  const FIL = [["ativos", "Equipe", n("ativo") + n("convite") + n("semlogin") + n("aguardando")], ["convite", "Convite enviado", n("convite")], ["semlogin", "Sem login", n("semlogin")], ["aguardando", "Aguardando liberação", n("aguardando")], ["cliente", "Clientes", n("cliente")], ["inativo", "Inativos", n("inativo")]].filter(([k, , c]) => k === "ativos" || c);
   if (!FIL.some(([k]) => k === P.filtro)) P.filtro = "ativos";
   const busca = el("input", { type: "search", class: "np-tb-busca", placeholder: "Buscar por nome, cargo ou e-mail…", value: P.busca, "aria-label": "Buscar pessoas",
     oninput: (e) => { P.busca = e.target.value; const pos = e.target.selectionStart; render(); const b = v.querySelector(".np-tb-busca"); if (b) { b.focus(); try { b.setSelectionRange(pos, pos); } catch (_) {} } } });
   v.append(NPUI.toolbar({
-    resumo: NPUI.resumo([{ n: n("ativo"), label: "com acesso", tom: "ok" }, n("semlogin") ? { n: n("semlogin"), label: "sem login", tom: "att" } : null, n("aguardando") ? { n: n("aguardando"), label: "aguardando liberação", tom: "att" } : null].filter(Boolean)),
+    resumo: NPUI.resumo([{ n: n("ativo"), label: "com acesso", tom: "ok" }, n("convite") ? { n: n("convite"), label: "convite enviado", tom: "att" } : null, n("semlogin") ? { n: n("semlogin"), label: "sem login", tom: "att" } : null, n("aguardando") ? { n: n("aguardando"), label: "aguardando liberação", tom: "att" } : null].filter(Boolean)),
     filtros: FIL.map(([k, l, c]) => NPUI.chip({ label: l, n: c, on: P.filtro === k, onclick: () => { P.filtro = k; render(); } })),
     filtrosFixos: [busca],
-    direita: admin() ? [NPUI.btn("+ Pessoa", { variante: "pri", onclick: () => window.PP_EQUIPE?.openColabForm({}) })] : []
+    direita: admin() ? [NPUI.btn("+ Pessoa", { variante: "pri", onclick: (e) => novaPessoa(e.currentTarget) })] : []
   }));
   const obra = el("div", { class: "np-obra" }); const corpo = el("div", { class: "np-corpo" }); obra.append(corpo); v.append(obra);
-  const blocos = P.filtro === "ativos" ? [["aguardando", "Aguardando liberação", "att", "Cadastraram-se e ainda não têm acesso. Abra para liberar."], ["ativo", "Com acesso", "", null], ["semlogin", "Sem login", "att", "Têm ficha, mas ainda não entraram no sistema. Dá para deixar o acesso pronto antes."]]
-    : [[{ semlogin: "semlogin", aguardando: "aguardando", cliente: "cliente", inativo: "inativo" }[P.filtro], FIL.find(([k]) => k === P.filtro)?.[1] || "", "", P.filtro === "inativo" ? "O histórico do que fizeram continua com o nome delas." : null]];
+  const blocos = P.filtro === "ativos" ? [["aguardando", "Aguardando liberação", "att", "Cadastraram-se e ainda não têm acesso. Abra para liberar."], ["ativo", "Com acesso", "", null], ["convite", "Convite enviado", "att", "Receberam o e-mail e ainda não criaram a senha. Abra para reenviar o convite."], ["semlogin", "Sem login", "att", "Têm ficha, mas ainda não têm login. Abra e use “Enviar convite”."]]
+    : [[{ convite: "convite", semlogin: "semlogin", aguardando: "aguardando", cliente: "cliente", inativo: "inativo" }[P.filtro], FIL.find(([k]) => k === P.filtro)?.[1] || "", "", P.filtro === "inativo" ? "O histórico do que fizeram continua com o nome delas." : null]];
   let algum = false;
   for (const [k, tit, tom, ajuda] of blocos) {
     if (!grupos[k].length) continue; algum = true;
@@ -172,10 +176,8 @@ function blocoAcesso(g) {
     fEmpresa.hidden = p !== "cliente"; };
   papel.onchange = ajustar; ajustar();
   const msg = el("p", { class: "np-pes-nota", role: "status" });
-  const salvar = NPUI.btn("Salvar acesso", { variante: "pri", onclick: async (e) => {
-    const b = e.currentTarget; b.disabled = true; msg.textContent = "Salvando…";
+  const gravar = async () => {
     const acessos = Object.keys(chks).filter((k) => chks[k].checked);
-    try {
       if (alvo === "perfil") {
         if (papel.value === "cliente" && !empresa.value) throw new Error("Escolha a empresa do cliente.");
         if (pf.id === PP.perfil?.id && papel.value !== "admin") throw new Error("Você não pode tirar o seu próprio acesso de administradora.");
@@ -186,12 +188,31 @@ function blocoAcesso(g) {
         const { error } = await SB.from("perfis_previstos").upsert({ email, nome: pv?.nome || c.nome, papel: papel.value, acessos, colaborador_id: c?.id || pv?.colaborador_id || null }, { onConflict: "email" });
         if (error) throw error;
       }
-      toast(alvo === "perfil" ? "Acesso salvo" : "Acesso pronto para quando a pessoa entrar"); P.ok = false; await carregar(true);
-    } catch (err) { msg.textContent = err.message?.includes("row-level") ? "Sem permissão para alterar este acesso." : (err.message || "Não foi possível salvar."); b.disabled = false; }
+  };
+  const falhou = (err, b) => { msg.textContent = err.message?.includes("row-level") ? "Sem permissão para alterar este acesso." : (err.message || "Não foi possível salvar."); msg.style.color = "var(--np-crit)"; if (b) b.disabled = false; };
+  const salvar = NPUI.btn("Salvar acesso", { variante: alvo === "perfil" ? "pri" : null, onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true; msg.textContent = "Salvando…"; msg.style.color = "";
+    try { await gravar(); toast(alvo === "perfil" ? "Acesso salvo" : "Acesso pronto para quando a pessoa entrar"); P.ok = false; await carregar(true); } catch (err) { falhou(err, b); }
   } });
-  const cab = pf ? el("p", { class: "np-pes-nota" }, `Login: ${pf.email}. Tarefas, Agenda e Hoje ficam disponíveis para toda a equipe.`)
-    : el("p", { class: "np-pes-nota" }, `Ainda não entrou. Quando se cadastrar com ${pv?.email || c.email}, entra com o perfil e as áreas abaixo.`);
-  return NPUI.secao("Acesso", cab, el("label", { class: "np-pes-linha" }, el("span", {}, "Perfil"), papel), fEmpresa, cargoNota, grade, el("div", { class: "np-pes-linha" }, salvar, msg));
+  const emailAlvo = (pf?.email || pv?.email || c?.email || "").trim().toLowerCase();
+  const login = pf ? P.logins.get(pf.id) : null; const nunca = !!(login && !login.ultimo_acesso);
+  let acoesLogin = [];
+  if (!pf) acoesLogin = [NPUI.btn("Salvar e enviar convite", { variante: "pri", onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true; msg.style.color = ""; msg.textContent = "Salvando o acesso…";
+    try { await gravar(); msg.textContent = "Enviando o convite…"; await convidar(emailAlvo, pv?.nome || c?.nome); toast("Convite enviado para " + emailAlvo); P.ok = false; await carregar(true); } catch (err) { falhou(err, b); }
+  } })];
+  else if (nunca) acoesLogin = [NPUI.btn("Reenviar convite", { onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true; msg.style.color = ""; msg.textContent = "Enviando…";
+    try { await convidar(pf.email, pf.nome); msg.textContent = "Convite reenviado para " + pf.email + "."; toast("Convite reenviado"); } catch (err) { falhou(err, b); }
+  } })];
+  else if (pf.papel !== "pendente") acoesLogin = [NPUI.btn("Enviar link para nova senha", { onclick: async (e) => {
+    const b = e.currentTarget; b.disabled = true; msg.style.color = ""; msg.textContent = "Enviando…";
+    try { await linkSenha(pf.email); msg.textContent = `Link enviado para ${pf.email}. A pessoa abre o e-mail e cria a nova senha.`; toast("Link de nova senha enviado"); } catch (err) { falhou(err, b); }
+  } })];
+  const cab = pf ? el("p", { class: "np-pes-nota" }, nunca ? `Convite enviado para ${pf.email}${login.convidado_em ? " em " + fmtD(new Date(login.convidado_em)) : ""}; ainda não entrou. O link do e-mail vale por 24 horas: se venceu, reenvie.`
+      : `Login: ${pf.email}${login?.ultimo_acesso ? " · último acesso em " + fmtD(new Date(login.ultimo_acesso)) : ""}. Tarefas, Agenda e Hoje ficam disponíveis para toda a equipe.`)
+    : el("p", { class: "np-pes-nota" }, `Ainda não tem login. Marque o acesso e envie o convite para ${emailAlvo}: a pessoa recebe um e-mail, clica no link e cria a própria senha.`);
+  return NPUI.secao("Acesso", cab, el("label", { class: "np-pes-linha" }, el("span", {}, "Perfil"), papel), fEmpresa, cargoNota, grade, el("div", { class: "np-pes-linha" }, salvar, ...acoesLogin), msg);
 }
 
 function blocoResp(g) {
@@ -232,6 +253,57 @@ function ativar(g, sim) {
       if (!sim && temLogin && g.perfil.papel !== "admin") await SB.from("perfis").update({ papel: "pendente" }).eq("id", g.perfil.id);
       toast(sim ? "Pessoa reativada" : "Pessoa desativada"); P.ok = false; carregar(true); window.PP_EQUIPE?.recarregar?.();
     } });
+}
+
+/* ---------- convite e senha ---------- */
+const PAINEL = () => location.origin + location.pathname;
+async function convidar(email, nome) {
+  if (!email) throw new Error("Esta pessoa não tem e-mail. Informe em “Editar dados”.");
+  const session = (await SB.auth.getSession()).data.session;
+  let r; try { r = await fetch(SB_URL + "/functions/v1/convite", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + session?.access_token }, body: JSON.stringify({ email, nome: nome || "", redirect: PAINEL() }) }); }
+  catch (_) { throw new Error("Sem conexão com o servidor de convites. Tente de novo."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.ok === false) throw new Error(j.erro || (r.status === 404 ? "O envio de convites ainda não está ligado no servidor." : "Não foi possível enviar o convite (HTTP " + r.status + ")."));
+  return j;
+}
+async function linkSenha(email) {
+  const { error } = await SB.auth.resetPasswordForEmail(email, { redirectTo: PAINEL() });
+  if (error) throw new Error(/rate|seconds/i.test(error.message) ? "Aguarde um minuto antes de enviar outro link para este e-mail." : "Não foi possível enviar o link: " + error.message);
+}
+
+/* ---------- cadastrar pessoa (ficha + acesso + convite, num passo) ---------- */
+function novaPessoa(origem) {
+  const nome = el("input", { type: "text", autocomplete: "off" }), email = el("input", { type: "email", autocomplete: "off", placeholder: "nome@…" });
+  const tipo = el("select", {}, el("option", { value: "equipe" }, "Equipe do escritório"), el("option", { value: "cliente" }, "Cliente (portal do cliente)"));
+  const papel = el("select", {}, el("option", { value: "colaborador" }, PAPEL.colaborador), el("option", { value: "admin" }, PAPEL.admin));
+  const clientes = (S.clientes || []).slice().sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+  const empresa = el("select", {}, el("option", { value: "" }, "— escolha —"), ...clientes.map((x) => el("option", { value: x.id }, x.nome)));
+  const chks = {};
+  const grade = el("div", { class: "f full np-pes-areas" }, el("label", {}, "Áreas que a pessoa acessa"), ...AREAS.map(([tit, itens]) => el("fieldset", {}, el("legend", {}, tit), ...itens.map(([k, l, d]) => {
+    const i = el("input", { type: "checkbox" }); chks[k] = i; return el("label", { class: "np-pes-area" }, i, el("b", {}, l), el("small", {}, d)); }))));
+  const enviar = el("input", { type: "checkbox" }); enviar.checked = true;
+  const existentes = new Map(); for (const g of P.gente) for (const e of [g.perfil?.email, g.c?.email]) if (e) existentes.set(norm(e), g.nome);
+  const ajustar = () => { const eq = tipo.value === "equipe"; f.mostrar("np-np-papel", eq); f.mostrar("np-np-emp", !eq); grade.hidden = !(eq && papel.value === "colaborador"); };
+  const f = NPUI.form({ titulo: "Cadastrar pessoa", contexto: "A pessoa recebe um e-mail do sistema, clica no link e cria a própria senha.", origem, rotuloSalvar: "Cadastrar",
+    campos: [{ id: "np-np-nome", label: "Nome", el: nome, obrigatorio: true },
+      { id: "np-np-email", label: "E-mail", el: email, obrigatorio: true, validar: (v) => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim()) ? "E-mail inválido." : existentes.has(norm(String(v).trim())) ? `Já existe alguém com este e-mail: ${existentes.get(norm(String(v).trim()))}.` : null },
+      { id: "np-np-tipo", label: "Quem é", el: tipo, obrigatorio: true },
+      { id: "np-np-papel", label: "Perfil", el: papel, condicional: true, ajuda: "Administradora vê e altera tudo, inclusive acessos." },
+      { id: "np-np-emp", label: "Empresa do cliente", el: empresa, condicional: true, validar: (v, all) => all["np-np-tipo"] === "cliente" && !v ? "Escolha a empresa." : null },
+      grade,
+      { id: "np-np-enviar", label: "Enviar o convite por e-mail agora", el: enviar, largo: true, ajuda: "Sem o convite, o cadastro fica pronto e você envia depois, no painel da pessoa." }],
+    salvar: async (vals) => {
+      const em = String(vals["np-np-email"]).trim().toLowerCase(), nm = String(vals["np-np-nome"]).trim(); const eq = vals["np-np-tipo"] === "equipe";
+      let colab = null;
+      if (eq) { const { data, error } = await SB.from("colaboradores").insert({ nome: nm, email: em, ativo: true }).select("id").single(); if (error) throw error; colab = data.id; }
+      const pp = eq ? vals["np-np-papel"] : "cliente";
+      const { error: e2 } = await SB.from("perfis_previstos").upsert({ email: em, nome: nm, papel: pp, acessos: pp === "colaborador" ? Object.keys(chks).filter((k) => chks[k].checked) : [], colaborador_id: colab, cliente_id: eq ? null : vals["np-np-emp"] || null }, { onConflict: "email" });
+      P.ok = false; carregar(true); window.PP_EQUIPE?.recarregar?.();
+      if (e2) return { parcial: { msg: "A ficha foi criada, mas o acesso não foi gravado. Abra a pessoa em Pessoas e acessos e marque o acesso de novo.", detalhe: e2.message } };
+      if (vals["np-np-enviar"]) { try { await convidar(em, nm); } catch (err) { return { parcial: { msg: "Cadastro feito, mas o convite não saiu: " + err.message + " Abra a pessoa e use “Salvar e enviar convite”." } }; } }
+      toast(vals["np-np-enviar"] ? "Pessoa cadastrada e convite enviado para " + em : "Pessoa cadastrada");
+    } });
+  if (!f) return; tipo.onchange = ajustar; papel.onchange = ajustar; ajustar();
 }
 
 window.NP_PESSOAS = { render, recarregar: () => { P.ok = false; carregar(true); } };
