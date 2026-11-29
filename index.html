@@ -2820,6 +2820,8 @@ td input:not([type="checkbox"]):not([type="radio"]){width:84px;padding:4px 6px;b
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"><\/script>')</script>
 <script>
 /* ---------- Runtime Supabase: mesma interface do banco do protótipo (doc/collection/onSnapshot) ---------- */
+/* 29/11: link do e-mail (convite ou nova senha). Lido antes do Supabase limpar o endereço: depois de entrar, a pessoa cria a senha. */
+const NP_LINK=(()=>{try{const h=new URLSearchParams(location.hash.replace(/^#/,""));if(h.get("error_code")||h.get("error"))return {erro:h.get("error_code")||h.get("error")};const t=h.get("access_token")&&h.get("type");return t?{tipo:t}:null}catch(_){return null}})();
 const SB = window.supabase.createClient("https://ksdwzljfjfucjevdqxvx.supabase.co", "sb_publishable_tt__gxUjGaujzylisID0KQ_qaeaU1-l");
 /* A API devolve no máximo 1000 linhas por chamada. npTodas percorre as páginas até o fim; "montar" devolve a consulta já ordenada
    (a ordenação precisa ser estável: termine com um desempate único, em geral .order("id")). */
@@ -2952,9 +2954,28 @@ window.__PP_LOGIN = new Promise(resolve=>{
   document.querySelector("#l-senha").onkeydown=e=>{if(e.key==="Enter")entrar()};
   document.querySelector("#btnSair").onclick=async()=>{await SB.auth.signOut();location.reload()};
   let iniciado=false;
+  if(NP_LINK&&NP_LINK.erro){const m=document.querySelector("#l-err");if(m)m.textContent=/expired|otp/i.test(NP_LINK.erro)?"O link do e-mail venceu ou já foi usado. Peça ao escritório um novo convite ou um novo link de senha.":"Não foi possível usar o link do e-mail. Peça um novo ao escritório.";try{history.replaceState(null,"",location.pathname)}catch(_){}}
+  function npCriarSenha(tipo){
+    if(document.querySelector("#np-senha"))return;
+    const box=document.createElement("div");box.id="np-senha";box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");box.setAttribute("aria-labelledby","np-senha-t");
+    box.style.cssText="position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(20,22,24,.55)";
+    box.innerHTML='<form class="card" style="width:min(420px,100%);padding:24px;display:flex;flex-direction:column;gap:12px;background:var(--surface,#fff)"><h2 id="np-senha-t" style="margin:0"></h2><p class="note" style="margin:0"></p><label style="display:flex;flex-direction:column;gap:4px">Senha<input type="password" autocomplete="new-password" minlength="8" required></label><label style="display:flex;flex-direction:column;gap:4px">Repita a senha<input type="password" autocomplete="new-password" minlength="8" required></label><div class="err" role="alert" style="color:var(--crit,#A23B3B);min-height:1.2em"></div><button type="submit" class="btn primary">Salvar senha</button></form>';
+    box.querySelector("h2").textContent=tipo==="recovery"?"Crie a nova senha":"Bem-vindo(a)! Crie sua senha";
+    box.querySelector("p").textContent="Use pelo menos 8 caracteres. Das próximas vezes, entre com o seu e-mail e esta senha.";
+    const [s1,s2]=box.querySelectorAll("input"),err=box.querySelector(".err"),bt=box.querySelector("button");
+    box.querySelector("form").onsubmit=async(e)=>{e.preventDefault();err.textContent="";
+      if(s1.value.length<8){err.textContent="A senha precisa ter pelo menos 8 caracteres.";s1.focus();return}
+      if(s1.value!==s2.value){err.textContent="As duas senhas não são iguais.";s2.focus();return}
+      bt.disabled=true;bt.textContent="Salvando…";const {error}=await SB.auth.updateUser({password:s1.value});
+      if(error){bt.disabled=false;bt.textContent="Salvar senha";err.textContent=/different|same/i.test(error.message)?"Escolha uma senha diferente da anterior.":/weak|short|characters/i.test(error.message)?"Senha fraca: use mais caracteres, misturando letras e números.":"Não foi possível salvar: "+error.message;return}
+      box.remove();try{toast("Senha criada")}catch(_){}};
+    document.body.append(box);setTimeout(()=>s1.focus(),50);
+  }
   SB.auth.onAuthStateChange(async(ev,session)=>{
+    if(ev==="PASSWORD_RECOVERY")npCriarSenha("recovery");
     if(!session){show(true);return}
     if(iniciado)return;iniciado=true;
+    if(NP_LINK&&(NP_LINK.tipo==="invite"||NP_LINK.tipo==="recovery"||NP_LINK.tipo==="signup"))npCriarSenha(NP_LINK.tipo);
     const {data:perfil}=await SB.from("perfis").select("*").eq("id",session.user.id).maybeSingle();
     PP.perfil=perfil||{id:session.user.id,papel:"pendente"};
     document.querySelector("#userbox").hidden=false;document.querySelector("#userName").textContent=perfil?.nome||session.user.email;
@@ -4325,7 +4346,7 @@ async function renderUsuarios(){
 </script>
 <script>{const _r=render;render=function(){if(PP.perfil&&PP.temAcesso&&!PP.temAcesso(S.tab)){S.tab="painel";try{localStorage.setItem("pp-tab","painel")}catch(_){}}_r()}}</script>
 <script>
-PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","equipe"],["pessoas","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mx22ur8g";PP.modulosCarregados=new Set();
+PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","equipe"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mx252yxr";PP.modulosCarregados=new Set();
 PP.carregarModulos=async function(extra){
   const p=PP.perfil||{};const areas=new Set(extra||[]);
   if(p.papel==="cliente")areas.add("cliente");

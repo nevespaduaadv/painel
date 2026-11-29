@@ -406,7 +406,8 @@ ${tabela(['Antes','Agora'],[
 <li><b>Tratar publicação em uma tela só</b>: teor à esquerda, tratamento à direita, com resumo e prazos sugeridos. ${ir('tratar','Ver Tratar publicação')}.</li>
 <li><b>Análise de cabimento e cadeias de prazo</b>: 25 tipos de prazo configurados, revisão da peça, preparo e conferência de protocolo. ${ir('f-cadeia','Ver a cadeia')}.</li>
 <li><b>Monitoramento nos tribunais</b>: processos novos dos CPFs e CNPJs monitorados, para cadastrar ou dispensar. ${ir('monitoramento','Ver Monitoramento')}.</li>
-<li><b>Cargos funcionais</b>: as tarefas podem ir para o cargo; se ele estiver vago, entram na fila. ${ir('equipe','Ver Cargos')}.</li>
+<li><b>Sem cargos: tudo por pessoa</b> (29/11): a aba Cargos saiu. Em ${ir('equipe','Equipe e gestão')} › ${ui('Responsáveis por área')}, as sócias escolhem a pessoa de cada área (Jurídico, Acompanhamento PJ, Acordos, Comercial, Financeiro, Administrativo). As tarefas que o sistema cria sozinho vão direto para ela. Área sem pessoa: a tarefa nasce sem responsável e aparece em ${ui('Esperando pessoa')}. Análise de publicação continua sem responsável, pela aba Publicações.</li>
+<li><b>Cadastrar pessoa pelo sistema</b> (29/11): em Pessoas e acessos, ${ui('+ Pessoa')} cria a ficha, marca o acesso e envia o convite por e-mail, num passo só (equipe ou cliente do portal). A pessoa clica no link do e-mail e cria a própria senha; ninguém do escritório vê a senha. Quem não aceitou aparece em ${ui('Convite enviado')}, com ${ui('Reenviar convite')} (o link vale 24 horas). Para quem esqueceu a senha: ${ui('Enviar link para nova senha')}. Não é mais preciso entrar no Supabase.</li>
 <li><b>Janelas novas</b>: os pop-ups (nova tarefa, compromisso, aviso, requisição) abrem no centro, com o visual do sistema.</li>
 </ul>
 <h2>Mudou o jeito de usar</h2>
@@ -432,8 +433,8 @@ ${dupla(shot('login',['Seu e-mail do escritório.','Sua senha.','Entrar abre a t
 <h2>Liberação de acesso</h2>
 <p>O login de cada pessoa é liberado pelas sócias. Se o sistema recusar a entrada com e-mail e senha corretos, a conta ainda não foi liberada: fale com a administração.</p>
 <h2>O que aparece para você</h2>
-<p>O sistema é organizado por <b>cargos</b>. Cada pessoa ocupa um ou mais cargos, e são eles que definem as áreas do seu menu. Por isso o seu menu pode ter menos itens que os prints deste manual.</p>
-<ul><li><b>Para todos:</b> Hoje, Tarefas e prazos, Agenda, Avisos e Meu perfil.</li><li><b>Por cargo:</b> Clientes, Jurídico, Financeiro, Administrativo, Equipe e gestão, Marketing e Ferramentas.</li></ul>
+<p>Cada pessoa tem as <b>áreas liberadas pelas sócias</b>, e são elas que definem o seu menu. Por isso o seu menu pode ter menos itens que os prints deste manual.</p>
+<ul><li><b>Para todos:</b> Hoje, Tarefas e prazos, Agenda, Avisos e Meu perfil.</li><li><b>Conforme o seu acesso:</b> Clientes, Jurídico, Financeiro, Administrativo, Equipe e gestão, Marketing e Ferramentas.</li></ul>
 ${dica('Veja no '+ir('perfis','Guia do seu cargo')+' o que a sua função usa no dia a dia.')}
 <h2>Esqueci a senha</h2>
 <p>Não há recuperação automática. Fale com o escritório, que libera uma nova senha. Depois de entrar, troque-a em ${ir('perfil','Meu perfil')}.</p>
@@ -577,7 +578,7 @@ ${dupla(shot('tarefa-mais-acoes',[],'Menu Mais ações'),`<div><ul><li>${ui('Edi
 
 P.push({id:'nova-tarefa',g:'Meu dia',t:'Criar e reagendar tarefas',m:'Criar e reagendar',lead:'Como abrir uma tarefa ou prazo, calcular a data a partir de uma intimação e mudar um prazo com motivo.',cam:'Botão principal > Nova tarefa',sys:'tarefas',quem:'toda a equipe',kw:'nova tarefa criar prazo calcular prazo dias úteis cpc intimação reagendar motivo complemento prioridade responsável anexar núcleo horas',rel:['tarefas','tratar','motivos'],h:`
 <h2>Nova tarefa</h2>
-${shot('nova-tarefa',['O que precisa ser feito.','Responsável — uma pessoa ou um cargo.','Prazo.','Horário (opcional).','Cliente.','Prioridade.','Descrição (opcional).','Prazo fatal — marque quando a data é o prazo legal.','Anexar arquivo.','Mais opções.','Criar tarefa.'],'Janela Nova tarefa','estreita')}
+${shot('nova-tarefa',['O que precisa ser feito.','Responsável — uma pessoa.','Prazo.','Horário (opcional).','Cliente.','Prioridade.','Descrição (opcional).','Prazo fatal — marque quando a data é o prazo legal.','Anexar arquivo.','Mais opções.','Criar tarefa.'],'Janela Nova tarefa','estreita')}
 ${passos(['Clique no botão principal '+ui('+ Nova tarefa')+'.','Escreva o que precisa ser feito, escolha o responsável e o prazo.','Vincule o cliente (e, se houver, processo e contrato).','Marque '+ui('Prazo fatal')+' só quando a data for o prazo legal.','Clique em '+ui('Criar tarefa')+'. O responsável recebe no sino.'])}
 ${dupla(shot('nova-tarefa-cliente',['Cliente.','Processo do cliente.','Contrato do cliente.'],'Vínculos da tarefa'),shot('nova-tarefa-mais',['Mais opções.','Núcleo.','Horas já gastas.','Calcular prazo a partir de uma publicação.'],'Mais opções'))}
 <h2>Calcular o prazo</h2>
@@ -836,10 +837,11 @@ P.push({id:'equipe',g:'Equipe e gestão',t:'Colaboradores, cargos e acessos',m:'
 <h2>Pessoas</h2>
 ${shot('equipe-pessoas',['Colaboradores ou Usuários e acessos.','Pessoas ou Cargos.','Exportar CSV e novo colaborador.','Usuário da equipe sem cadastro de colaborador — cadastrar.','Quadros por núcleo.'],'Equipe — pessoas')}
 ${shot('equipe-lista',['Mostrar inativos.','Colunas: nome, cargo, núcleo, admissão, usuário e indicadores.','Usuário e perfil de acesso.','Sem login.','Abrir a ficha do colaborador.','Indicadores dos últimos 30 dias (borrados no print).'],'Lista de colaboradores')}
-<h2>Cargos</h2>
-${shot('equipe-cargos',['Resumo: cargos ativos, pessoas em cargos, vagos, na fila e itens sem responsável.','Atualizar.','Cargos vagos.','Cargo com tarefas na fila.','Situação e ocupantes.','Botão principal: novo cargo.'],'Cargos')}
-${regra('Pessoas ocupam cargos. Cargos têm responsabilidades e permissões. Ações têm autores individuais. Uma pessoa pode ter vários cargos e um cargo pode ter vários ocupantes.')}
-<p>Quando uma tarefa vai para um cargo vago, ela entra na <b>fila</b> do cargo e espera alguém assumir. As sócias têm privilégios administrativos, mas não viram responsáveis operacionais automaticamente.</p>
+<h2>Cadastrar uma pessoa</h2>
+${passos(['Em '+ui('Pessoas e acessos')+', clique em '+ui('+ Pessoa')+'.','Informe nome e e-mail e escolha '+ui('Equipe do escritório')+' ou '+ui('Cliente (portal do cliente)')+' (para cliente, escolha a empresa).','Para a equipe, escolha o perfil e marque as áreas.','Deixe marcado '+ui('Enviar o convite por e-mail agora')+' e clique em '+ui('Cadastrar')+'.','A pessoa recebe o e-mail, clica no link e cria a própria senha.'])}
+${regra('Ninguém do escritório define ou vê a senha de outra pessoa. O link do convite vale 24 horas: se vencer, abra a pessoa e use Reenviar convite.')}
+<h2>Responsáveis por área</h2>
+<p>As tarefas que o sistema cria sozinho (cliente novo, monitoramento, pós-acordo, fechamento, cobranças e afins) vão para a pessoa escolhida para a área. Quem é a pessoa de cada área é decisão das sócias, em ${ui('Responsáveis por área')}. Ao escolher, dá para passar para ela o que estava esperando. Quem recebe precisa ter login e, nas tarefas de cliente, acesso a Clientes. Qualquer pessoa da equipe continua podendo trabalhar em qualquer tarefa.</p>
 <h2>Usuários e acessos</h2>
 ${shot('usuarios-acessos',['Resumo de usuários.','Filtros e busca.','Administradores têm acesso integral; Tarefas, Agenda e Hoje ficam para toda a equipe.','Nome.','Perfil de acesso.','Empresa — só para usuário cliente.'],'Usuários e permissões')}
 ${shot('usuarios-areas',['Áreas liberadas para o colaborador.','Acesso restrito a uma parte (ex.: só a calculadora).','Salvar a linha.','Perfil.'],'Áreas de acesso')}
