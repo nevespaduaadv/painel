@@ -218,7 +218,7 @@ function distribuirTudo(g,n){
 function abasEquipe(){const g=NPUI.seg([["pessoas","Pessoas"],["cargos","Cargos"]],K.aba,k=>{K.aba=k;K.aberta=null;K.fila=null;render()},"Vista da equipe");return el("div",{class:"np-fin-sub np-eq-abas"},g)}
 function renderEquipe(){
   const v=$("#view-equipe");v.replaceChildren();
-  if(eqV3()){v.append(abasEquipe());if(K.aba==="cargos"){v.classList.add("np-v3");return renderCargosV3(v)}v.classList.remove("np-v3")}
+  if(eqV3()){v.append(abasEquipe());if(K.aba==="cargos"){v.classList.add("np-v3");return renderCargosV3(v)}if(window.NP_PESSOAS)return window.NP_PESSOAS.render();v.classList.remove("np-v3")} /* 29/11: Pessoas e acessos (pessoas.js) no lugar da tabela antiga */
   v.append(el("div",{class:"head"},el("div",{},el("div",{class:"eyebrow"},"Escritório"),el("h1",{},"Equipe"),el("div",{class:"sub"},"Quem é quem, em qual núcleo, com qual usuário — base dos relatórios de produtividade.")),
     el("div",{class:"actions"},el("button",{class:"btn sm",onclick:()=>csv("equipe",E.lista,["nome","cargo","nucleo","data_admissao","data_desligamento","email","telefone","oab","login_email","login_papel","ativo","responsabilidades"])},"CSV"),admin()?el("button",{class:"btn primary",onclick:()=>openColabForm({})},"+ Colaborador"):null)));
   if(!garantir()){v.append(el("div",{class:"note"},"Carregando…"));return}
