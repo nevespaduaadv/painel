@@ -22,14 +22,14 @@
     const partes = s.partes || [];
     const resumo = [capa.classe, capa.grau ? "grau " + capa.grau : null, s.ultima_decisao ? "última decisão em " + dBR(s.ultima_decisao) : null, s.ultimo_andamento ? "último andamento em " + dBR(s.ultimo_andamento) : null].filter(Boolean).join(" · ");
     const corpo = [
-      nota("Lido dos autos pelo AtendeDireito Sync", s.sincronizado_fonte ? " em " + dhBR(s.sincronizado_fonte) : "", ". Informação do tribunal, só para consulta: não substitui os andamentos e prazos registrados pelo escritório."),
+      nota("Lido dos autos no tribunal", s.sincronizado_fonte ? " em " + dhBR(s.sincronizado_fonte) : "", ". Informação do tribunal, só para consulta: não substitui os andamentos e prazos registrados pelo escritório."),
       resumo ? el("p", { style: "margin:0" }, resumo) : null,
-      capa.segredo_justica ? nota("Processo em segredo de justiça", capa.segredo_sem_acesso ? ": o Sync não consegue ler os autos sem o acesso do titular." : ".") : null,
+      capa.segredo_justica ? nota("Processo em segredo de justiça", capa.segredo_sem_acesso ? ": a captura não consegue ler os autos sem o acesso do titular." : ".") : null,
       futuras.length ? bloco(`Audiências marcadas (${futuras.length})`, ...futuras.map((a) => el("div", {}, el("b", {}, dhBR(a.data)), a.descricao ? " · " + a.descricao : ""))) : null,
       partes.length ? bloco(`Partes (${partes.length})`, ...lista(pid, "p", partes, 6, (x) => [el("b", {}, x.nome || "—"), x.polo ? " · polo " + x.polo : "", x.documento ? " · " + x.documento : "", x.advogados ? el("span", { style: "color:var(--muted)" }, " · adv. " + x.advogados) : null])) : null,
       mov.length ? bloco(`Movimentos no tribunal (${mov.length})`, ...lista(pid, "m", mov, 10, (x) => [el("b", {}, dBR(x.data) || "—"), " · ", x.descricao || ""])) : null,
       docs.length ? bloco(`Documentos nos autos (${docs.length})`, ...lista(pid, "d", docs, 10, (x) => [el("b", {}, dBR(x.data) || "—"), " · ", x.nome || x.tipo || "documento", x.tipo && x.nome ? el("span", { style: "color:var(--muted)" }, " · " + String(x.tipo).toLowerCase()) : null]),
-        nota("Para abrir uma peça, use o AtendeDireito Sync ou o tribunal; os arquivos não são copiados para este sistema.")) : null,
+        nota("Para abrir uma peça, use o sistema do tribunal; os arquivos não são copiados para este sistema.")) : null,
     ].filter(Boolean);
     const dentro = el("div", { style: "display:flex;flex-direction:column;gap:14px" }, ...corpo);
     return window.NPUI?.secao ? window.NPUI.secao("Autos no tribunal", dentro) : el("section", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Autos no tribunal")), dentro);

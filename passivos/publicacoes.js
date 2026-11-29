@@ -50,7 +50,7 @@ function renderPublicacoes(){
   const r=U.resumo||{};
   v.append(el("div",{class:"kpis"},kpi("Últimos 7 dias",String(r.ultimos_7d??0),r.ultima_data?"última em "+fmtD(parseD(r.ultima_data)):"nenhuma ainda"),kpi("Não lidas",String(r.nao_lidas??0),"pendentes de leitura"),
     kpi("Sem processo",String(r.sem_vinculo??0),"vincule ou ignore"),kpi("Última busca",r.ultima_busca?new Date(r.ultima_busca).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—",+(r.erros_recentes||0)?`${r.erros_recentes} erro(s) em 48h`:`${r.total??0} no total`)));
-  if(+(r.erros_recentes||0))v.append(el("div",{class:"card section",style:"border-left:3px solid var(--crit)"},el("b",{},"Houve erro nas últimas buscas no DJEN. "),"Se persistir, a API pode estar fora do ar ou bloqueando o servidor; veja a tabela djen_requisicoes no Supabase."));
+  if(+(r.erros_recentes||0))v.append(el("div",{class:"card section",style:"border-left:3px solid var(--crit)"},el("b",{},"Houve erro nas últimas buscas no Diário de Justiça. "),"Se persistir, a API pode estar fora do ar ou bloqueando o servidor; veja a tabela djen_requisicoes no Supabase."));
   const per=sel({"7":"Últimos 7 dias","30":"Últimos 30 dias","90":"Últimos 90 dias","todos":"Tudo"},U.periodo);per.onchange=()=>{U.periodo=per.value;recarregar()};
   const fc=sel({"":"Todos os clientes",...Object.fromEntries([...new Set(U.lista.map(p=>p.cliente_id).filter(Boolean))].map(id=>[id,nomeCli(id)]).sort((a,b)=>a[1].localeCompare(b[1])))},U.fCli);fc.onchange=()=>{U.fCli=fc.value;render()};
   const q=inp("search",U.q,{placeholder:"Buscar no texto, nº do processo ou parte…",style:"min-width:260px"});q.oninput=()=>{U.q=q.value;render()};
@@ -137,7 +137,7 @@ const pubV3=()=>document.documentElement.classList.contains("np-casca-v3")&&!!wi
 const V3={aberta:null,painel:null,manterPop:false};
 const TR=()=>window.PP_PUB_TRAT||{};
 const PROVL={gerou_prazo:"gerou prazo",nada_a_fazer:"nada a fazer",duplicidade:"duplicidade",encaminhada:"encaminhada",ciencia:"ciência"};
-const ROT={djen:"DJEN",sync:"Sync",datajud:"DataJud"};
+const ROT={djen:"Diário de Justiça",sync:"Captura nos tribunais",datajud:"Base do CNJ"};
 const dBR=iso=>iso?String(iso).slice(0,10).split("-").reverse().join("/"):"—";
 const dhBR=iso=>iso?new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
 const fontesDe=p=>{const fs=new Set((U.sync.fontes.get(p.id)||[]).map(f=>f.fonte));fs.add(p.id>0?"djen":"sync");return fs};   /* publicação nascida no Sync tem id negativo (0114) */
@@ -193,7 +193,7 @@ function fontesPub(){
       const r=await fetch(SB_URL+"/functions/v1/sync/"+rota,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+session.access_token},body:"{}"});
       const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j?.erro==="so_administradora"?"Só a administradora pode fazer isso.":j?.erro==="so_juridico"?"Só quem tem acesso ao Jurídico pode sincronizar.":"A integração não respondeu ("+r.status+").");return j||{}};
     const ocupar=async(btn,rotulo,fn)=>{const orig=btn.textContent;btn.disabled=true;btn.textContent=rotulo;try{await fn()}catch(e){toast(e.message||"Não foi possível concluir")}finally{btn.disabled=false;btn.textContent=orig}};
-    const testar=e=>ocupar(e.currentTarget,"Testando…",async()=>{const j=await chamar("testar");toast(j.ok?"Conexão com o Sync funcionando":"O Sync recusou a conexão"+(j.categoria?" ("+j.categoria+")":""));await carregarSync()});
+    const testar=e=>ocupar(e.currentTarget,"Testando…",async()=>{const j=await chamar("testar");toast(j.ok?"Captura nos tribunais funcionando":"A captura nos tribunais recusou a conexão"+(j.categoria?" ("+j.categoria+")":""));await carregarSync()});
     const sincronizar=e=>ocupar(e.currentTarget,"Sincronizando…",async()=>{const j=await chamar("puxar");const z=j.resumo||{};
       if(j.status==="desligada"){toast("A integração está desligada.");return}
       if(j.status==="aguardando_contrato"){toast("A integração ainda não foi liberada para trazer publicações.");return}
@@ -202,16 +202,16 @@ function fontesPub(){
       /* autos (capa, partes, movimentos, documentos, audiências): em lotes, até acabar ou o servidor parar de avançar */
       try{let voltas=0,tot=0;for(;;){const k=await chamar("carteira");const zz=k.resumo||{};tot+=zz.atualizados||0;if(k.status==="erro"||!(zz.restantes>0)||!(zz.atualizados>0)||++voltas>=12)break}
         if(tot){toast(`Autos atualizados em ${tot} processo(s)`);window.PP_PROCESSO_SYNC?.invalidar?.();window.PP_PROCESSOS?.recarregar?.()}}catch(_){}});
-    const alternar=e=>{const btn=e.currentTarget,ligar=!y.ativo;NPUI.confirmar({titulo:ligar?"Ligar a integração com o Sync?":"Desligar a integração com o Sync?",
-      texto:ligar?"O sistema volta a buscar intimações e prazos sugeridos no AtendeDireito Sync.":"O sistema para de buscar no Sync. O que já foi trazido continua no sistema.",rotuloSim:ligar?"Ligar":"Desligar",origem:btn,
+    const alternar=e=>{const btn=e.currentTarget,ligar=!y.ativo;NPUI.confirmar({titulo:ligar?"Ligar a captura nos tribunais?":"Desligar a captura nos tribunais?",
+      texto:ligar?"O sistema volta a buscar intimações e prazos sugeridos nos tribunais.":"O sistema para de buscar nos tribunais. O que já foi trazido continua no sistema.",rotuloSim:ligar?"Ligar":"Desligar",origem:btn,
       onSim:async()=>{const {error}=await SB.rpc("sync_definir",{p_ativo:ligar,p_config:null});if(error){toast("Não foi possível alterar: "+(error.message||""));return}toast(ligar?"Integração ligada":"Integração desligada");NPUI.fecharPop();await carregarSync();render()}})};
-    return [el("div",{class:"np-pop-form np-pub-integ"},el("h4",{},"AtendeDireito Sync"),
+    return [el("div",{class:"np-pop-form np-pub-integ"},el("h4",{},"Captura nos tribunais"),
       NPUI.props([["Situação",NPUI.marca(sync[0],sync[1])],["Última verificação",y.estado?.verificado_em?dhBR(y.estado.verificado_em):"nunca"],["O que traz","intimações, prazos sugeridos e a origem de cada registro"],["Prazos","sempre como sugestão; só valem depois da conferência do Jurídico"]]),
       el("div",{class:"np-pub-integ-ac"},NPUI.btn("Testar conexão",inst&&adm?{onclick:testar}:{disabled:true,title:off||"Só a administradora testa a conexão."}),NPUI.btn("Sincronizar agora",inst&&y.ativo?{onclick:sincronizar}:{disabled:true,title:off||"Ligue a integração para sincronizar."}),NPUI.btn(y.ativo?"Desligar":"Ligar",inst&&adm?{onclick:alternar}:{disabled:true,title:off||"Só a administradora liga ou desliga a integração."})),
       el("p",{class:"np-nota"},!inst?"Comandos desativados: a integração só é ligada com credencial configurada no servidor e autorização específica.":"A sincronização automática roda de hora em hora, das 8h às 19h. Prazos entram sempre como sugestão."),
-      el("div",{style:"display:flex;justify-content:flex-end"},NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Integração AtendeDireito Sync",alinhar:"dir",refoco:()=>$("#view-publicacoes .np-pub-fontes .np-link")})},"Ver integração");
-  return el("div",{class:"np-pub-fontes"},el("span",{},el("b",{},"DJEN")," · última busca ",r.ultima_busca?dhBR(r.ultima_busca):"—",+(r.erros_recentes||0)?[" · ",NPUI.marca(`${r.erros_recentes} erro(s) em 48h`,"crit")]:null),
-    el("span",{},el("b",{},"AtendeDireito Sync")," · ",NPUI.marca(sync[0],sync[1])," ",b));
+      el("div",{style:"display:flex;justify-content:flex-end"},NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Captura nos tribunais",alinhar:"dir",refoco:()=>$("#view-publicacoes .np-pub-fontes .np-link")})},"Ver integração");
+  return el("div",{class:"np-pub-fontes"},el("span",{},el("b",{},"Diário de Justiça")," · última busca ",r.ultima_busca?dhBR(r.ultima_busca):"—",+(r.erros_recentes||0)?[" · ",NPUI.marca(`${r.erros_recentes} erro(s) em 48h`,"crit")]:null),
+    el("span",{},el("b",{},"Captura nos tribunais")," · ",NPUI.marca(sync[0],sync[1])," ",b));
 }
 function filtrosPub(){
   const f=U.f,vivos=U.lista.filter(p=>!p.ignorada),n=fn=>vivos.filter(fn).length,chips=[];const C=o=>{const c=NPUI.chip(o);chips.push(c);return c};
@@ -227,7 +227,7 @@ function filtrosPub(){
     let t=null;const q=el("input",{type:"search",placeholder:"Texto, nº do processo ou parte…",value:U.q,"aria-label":"Buscar publicação",oninput:ev=>{U.q=ev.target.value;clearTimeout(t);t=setTimeout(()=>{V3.manterPop=true;render()},300)}});
     const per=sel({"7":"Últimos 7 dias","30":"Últimos 30 dias","90":"Últimos 90 dias","todos":"Tudo"},U.periodo);per.onchange=()=>{U.periodo=per.value;NPUI.fecharPop();recarregar();render()};
     const fc=sel({"":"Todos os clientes",...Object.fromEntries([...new Set(U.lista.map(p=>p.cliente_id).filter(Boolean))].map(id=>[id,nomeCli(id)]).sort((a,b)=>a[1].localeCompare(b[1])))},U.fCli);fc.onchange=()=>{U.fCli=fc.value;render()};
-    const fo=sel({"":"Todas as origens",djen:"DJEN",sync:"AtendeDireito Sync"},f.origem);fo.onchange=()=>{f.origem=fo.value;render()};
+    const fo=sel({"":"Todas as origens",djen:"Diário de Justiça",sync:"Captura nos tribunais"},f.origem);fo.onchange=()=>{f.origem=fo.value;render()};
     const L=(l,c)=>el("div",{},el("label",{},l),c);
     return [el("div",{class:"np-pop-form"},L("Buscar",q),L("Período",per),L("Cliente",fc),
       el("div",{style:"display:flex;justify-content:space-between;gap:8px"},NPUI.btn("Limpar",{variante:"ghost",onclick:()=>{limparPub();NPUI.fecharPop();render()}}),NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Mais filtros",alinhar:"dir",refoco:()=>$('#view-publicacoes .np-chipf[aria-haspopup="dialog"]')})});
@@ -245,7 +245,7 @@ function renderPubV3(v){
   const maisAc=NPUI.ib("pontos","Mais ações",()=>NPUI.pop(maisAc,itensAc,{label:"Mais ações",alinhar:"dir",refoco:()=>$('#view-publicacoes .np-ib[aria-label="Mais ações"]')}));maisAc.setAttribute("aria-haspopup","menu");maisAc.setAttribute("aria-expanded","false");
   const seg=NPUI.seg([["lista","Publicações"],["rel","Tempestividade"]],U.aba,k=>{U.aba=k;V3.aberta=null;render()},"Vista");
   const fl=U.aba==="lista"?filtrosPub():{chips:[],fixos:[]};
-  v.append(NPUI.toolbar({resumo,filtros:U.aba==="lista"?fl.chips:null,filtrosFixos:U.aba==="lista"?fl.fixos:null,direita:[seg,maisAc,NPUI.btn("Atualizar agora",{variante:"pri",title:"Confere agora se chegaram publicações novas",onclick:atualizar})]}),(U.verFontes||fontesComProblema())?fontesPub():null);
+  v.append(NPUI.toolbar({resumo,filtros:U.aba==="lista"?fl.chips:null,filtrosFixos:U.aba==="lista"?fl.fixos:null,direita:[seg,maisAc,NPUI.btn("Atualizar agora",{variante:"pri",title:"Confere agora se chegaram publicações novas",onclick:atualizar})]}),...((U.verFontes||fontesComProblema())?[fontesPub()]:[]));
   NPUI.reancorarPop();V3.manterPop=false;
   if(U.aba==="rel"){const w=el("div",{class:"np-pf-legado np-pub-rel"});v.append(w);TR().renderRelatorio?TR().renderRelatorio(w):w.append(el("p",{class:"np-nota"},"Relatório indisponível."));return}
   const obra=el("div",{class:"np-obra"}),corpo=el("div",{class:"np-corpo"});

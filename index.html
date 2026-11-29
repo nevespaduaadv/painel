@@ -2157,6 +2157,8 @@ html.np-casca-v3 .fc3-mg .m{font:400 var(--np-fs-1)/1 var(--np-ui);color:var(--n
 html.np-casca-v3 .fc3-mg .col.atual .m{color:var(--np-text);font-weight:600}
 html.np-casca-v3 .fc3-leg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 0;font-size:var(--np-fs-1);color:var(--np-text-3)}
 html.np-casca-v3 .fc3-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-left:6px}
+/* 29/11: a regra .fc3 .fc3-leg (grade de 3 colunas dos filtros) vencia e espalhava a legenda do gráfico mensal */
+html.np-casca-v3 .fc3 .fc3-meses .fc3-leg{display:flex;grid-template-columns:none;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 0}
 @media (max-width:600px){html.np-casca-v3 .fc3-mg{gap:4px}html.np-casca-v3 .fc3-mg .bs{height:100px}}
 /* ============ Bloco 3 (25/11) — Hoje com widgets ============ */
 html.np-casca-v3 .np-hoje-lado{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:14px}
@@ -3178,6 +3180,9 @@ function curva(c,cart,mesesAFrente=18){
 
 /* ---------- Estado ---------- */
 const S={db:null,dbStatus:"pending",user:null,canWrite:null,clientes:[],contratos:[],historico:[],regras:structuredClone(REGRAS_PADRAO),sel:null,tab:"clientes",sub:"geral",clientView:false,q:""};
+/* 29/11: append/replaceChildren/prepend nativos escrevem “null” na tela quando recebem null ou undefined
+   (ex.: cond ? el(...) : null). Aqui esses valores são descartados em todo o sistema, como o el() já faz. */
+(()=>{for(const P of [Element.prototype,DocumentFragment.prototype])for(const m of ["append","prepend","replaceChildren"]){const f=P[m];if(typeof f!=="function"||f.__np)continue;const g=function(...a){return f.apply(this,a.some(x=>x==null||x===false)?a.filter(x=>x!=null&&x!==false):a)};g.__np=true;P[m]=g}})();
 const $=s=>document.querySelector(s);
 
 // Ícones (Lucide, MIT) — emoji nos textos vira SVG. Regra da skill ui-ux-neves-padua: emoji nunca é ícone.
@@ -4247,7 +4252,7 @@ async function renderUsuarios(){
   const {data:ps,error}=await SB.from("perfis").select("*").order("email");
   if(error){v.replaceChildren(isV3?NPUI.vazio({titulo:"Não foi possível carregar os usuários",texto:"Tente novamente em alguns instantes."}):el("div",{class:"card empty"},"Não foi possível carregar os usuários."));return}
   const PAPEIS={admin:"Administrador",colaborador:"Colaborador",cliente:"Cliente",robo:"Robô (só pautas de marketing)",pendente:"Pendente (sem acesso)"};
-  const AREAS={clientes:"Clientes",juridico:"Jurídico",comercial:"Comercial",marketing:"Marketing",financeiro:"Financeiro",equipe:"Equipe",growth:"Growth",atendimento:"Atendimento (WhatsApp)",superendividamento:"Superendividamento (só a calculadora)",ferramentas:"Ferramentas (só a página Ferramentas)",tarefas_equipe:"Controle do jurídico (tarefas da equipe, Publicações DJEN)"};
+  const AREAS={clientes:"Clientes",juridico:"Jurídico",comercial:"Comercial",marketing:"Marketing",financeiro:"Financeiro",equipe:"Equipe",growth:"Growth",atendimento:"Atendimento (WhatsApp)",superendividamento:"Superendividamento (só a calculadora)",ferramentas:"Ferramentas (só a página Ferramentas)",tarefas_equipe:"Controle do jurídico (tarefas da equipe, Publicações)"};
   const clientes=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||""));
   const montarLinha=(p,v3)=>{
     const nome=inp("text",p.nome||"");
@@ -4320,7 +4325,7 @@ async function renderUsuarios(){
 </script>
 <script>{const _r=render;render=function(){if(PP.perfil&&PP.temAcesso&&!PP.temAcesso(S.tab)){S.tab="painel";try{localStorage.setItem("pp-tab","painel")}catch(_){}}_r()}}</script>
 <script>
-PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mx1ukmgi";PP.modulosCarregados=new Set();
+PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mx1zacc9";PP.modulosCarregados=new Set();
 PP.carregarModulos=async function(extra){
   const p=PP.perfil||{};const areas=new Set(extra||[]);
   if(p.papel==="cliente")areas.add("cliente");

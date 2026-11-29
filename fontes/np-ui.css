@@ -1738,6 +1738,8 @@ html.np-casca-v3 .fc3-mg .m{font:400 var(--np-fs-1)/1 var(--np-ui);color:var(--n
 html.np-casca-v3 .fc3-mg .col.atual .m{color:var(--np-text);font-weight:600}
 html.np-casca-v3 .fc3-leg{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 0;font-size:var(--np-fs-1);color:var(--np-text-3)}
 html.np-casca-v3 .fc3-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-left:6px}
+/* 29/11: a regra .fc3 .fc3-leg (grade de 3 colunas dos filtros) vencia e espalhava a legenda do gráfico mensal */
+html.np-casca-v3 .fc3 .fc3-meses .fc3-leg{display:flex;grid-template-columns:none;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 0}
 @media (max-width:600px){html.np-casca-v3 .fc3-mg{gap:4px}html.np-casca-v3 .fc3-mg .bs{height:100px}}
 /* ============ Bloco 3 (25/11) — Hoje com widgets ============ */
 html.np-casca-v3 .np-hoje-lado{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:14px}

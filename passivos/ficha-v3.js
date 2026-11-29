@@ -130,9 +130,9 @@
     id.classList.add("np-ficha-id");
     id.replaceChildren(
       el("div", { class: "np-fc-head-top" }, el("h1", { class: "np-ficha-nome" }, c.nome || "(sem nome)"), NPUI.marca(stInfo[0], stInfo[1]), servPF ? NPUI.marca(servPF, "info") : null, escr),
-      idItens.length ? el("div", { class: "np-fc-id-row" }, ...idItens) : null,
+      ...[idItens.length ? el("div", { class: "np-fc-id-row" }, ...idItens) : null,
       quadros,
-      marcasSemProc.length ? el("div", { class: "np-ficha-marcas" }, ...marcasSemProc) : null
+      marcasSemProc.length ? el("div", { class: "np-ficha-marcas" }, ...marcasSemProc) : null].filter(Boolean)   /* 29/11: replaceChildren(null) escrevia “null” no cabeçalho da ficha PF */
     );
     const acts = head.querySelector(":scope > .actions");
     if (acts) { acts.classList.add("np-ficha-acoes"); acts.querySelectorAll(".btn").forEach((b) => b.classList.add("np-ficha-b")); }

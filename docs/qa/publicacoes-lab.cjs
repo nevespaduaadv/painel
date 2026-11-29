@@ -86,7 +86,7 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (e.l102 && e.l102.regua === 'r-att' && e.l102.marcas.some(m => /^sem processo\|att/.test(m)) && /parece ser de Gama/.test(e.l102.ctx)) ok('102: analisar hoje, "sem processo", cliente sugerido no contexto'); else falha('102: ' + JSON.stringify(e.l102));
     if (e.l105 && /Lucas/.test(e.l105.quem || '') && !e.l105.marcas.some(m => /Sync/.test(m))) ok('105: tarefa atribuída aparece com o responsável; sem marca de origem (só DJEN)'); else falha('105: ' + JSON.stringify(e.l105));
     if (!e.chips.some(c => /Prazo a conferir|Fontes divergentes/.test(c)) && e.chips.some(c => /^A analisar\s*3$/.test(c)) && e.chips.some(c => /^Sem processo\s*1$/.test(c)) && !e.v2 && !e.pilulas) ok('filtros com contagem; sem filtros do Sync; nada da tela V2 (cartões, tabela, pílulas)'); else falha('chips: ' + JSON.stringify([e.chips, e.v2, e.pilulas]));
-    if (/DJEN · última busca/.test(e.fontes) && /AtendeDireito Sync · não instalada neste ambiente/.test(e.fontes)) ok(`fontes: "${e.fontes}"`); else falha('fontes: ' + e.fontes);
+    if (/Diário de Justiça · última busca/.test(e.fontes) && /Captura nos tribunais · não instalada neste ambiente/.test(e.fontes)) ok(`fontes: "${e.fontes}"`); else falha('fontes: ' + e.fontes);
     await pg.click(V + ' .np-pub-fontes .np-link'); await pg.waitForTimeout(300);
     const integ = await pg.evaluate(() => [...document.querySelectorAll('#np-pop .np-pub-integ-ac .np-btn')].map(x => x.textContent + ':' + x.disabled));
     if (JSON.stringify(integ) === JSON.stringify(['Testar conexão:true', 'Sincronizar agora:true', 'Ligar:true'])) ok('"Ver integração": Testar conexão, Sincronizar agora e Ligar aparecem DESATIVADOS'); else falha('integração: ' + JSON.stringify(integ));
@@ -117,7 +117,7 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
   { const { ctx, pg, erros, escritas } = await abrir(b, { sync: true });
     const e = await estado(pg);
     if (/^5 a analisar/.test(e.resumo) && /1 prazo a conferir/.test(e.resumo) && /1 prazo em revisão/.test(e.resumo) && e.l105.marcas.some(m => /^prazo em revisão\|att/.test(m))) ok(`resumo: "${e.resumo}"`); else falha('resumo: ' + e.resumo);
-    if (e.chips.some(c => /^Prazo a conferir\s*1$/.test(c)) && e.chips.some(c => /^Fontes divergentes\s*1$/.test(c)) && /AtendeDireito Sync · desligada/.test(e.fontes)) ok('filtros "Prazo a conferir" e "Fontes divergentes"; integração mostrada como desligada'); else falha('chips: ' + JSON.stringify([e.chips, e.fontes]));
+    if (e.chips.some(c => /^Prazo a conferir\s*1$/.test(c)) && e.chips.some(c => /^Fontes divergentes\s*1$/.test(c)) && /Captura nos tribunais · desligada/.test(e.fontes)) ok('filtros "Prazo a conferir" e "Fontes divergentes"; integração mostrada como desligada'); else falha('chips: ' + JSON.stringify([e.chips, e.fontes]));
     if (e.s1 && e.s1.marcas.some(m => /^2 prazos a conferir\|att/.test(m)) && !e.s1.marcas.some(m => /Sync|DJEN/.test(m))) ok('recebida pelo Sync: marca "2 prazos a conferir"; sem marca de origem'); else falha('-1: ' + JSON.stringify(e.s1));
     if (e.l105 && !e.l105.marcas.some(m => /Sync|DJEN/.test(m)) && !e.l105.marcas.some(m => /conferir/.test(m))) ok('mesma comunicação nas duas fontes: UMA linha, sem marca de origem; prazo já conferido não aparece como pendência'); else falha('105: ' + JSON.stringify(e.l105));
     if (e.s2 && e.s2.marcas.some(m => /^fontes divergentes\|att/.test(m))) ok('possível duplicata: linha própria com "fontes divergentes"'); else falha('-2: ' + JSON.stringify(e.s2));
@@ -246,7 +246,7 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (ch.length === 1 && /"p_prazo":13/.test(ch[0]) && /"p_decisao":"aprovar"/.test(ch[0])) ok('Aprovar revisão → uma chamada de revisão (prazo 13, "aprovar")'); else falha('revisar: ' + JSON.stringify(escritas.slice(n0)));
     await ctx.close(); }
   { const { ctx, pg } = await abrir(b, { sync: true, ativo: true }); const e = await estado(pg);
-    if (/AtendeDireito Sync · ligada/.test(e.fontes)) ok('integração ligada e com conexão conferida aparece como "ligada"'); else falha('ligada: ' + e.fontes); await ctx.close(); }
+    if (/Captura nos tribunais · ligada/.test(e.fontes)) ok('integração ligada e com conexão conferida aparece como "ligada"'); else falha('ligada: ' + e.fontes); await ctx.close(); }
   // ========== C. erro, vazio, V2 ==========
   rel.push('C. Erro, vazio e tela V2');
   { const { ctx, pg, leituras } = await abrir(b, { erro: 1 }); const n0 = leituras.filter(x => /v_publicacoes\?/.test(x)).length; await pg.waitForTimeout(2500); const n1 = leituras.filter(x => /v_publicacoes\?/.test(x)).length;

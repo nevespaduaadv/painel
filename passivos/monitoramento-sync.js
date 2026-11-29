@@ -67,7 +67,7 @@
     const grupos = new Map(); for (const x of fonte) { const k = x.cliente_id || ""; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); }
     const ordem = [...grupos.keys()].sort((a, b) => (a ? nomeCli(a) : "~").localeCompare(b ? nomeCli(b) : "~"));
     const corpo = el("div", { style: "display:flex;flex-direction:column;gap:6px" },
-      el("p", { class: "note np-nota", style: "margin:0" }, `${M.mons} CPF/CNPJ de clientes monitorados no AtendeDireito Sync. Abaixo, os processos que ele acompanha e que ainda não estão cadastrados aqui. Cadastrar cria o processo no cliente; dispensar só tira da lista.`),
+      el("p", { class: "note np-nota", style: "margin:0" }, `${M.mons} CPF/CNPJ de clientes monitorados nos tribunais. Abaixo, os processos encontrados e que ainda não estão cadastrados aqui. Cadastrar cria o processo no cliente; dispensar só tira da lista.`),
       el("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap" }, el("b", {}, M.verDisp ? `${disp.length} dispensado(s)` : `${vivos.length} a decidir`),
         disp.length || M.verDisp ? el("button", { type: "button", class: "np-link link", onclick: () => { M.verDisp = !M.verDisp; render(); } }, M.verDisp ? "Ver os que faltam decidir" : `Ver dispensados (${disp.length})`) : null),
       ...ordem.map((k) => { const itens = grupos.get(k), aberto = M.abertos.has(k);
@@ -77,7 +77,7 @@
           aberto && !ro && !M.verDisp && itens.length > 1 ? acoesGrupo(k, itens) : null,
           aberto ? el("ul", { style: "list-style:none;margin:8px 0 0;padding:0" }, ...itens.map((x) => linha(x, ro))) : null); }),
       !fonte.length ? el("p", { class: "note np-nota", style: "margin:0" }, M.verDisp ? "Nenhum processo dispensado." : "Nenhum processo novo a decidir.") : null);
-    const s = window.NPUI?.secao ? window.NPUI.secao("Processos encontrados pelo Sync", corpo) : el("section", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Processos encontrados pelo Sync")), corpo);
+    const s = window.NPUI?.secao ? window.NPUI.secao("Processos encontrados nos tribunais", corpo) : el("section", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Processos encontrados nos tribunais")), corpo);
     return el("div", { "data-np-encontrados": "1", style: "margin:0 0 20px" }, s);
   }
   const _r = render;

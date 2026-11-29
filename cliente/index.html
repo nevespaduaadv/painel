@@ -749,6 +749,9 @@ function curva(c,cart,mesesAFrente=18){
 
 /* ---------- Estado ---------- */
 const S={db:null,dbStatus:"pending",user:null,canWrite:null,clientes:[],contratos:[],historico:[],regras:structuredClone(REGRAS_PADRAO),sel:null,tab:"clientes",sub:"geral",clientView:false,q:""};
+/* 29/11: append/replaceChildren/prepend nativos escrevem “null” na tela quando recebem null ou undefined
+   (ex.: cond ? el(...) : null). Aqui esses valores são descartados em todo o sistema, como o el() já faz. */
+(()=>{for(const P of [Element.prototype,DocumentFragment.prototype])for(const m of ["append","prepend","replaceChildren"]){const f=P[m];if(typeof f!=="function"||f.__np)continue;const g=function(...a){return f.apply(this,a.some(x=>x==null||x===false)?a.filter(x=>x!=null&&x!==false):a)};g.__np=true;P[m]=g}})();
 const $=s=>document.querySelector(s);
 
 // Ícones (Lucide, MIT) — emoji nos textos vira SVG. Regra da skill ui-ux-neves-padua: emoji nunca é ícone.
@@ -1803,7 +1806,7 @@ render();
   db.collection("contratos").onSnapshot(s=>{S.contratos=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>console.warn(e));
 })();
 </script>
-<script src="../passivos/carteira.js?v=mx1ukmgr"></script>
-<script src="../passivos/ficha.js?v=mx1ukmgr"></script>
+<script src="../passivos/carteira.js?v=mx1zacci"></script>
+<script src="../passivos/ficha.js?v=mx1zacci"></script>
 </body>
 </html>

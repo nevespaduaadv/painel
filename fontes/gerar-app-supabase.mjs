@@ -83,7 +83,7 @@ must('/*NAV_JURIDICO*/');
 html = html.replace('{tab:"historico",label:"Base de acordos"}', '{tab:"historico",label:"Base de acordos",cls:"area-juridico"}');
 html = html.replace('{grupo:"juridico",label:"Jurídico",cls:"edit-only",itens:[', '{grupo:"juridico",label:"Jurídico",cls:"edit-only grp-juridico",itens:[');
 html = html.replace('{tab:"regras",label:"Regras de projeção"},{tab:"calibracao",label:"Calibração"}', '');
-html = html.replace('/*NAV_JURIDICO*/', '{tab:"processos",label:"Processos e pastas",cls:"area-juridico"},{tab:"publicacoes",label:"Publicações (DJEN)",cls:"area-juridico controle-only"},{tab:"negociacoes",label:"Negociações",cls:"area-juridico"},');
+html = html.replace('/*NAV_JURIDICO*/', '{tab:"processos",label:"Processos e pastas",cls:"area-juridico"},{tab:"publicacoes",label:"Publicações",cls:"area-juridico controle-only"},{tab:"negociacoes",label:"Negociações",cls:"area-juridico"},');
 // [espelho] ferramentas jurídicas em grupo próprio, fechado por padrão (menu mais curto)
 html = html.replace('{tab:"historico",label:"Base de acordos",cls:"area-juridico"},]},', '{tab:"historico",label:"Base de acordos",cls:"area-juridico"}]},\n  {grupo:"juridico-ferr",label:"Ferramentas jurídicas",cls:"edit-only grp-juridico",fechadoPadrao:true,itens:[{tab:"revisional",label:"Revisional de contratos",cls:"area-juridico"},{tab:"superendividamento",label:"Superendividamento",cls:"area-superendividamento"},{tab:"pecas",label:"Modelos de peças",cls:"area-juridico"},{tab:"monitoramento",label:"Monitoramento",cls:"area-juridico"},{tab:"autenticador",label:"Autenticador (2FA)",cls:"area-juridico"},{tab:"conhecimento",label:"Base de conhecimento",cls:"area-juridico",hash:"#conhecimento/area:juridico",sel:()=>!window.PP_KB||["","juridico"].includes(window.PP_KB.area)}]},');
 html = html.replace('const temAtivo=n.itens.some(ativo),fechado=!!fechados[n.grupo]&&!temAtivo;', 'const temAtivo=n.itens.some(ativo),fechado=(fechados[n.grupo]??!!n.fechadoPadrao)&&!temAtivo;');
@@ -427,7 +427,7 @@ async function renderUsuarios(){
   const {data:ps,error}=await SB.from("perfis").select("*").order("email");
   if(error){v.replaceChildren(isV3?NPUI.vazio({titulo:"Não foi possível carregar os usuários",texto:"Tente novamente em alguns instantes."}):el("div",{class:"card empty"},"Não foi possível carregar os usuários."));return}
   const PAPEIS={admin:"Administrador",colaborador:"Colaborador",cliente:"Cliente",robo:"Robô (só pautas de marketing)",pendente:"Pendente (sem acesso)"};
-  const AREAS={clientes:"Clientes",juridico:"Jurídico",comercial:"Comercial",marketing:"Marketing",financeiro:"Financeiro",equipe:"Equipe",growth:"Growth",atendimento:"Atendimento (WhatsApp)",superendividamento:"Superendividamento (só a calculadora)",ferramentas:"Ferramentas (só a página Ferramentas)",tarefas_equipe:"Controle do jurídico (tarefas da equipe, Publicações DJEN)"};
+  const AREAS={clientes:"Clientes",juridico:"Jurídico",comercial:"Comercial",marketing:"Marketing",financeiro:"Financeiro",equipe:"Equipe",growth:"Growth",atendimento:"Atendimento (WhatsApp)",superendividamento:"Superendividamento (só a calculadora)",ferramentas:"Ferramentas (só a página Ferramentas)",tarefas_equipe:"Controle do jurídico (tarefas da equipe, Publicações)"};
   const clientes=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||""));
   const montarLinha=(p,v3)=>{
     const nome=inp("text",p.nome||"");
@@ -516,7 +516,7 @@ const MODULOS = [
   ['publicacoes','juridico'],['processos','juridico'],['pastas','juridico','clientes'],['publicacoes-tratamento','juridico'],['processo-ficha','juridico','clientes'],['processo-sync','juridico','clientes'],['timesheet','core'],['autenticador','juridico','clientes','ferramentas'],['marketing','marketing'],['marketing-producao','marketing'],['ferramentas','core'],
   ['growth','growth'],['financeiro','financeiro'],['central-cobrancas','financeiro'],['financeiro-controle','financeiro'],['faturamento','financeiro'],['dossie','core'],
   ['estoque','financeiro'],['inventario','financeiro'],['perfil','core'],['avisos','core'],['ponto','core'],['requisicoes','core'],['providencias','clientes'],['config-gestao','core'],['protecao','clientes'],['chat','core'],
-  ['gestao','admin'],
+  ['gestao','admin'],['transferencia','admin'],
   ['docx-contrato','comercial'],['fechamento','comercial'],['revisional','juridico','ferramentas'],['pecas','juridico','superendividamento','ferramentas'],
   ['superendividamento','juridico','superendividamento','ferramentas'],['documentos','core'],['conhecimento','core'],['espelho','admin'],['importar-advbox','admin'],['clientes-visao','clientes'],['carteira-v3','clientes'],['ficha-v3','clientes'],['ficha-pf','core'],['hubs','core'],['np-ui','core'],['casca','core'],
 ];
