@@ -53,6 +53,7 @@ document.head.append(css);
 
 async function carregar(force) {
   if (P.carregando || (P.ok && !force)) return; P.carregando = true; P.erro = null;
+  try { window.NPUI?.fotos?.carregar?.(); } catch (_) {}
   try {
     const [c, p, v] = await Promise.all([
       SB.from("v_colaboradores").select("*").order("nome"),
@@ -234,6 +235,8 @@ function ativar(g, sim) {
 }
 
 window.NP_PESSOAS = { render, recarregar: () => { P.ok = false; carregar(true); } };
+/* fotos: chegam depois da primeira pintura; quando chegam, a lista se redesenha com elas */
+document.addEventListener("np-fotos", () => { if (S.tab === "equipe" && P.ok && window.NP_PESSOAS) render(); });
 /* a antiga Usuários e acessos abre esta tela */
 if (typeof renderUsuarios === "function") renderUsuarios = async function () { if (S.tab === "usuarios") { S.tab = "equipe"; try { localStorage.setItem("pp-tab", "equipe"); } catch (_) {} } if (typeof render === "function") render(); };
 window.__PP_LOGIN?.then?.(() => { try { const ch = SB.channel("pessoas"); const rec = () => { P.ok = false; if (S.tab === "equipe") carregar(true); }; ch.on("postgres_changes", { event: "*", schema: "public", table: "perfis" }, rec).on("postgres_changes", { event: "*", schema: "public", table: "colaboradores" }, rec); ch.subscribe(); } catch (_) {} });
