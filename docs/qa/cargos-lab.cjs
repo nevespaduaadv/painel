@@ -41,6 +41,7 @@ const ESPERA = [{ tabela: 'tarefas', registro: 't1', titulo: 'Calcular Custas', 
     if (p.startsWith('/rest/v1/perfis')) return json(unico ? ADM : (u.searchParams.get('id') ? [ADM] : PERFIS));
     if (p.startsWith('/rest/v1/v_colaboradores')) return json(COLABS);
     if (p.startsWith('/rest/v1/colaboradores') && m === 'POST') return json({ id: 'c-novo' }, 201);
+    if (p.startsWith('/rest/v1/colaboradores')) return json(COLABS);
     if (p.startsWith('/rest/v1/escritorio')) return json(unico ? { dados: { juridico: 'c-ok' } } : [{ dados: { juridico: 'c-ok', comercial: ['c-ok', 'c-adm'], _vez: { comercial: 1 } } }]);
     if (p.startsWith('/rest/v1/v_esperando_pessoa')) return json(ESPERA);
     if (p.startsWith('/rest/v1/clientes')) return json([{ id: 'c1', nome: 'Empresa Alfa Ltda', status: 'ativo' }]);
