@@ -35,13 +35,13 @@ const ESPERA = [{ tabela: 'tarefas', registro: 't1', titulo: 'Calcular Custas', 
     if (p.startsWith('/realtime/')) return rota.abort();
     if (p.startsWith('/functions/v1/convite')) return json({ ok: true });
     if (p === '/rest/v1/rpc/pessoas_logins') return json(LOGINS);
-    if (p === '/rest/v1/rpc/responsavel_area_definir') return json({ tarefas: 1, monitoramentos: 0 });
+    if (p === '/rest/v1/rpc/responsaveis_area_definir' || p === '/rest/v1/rpc/responsavel_area_definir') return json({ tarefas: 1, monitoramentos: 0 });
     if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
     if (p.startsWith('/rest/v1/perfis_previstos')) return json(m === 'GET' ? [] : null, m === 'GET' ? 200 : 201);
     if (p.startsWith('/rest/v1/perfis')) return json(unico ? ADM : (u.searchParams.get('id') ? [ADM] : PERFIS));
     if (p.startsWith('/rest/v1/v_colaboradores')) return json(COLABS);
     if (p.startsWith('/rest/v1/colaboradores') && m === 'POST') return json({ id: 'c-novo' }, 201);
-    if (p.startsWith('/rest/v1/escritorio')) return json(unico ? { dados: { juridico: 'c-ok' } } : [{ dados: { juridico: 'c-ok' } }]);
+    if (p.startsWith('/rest/v1/escritorio')) return json(unico ? { dados: { juridico: 'c-ok' } } : [{ dados: { juridico: 'c-ok', comercial: ['c-ok', 'c-adm'], _vez: { comercial: 1 } } }]);
     if (p.startsWith('/rest/v1/v_esperando_pessoa')) return json(ESPERA);
     if (p.startsWith('/rest/v1/clientes')) return json([{ id: 'c1', nome: 'Empresa Alfa Ltda', status: 'ativo' }]);
     if (p.startsWith('/rest/v1/')) return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
@@ -99,10 +99,11 @@ const ESPERA = [{ tabela: 'tarefas', registro: 't1', titulo: 'Calcular Custas', 
   const t2 = await pg.evaluate(() => document.querySelector('#view-equipe')?.innerText || '');
   ok(/Jurídico/.test(t2) && /Otávio/.test(t2) && /Esperando pessoa/.test(t2) && /sem pessoa/.test(t2), 'áreas: pessoa do Jurídico, sem pessoa nas outras e lista esperando');
   ok(!/Cargo|cargo/.test(t2), 'áreas: sem menção a cargos');
+  ok(/Otávio Ok e Ana Teste \(revezam\)/.test(t2) && /Controladoria/.test(t2), 'áreas: duas pessoas revezando no Comercial e área Controladoria');
   await pg.screenshot({ path: OUT + '/areas.png' });
   await pg.locator('#view-equipe .np-it', { hasText: 'Acompanhamento PJ' }).first().click(); await pg.waitForTimeout(400);
-  await pg.selectOption('select[aria-label="Pessoa responsável por Acompanhamento PJ"]', 'c-ok'); await pg.locator('button:visible', { hasText: /^Salvar$/ }).last().click(); await pg.waitForTimeout(500);
-  const ra = req.find(x => x.p === '/rest/v1/rpc/responsavel_area_definir'); ok(ra && /acompanhamento_pj/.test(ra.body) && /c-ok/.test(ra.body), 'salvar área chama responsavel_area_definir');
+  await pg.selectOption('select[aria-label="Pessoa 1 de Acompanhamento PJ"]', 'c-ok'); await pg.click('button:has-text("+ Outra pessoa")'); await pg.selectOption('select[aria-label="Pessoa 2 de Acompanhamento PJ"]', 'c-adm'); await pg.locator('button:visible', { hasText: /^Salvar$/ }).last().click(); await pg.waitForTimeout(500);
+  const ra = req.find(x => x.p === '/rest/v1/rpc/responsaveis_area_definir'); ok(ra && /acompanhamento_pj/.test(ra.body) && /"p_colabs":\["c-ok","c-adm"\]/.test(ra.body), 'salvar área chama responsaveis_area_definir com a lista');
   // celular
   await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(300);
   ok(await pg.evaluate(() => document.documentElement.scrollWidth <= 376), '375 px sem rolagem horizontal');
