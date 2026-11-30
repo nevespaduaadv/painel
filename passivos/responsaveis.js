@@ -24,11 +24,11 @@ async function carregar(force) {
   try {
     const [e, c, w] = await Promise.all([
       SB.from("escritorio").select("dados").eq("id", "responsaveis").maybeSingle(),
-      SB.from("v_colaboradores").select("id,nome,ativo,perfil_id,fila_cargo_id,conta_teste").order("nome"),
+      SB.from("colaboradores").select("id,nome,ativo,perfil_id,fila_cargo_id,conta_teste").order("nome"),
       SB.from("v_esperando_pessoa").select("tabela,registro,titulo,cliente_id,prazo,area,created_at").order("created_at")]);
-    if (e.error) throw e.error;
+    if (e.error) throw e.error; if (c.error) throw c.error;
     A.cfg = e.data?.dados || {};
-    A.gente = (c.data || []).filter((x) => x.ativo !== false && !x.fila_cargo_id && !x.conta_teste && x.perfil_id);
+    A.gente = (c.data || []).filter((x) => x.ativo !== false && !x.fila_cargo_id && !x.conta_teste && x.perfil_id && !/^(teste|rob[oô]|distribui)/i.test(x.nome || ""));
     A.esperando = w.error ? [] : (w.data || []);
     A.ok = true;
   } catch (err) { A.erro = "Não foi possível carregar os responsáveis agora."; console.warn("responsaveis", err); }
