@@ -75,6 +75,7 @@ async function carregarDados(){
     juridico:SB.from("v_juridico_resumo").select("*").single(),
     fases:SB.from("v_processos_por_fase").select("*"),
     tipos:SB.from("v_processos_por_tipo").select("*"),
+    trib:SB.from("processos").select("tribunal").eq("status","ativo").limit(5000),
     prazos:SB.from("v_prazos").select("*").in("faixa",["atrasada","hoje","d7","d15","d30"]).order("prazo"),
     semProv:SB.from("v_processos").select("id,numero_cnj,cliente_nome,tipo_acao,fase,responsavel_nome,dias_sem_andamento,ultimo_andamento").eq("sem_providencia",true).order("dias_sem_andamento",{ascending:false}),
     andMes:mes(SB.from("v_andamentos_mes").select("*")).order("mes"),
@@ -390,6 +391,8 @@ function renderVisaoV3(v){
       ]),
       el("div",{class:"np-gestao-grid"},
         cardChartV3("Processos por fase","Ativos",(D.fases||[]).length?hbar((D.fases||[]).map(f=>({rotulo:f.fase,valor:+f.processos,tip:`<b>${f.fase}</b><br>${f.processos} processo${f.processos==1?"":"s"} · ${BRL(f.valor_causa)} em causa`})),{fmt:v=>String(v),fmtTip:v=>v+" processos",cor:"var(--np-accent)"}):el("div",{class:"np-ts-sub"},"Nenhum processo ativo")),
+        (()=>{const m=new Map();for(const p of (D.trib||[])){const k=String(p.tribunal||"").trim()||"Não informado";m.set(k,(m.get(k)||0)+1)}const it=[...m].sort((a,b)=>b[1]-a[1]);const top=it.slice(0,8),resto=it.slice(8).reduce((s,[,n])=>s+n,0);if(resto)top.push(["Outros",resto]);
+          return cardChartV3("Processos por tribunal","Ativos",top.length?hbar(top.map(([rotulo,n])=>({rotulo,valor:n,tip:`<b>${rotulo}</b><br>${n} processo${n==1?"":"s"}`})),{fmt:v=>String(v),fmtTip:v=>v+" processos",cor:"var(--np-accent)"}):el("div",{class:"np-ts-sub"},"Nenhum processo ativo"))})(),
         cardChartV3("Processos por tipo de ação","Ativos · polo do cliente",(D.tipos||[]).length?hbar((D.tipos||[]).map(t=>({rotulo:t.tipo_acao,valor:+t.processos,tip:`<b>${t.tipo_acao}</b><br>${t.processos} · polo ${t.polo||"?"}`})),{fmt:v=>String(v),fmtTip:v=>v+" processos",cor:"var(--np-accent)"}):el("div",{class:"np-ts-sub"},"Nenhum processo ativo"))
       ),
       el("div",{class:"np-gestao-card"},el("h3",{},"Prazos nos próximos 30 dias"),el("div",{class:"sub"},"Tarefas abertas com prazo e próximo prazo de cada processo ativo"),
