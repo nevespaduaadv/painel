@@ -25,7 +25,8 @@ async function carregar(){
       SB.from("v_prazos").select("*").gte("prazo",iso(de)).lt("prazo",iso(ate))]);
     if(e.error)throw e.error;A.eventos=e.data||[];
     const comEvento=new Set(A.eventos.filter(x=>x.tarefa_id).map(x=>x.tarefa_id));
-    A.prazos=(z.data||[]).filter(x=>!(x.origem==="tarefa"&&comEvento.has(x.id))).map(prazoParaEvento);A.colab=c.data||[];A.feriados=(f.data||[]).filter(x=>x.ativo!==false);A.ini=de;A.fim=ate;A.ok=true}
+    /* 01/12 (sócia): análise de publicação fica na aba Publicações, não na Agenda */
+    A.prazos=(z.data||[]).filter(x=>!(x.origem==="tarefa"&&comEvento.has(x.id))&&!/^analisar( \d+)? publica/i.test(x.descricao||"")).map(prazoParaEvento);A.colab=c.data||[];A.feriados=(f.data||[]).filter(x=>x.ativo!==false);A.ini=de;A.fim=ate;A.ok=true}
   catch(err){console.warn("agenda",err);toast("Não foi possível carregar a agenda")}
   finally{A.carregando=false}
   if(S.tab==="agenda")render();
