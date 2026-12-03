@@ -144,10 +144,12 @@
       const r = sel({ ...colOpts, "": "— para quem? —" }, ""); r.setAttribute("aria-label", "Tarefa " + n + ": para quem");
       const d = inp("date", v.data || "", { "aria-label": "Tarefa " + n + ": prazo" });
       const f = el("input", { type: "checkbox", "aria-label": "Tarefa " + n + ": prazo fatal" }); f.checked = !!v.fatal;
-      const x = { t, r, d, f, chave: v.chave || null, hora: v.hora || null, desc: v.desc || null };
+      /* 03/12 (sócia): cada tarefa pode levar as suas instruções para quem vai recebê-la (opcional nas demais; a primeira é obrigatória) */
+      const ins = el("textarea", { rows: 2, class: "np-tp-ex-ins", placeholder: "Instruções para esta tarefa (opcional)", "aria-label": "Tarefa " + n + ": instruções para quem vai fazer" }, v.ins || "");
+      const x = { t, r, d, f, ins, chave: v.chave || null, hora: v.hora || null, desc: v.desc || null };
       d.addEventListener("change", () => { d.dataset.manual = "1"; });
       const rm = el("button", { type: "button", class: "lnk", "aria-label": "Remover a tarefa " + n, onclick: () => { EX.splice(EX.indexOf(x), 1); x.li.remove(); exVazio(); atualizarBotao(); } }, "remover");
-      x.li = el("div", { class: "np-tp-ex" }, window.PP_TIPOS_TAREFA?.campo ? window.PP_TIPOS_TAREFA.campo(t) : t, r, d, el("label", { class: "ck" }, f, "fatal"), rm);
+      x.li = el("div", { class: "np-tp-ex" }, window.PP_TIPOS_TAREFA?.campo ? window.PP_TIPOS_TAREFA.campo(t) : t, r, d, el("label", { class: "ck" }, f, "fatal"), rm, ins);
       EX.push(x); exLista.append(x.li); exVazio(); atualizarBotao(); return x;
     };
     const exAdd = el("button", { type: "button", class: "btn sm np-tp-ex-add", onclick: () => { const x = exNovo({ data: wfSel.value === "aud" ? "" : (prazo.value || "") }); x.t.focus(); } }, "+ Adicionar outra tarefa");
@@ -185,7 +187,7 @@
       el("button", { type: "button", class: "btn sm", onclick: () => { E.prov = "gerou_prazo"; wfSel.value = "aud"; wfSel.onchange(); ajustar(); } }, "Usar o modelo de audiência"));
     const mostrarDica = (txt) => { if (ehAud(txt)) audDica.hidden = false; };
     mostrarDica([p.tipo_documento, p.tipo_comunicacao, p.resumo, p.texto].join(" "));
-    { const orig = wfSel.onchange; wfSel.onchange = () => { const era = !audBox.hidden; montaAud(); if (wfSel.value === "aud") { atualizarBotao(); return; } orig(); if (era && !prazo.value) recalc(); }; }
+    { const orig = wfSel.onchange; wfSel.onchange = () => { const era = !audBox.hidden; montaAud(); rotular(); if (wfSel.value === "aud") { atualizarBotao(); return; } orig(); if (era && !prazo.value) recalc(); }; }
     const blocoPrazo = el("div", { class: "np-tp-passo", "data-v": "gerou_prazo" }, el("div", { class: "np-tp-rot" }, (nP + 1) + ". Prazo e responsável"),
       el("div", { class: "np-tp-grade" }, campo("tr-wf", "Tipo de prazo", wfSel), fResp),
       audBox, atoBox, fConta, boxRes, notas, fData, cadeiaBox, maisBox, exBox);
@@ -199,8 +201,14 @@
     let btnSalvar = null;
     const ROT = { ciencia: "Registrar ciência", nada_a_fazer: "Registrar: nada a fazer", encaminhada: "Encaminhar", duplicidade: "Registrar: não é nosso" };
     function atualizarBotao() { if (!btnSalvar) return; let r = "Escolha uma opção"; const nx = EX.length; if (E.prov === "gerou_prazo" && atoDe()) r = (E.ja ? "Abrir a análise e escolher o caminho" : "Abrir a análise e concluir") + (nx ? ` (+${nx} tarefa${nx > 1 ? "s" : ""})` : ""); else if (E.prov === "gerou_prazo" && wfSel.value === "aud") r = nx ? `Criar ${nx} tarefa${nx > 1 ? "s" : ""} e concluir` : "Inclua ao menos uma tarefa"; else if (E.prov === "gerou_prazo") { const w = WF.find((x) => x.codigo === wfSel.value); const n = (w ? etapasDe(w, prazo.value || "2000-01-03").length + (w.decisao_inicial ? 1 : 0) : 1) + nx; r = n > 1 ? `Criar ${n} tarefas e concluir` : "Criar tarefa e concluir"; } else if (E.prov) r = ROT[E.prov]; btnSalvar.textContent = r; btnSalvar.classList.toggle("np-tp-espera", !E.prov); }
+    function rotular() {
+      const gp = E.prov === "gerou_prazo", aud = gp && wfSel.value === "aud";
+      rotTxt.replaceChildren(gp ? (aud ? "Instruções para as tarefas da audiência" : "Instruções para a tarefa") : "Observação", gp ? el("b", { class: "np-tp-obr", "aria-hidden": "true" }, " *") : "", el("span", {}, gp ? ` (obrigatório · vai para a tarefa${meu ? ", como vinda de " + meu.nome + "," : ""} e para o histórico da publicação)` : " (opcional)"));
+      txt.required = gp; txt.setAttribute("aria-required", String(gp));
+      /* a instrução da tarefa principal fica logo depois dela, antes de "Outras tarefas" */
+      if (gp) { if (fTxt.nextSibling !== exBox) blocoPrazo.insertBefore(fTxt, exBox); } else if (fTxt.parentNode !== dec) dec.append(fTxt); }
     function ajustar() { for (const b of seg.children) b.setAttribute("aria-pressed", String(b.dataset.o === E.prov)); vazio.hidden = !!E.prov; blocoPrazo.hidden = E.prov !== "gerou_prazo"; blocoEnc.hidden = E.prov !== "encaminhada"; fTxt.hidden = !E.prov;
-      rotTxt.replaceChildren(E.prov === "gerou_prazo" ? "Instruções e observação" : "Observação", el("span", {}, E.prov === "gerou_prazo" ? ` (opcional · vai para a tarefa${meu ? ", como vinda de " + meu.nome + "," : ""} e para o histórico da publicação)` : " (opcional)"));
+      rotular();
       txt.placeholder = E.prov === "encaminhada" ? "O que a pessoa precisa decidir…" : E.prov === "gerou_prazo" ? "O que precisa ser feito…" : "O que foi feito ou por quê…";
       if (E.prov === "gerou_prazo" && !prazo.value && !E.dataManual) recalc(); atualizarBotao(); }
     /* 26/11 (19h58, sócia): quando a tarefa nasce aqui a partir de um prazo sugerido, a conferência desse prazo é registrada junto (mesma regra de
@@ -245,6 +253,7 @@
       const modoAud = E.prov === "gerou_prazo" && wfSel.value === "aud";
       if (E.prov === "gerou_prazo" && modoAud) { if (!audData.value) throw new Error("Informe a data da audiência"); if (!EX.length) throw new Error("Inclua ao menos uma tarefa da audiência"); }
       else if (E.prov === "gerou_prazo") { if (!resp.value) throw new Error("Escolha para quem vai a tarefa"); if (!prazo.value) throw new Error("Informe o prazo da tarefa"); }
+      if (E.prov === "gerou_prazo" && !obsTxt) { txt.focus(); throw new Error(modoAud ? "Escreva as instruções para as tarefas da audiência" : "Escreva as instruções da tarefa: o que a pessoa precisa fazer"); }
       if (E.prov === "gerou_prazo") EX.forEach((x, i) => { const q = EX.length > 1 ? ` (tarefa ${i + 1}${x.t.value.trim() ? ": " + x.t.value.trim().slice(0, 40) : ""})` : ""; if (!x.t.value.trim()) throw new Error("Dê um título à tarefa" + q); if (!x.r.value) throw new Error("Escolha para quem vai a tarefa" + q); if (!x.d.value) throw new Error("Informe o prazo da tarefa" + q); });
       if (E.prov === "encaminhada" && !para.value) throw new Error("Escolha para quem encaminhar");
       // vínculo
@@ -256,7 +265,9 @@
         const origem = `Publicação de ${fmtD2(p.data_disponibilizacao)} · ${[p.tribunal, p.orgao, p.tipo_documento || p.tipo_comunicacao].filter(Boolean).join(" · ")} · processo ${p.numero_processo || "s/ nº"}${p.cliente_nome ? " · " + p.cliente_nome : ""}`;
         const descricao = [origem, obsTxt].filter(Boolean).join("\n\n");
         const w = WF.find((x) => x.codigo === wfSel.value); const ato = atoDe();
-        const exRows = EX.map((x) => ({ titulo: x.t.value.trim(), descricao: x.desc ? [descricao, x.desc].filter(Boolean).join("\n\n") : descricao, cliente_id: cliente_id || null, processo_id: processo_id || null, responsavel_id: x.r.value, nucleo: "juridico", prazo: x.d.value, prazo_fatal: x.f.checked, prioridade: 2, status: "aberta", publicacao_id: p.id, ...(x.hora ? { hora: x.hora } : {}) }));
+        const quem = meu ? "Instruções de " + meu.nome + ":\n" : "";
+        const exDesc = (x) => { const own = x.ins.value.trim(); return [origem, modoAud ? obsTxt : null, x.desc, own ? quem + own : null].filter(Boolean).join("\n\n"); };
+        const exRows = EX.map((x) => ({ titulo: x.t.value.trim(), descricao: exDesc(x), cliente_id: cliente_id || null, processo_id: processo_id || null, responsavel_id: x.r.value, nucleo: "juridico", prazo: x.d.value, prazo_fatal: x.f.checked, prioridade: 2, status: "aberta", publicacao_id: p.id, ...(x.hora ? { hora: x.hora } : {}) }));
         const maisTxt = exRows.length ? ` e mais ${exRows.length} tarefa${exRows.length > 1 ? "s" : ""}` : "";
         if (modoAud) {
           const { error } = await SB.from("tarefas").insert(exRows); if (error) throw new Error("Não foi possível criar as tarefas da audiência: " + error.message);
