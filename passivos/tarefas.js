@@ -556,9 +556,58 @@ async function cascatearCadeia(t,novoPrazo,motivo){
       const iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;const {error}=await SB.from("tarefas").update({prazo:iso,motivo_reagendamento:"Cadeia: "+(motivo||"reagendamento da etapa Protocolar")}).eq("id",x.id);if(!error)n++}
     if(n)toast(`Cadeia reagendada: ${n} etapa(s) ${delta>0?"adiada(s)":"antecipada(s)"} ${Math.abs(delta)} dia(s)`)}catch(e){toast("Cadeia: "+e.message)}
 }
-/* tipos de tarefa (Configurações → Tipos de tarefa): carregados uma vez, sob demanda; sem a tabela (0121), não há sugestões */
+/* tipos de tarefa (Configurações → Tipos de tarefa): carregados uma vez, sob demanda; sem a tabela (0121), não há lista.
+   03/12 (sócia): o título da tarefa passa a ser escolhido numa lista (a das tarefas do ADVBox, agrupada pela fase de lá).
+   campo(input) devolve o campo com a lista: clicar ou focar abre todas; digitar filtra; quem não achar escreve outra e o texto fica. */
 const TT={lista:null,pedindo:null};
-window.PP_TIPOS_TAREFA={invalidar(){TT.lista=null;TT.pedindo=null},carregar(){if(TT.lista)return Promise.resolve(TT.lista);if(!TT.pedindo)TT.pedindo=SB.from("tipos_tarefa").select("nome").eq("ativo",true).order("ordem").order("nome").then(r=>{TT.lista=r.error?[]:(r.data||[]).map(x=>x.nome);return TT.lista},()=>{TT.lista=[];return TT.lista});return TT.pedindo}};
+const FASES_TT=["Judicial","Recursal","Execução e cobrança","Negociação","Consultoria","Administrativo","Financeiro e RH","Marketing","Arquivamento","Geral"];
+const ttTipos=()=>{if(TT.lista)return Promise.resolve(TT.lista);if(!TT.pedindo)TT.pedindo=SB.from("tipos_tarefa").select("*").eq("ativo",true).order("ordem").order("nome").then(r=>{TT.lista=r.error?[]:(r.data||[]).map(x=>({nome:x.nome,fase:x.fase||null}));return TT.lista},()=>{TT.lista=[];return TT.lista});return TT.pedindo};
+const ttNorm=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+let ttSeq=0;
+function campoTipoTarefa(input){
+  const id="np-tt-"+(++ttSeq);
+  const lista=el("ul",{class:"np-tt-lista",id,role:"listbox",hidden:"","aria-label":"Tarefas"});
+  const abrir=el("button",{type:"button",class:"np-tt-abre",tabindex:"-1","aria-label":"Ver a lista de tarefas",title:"Ver a lista de tarefas",onmousedown:e=>e.preventDefault(),onclick:()=>{if(lista.hidden){input.focus();mostrar(true)}else fechar()}});
+  abrir.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const wrap=el("div",{class:"np-tt"},input,abrir,lista);
+  input.setAttribute("autocomplete","off");input.setAttribute("role","combobox");input.setAttribute("aria-autocomplete","list");input.setAttribute("aria-expanded","false");input.setAttribute("aria-controls",id);
+  if(!input.placeholder||/^o que (fazer|precisa)/i.test(input.placeholder))input.placeholder="Escolha na lista ou escreva";
+  let tipos=[],ops=[],ativo=-1;
+  const fechar=()=>{lista.hidden=true;input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");ativo=-1};
+  const marcar=i=>{ops.forEach((b,k)=>b.classList.toggle("on",k===i));ativo=i;if(i>=0){input.setAttribute("aria-activedescendant",ops[i].id);ops[i].scrollIntoView({block:"nearest"})}else input.removeAttribute("aria-activedescendant")};
+  const escolher=nome=>{input.value=nome;input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));fechar()};
+  const mostrar=(tudo)=>{
+    if(!tipos.length){fechar();return}
+    const v=input.value.trim(),exato=tipos.some(t=>ttNorm(t.nome)===ttNorm(v));
+    const termos=(tudo||exato?"":ttNorm(v)).split(/\s+/).filter(Boolean);
+    const achou=tipos.filter(t=>{const n=ttNorm(t.nome+" "+(t.fase||""));return termos.every(w=>n.includes(w))});
+    const grupos=new Map();for(const t of achou){const g=t.fase||"Outras";if(!grupos.has(g))grupos.set(g,[]);grupos.get(g).push(t)}
+    const ordemG=[...grupos.keys()].sort((a,b)=>{const ia=FASES_TT.indexOf(a),ib=FASES_TT.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)});
+    ops=[];const itens=[];let k=0;
+    for(const g of ordemG){
+      if(ordemG.length>1||grupos.size&&g!=="Outras")itens.push(el("li",{class:"np-tt-g",role:"presentation"},g));
+      for(const t of grupos.get(g)){const b=el("li",{id:id+"-"+(k++),role:"option",class:"np-tt-op","aria-selected":String(ttNorm(t.nome)===ttNorm(v)),onmousedown:e=>e.preventDefault(),onclick:()=>escolher(t.nome)},t.nome);ops.push(b);itens.push(b)}
+    }
+    if(!achou.length)itens.push(el("li",{class:"np-tt-vz",role:"presentation"},"Nenhuma tarefa da lista com “"+v+"”. O texto que você escreveu será o título."));
+    else if(v&&!exato)itens.unshift(el("li",{class:"np-tt-vz",role:"presentation"},"Escolha uma da lista ou continue escrevendo."));
+    lista.replaceChildren(...itens);lista.hidden=false;input.setAttribute("aria-expanded","true");
+    const sel=ops.findIndex(b=>b.getAttribute("aria-selected")==="true");marcar(sel>=0?sel:(termos.length&&ops.length?0:-1));if(sel>=0)ops[sel].scrollIntoView({block:"center"});
+  };
+  ttTipos().then(ls=>{tipos=ls;wrap.classList.toggle("tem",!!ls.length);if(document.activeElement===input&&ls.length&&!input.value.trim())mostrar(false)});
+  input.addEventListener("focus",()=>{if(!input.value.trim())mostrar(false)});
+  input.addEventListener("click",()=>{if(lista.hidden)mostrar(false)});
+  input.addEventListener("input",e=>{if(e.isTrusted)mostrar(false)});
+  input.addEventListener("blur",()=>setTimeout(fechar,120));
+  input.addEventListener("keydown",e=>{
+    if(e.key==="ArrowDown"){e.preventDefault();if(lista.hidden){mostrar(true);return}marcar(Math.min(ops.length-1,ativo+1))}
+    else if(e.key==="ArrowUp"){if(lista.hidden)return;e.preventDefault();marcar(Math.max(0,ativo-1))}
+    else if(e.key==="Enter"){if(!lista.hidden&&ativo>=0&&ops[ativo]){e.preventDefault();e.stopPropagation();escolher(ops[ativo].textContent)}else if(!lista.hidden){e.preventDefault();fechar()}}
+    else if(e.key==="Escape"){if(!lista.hidden){e.preventDefault();e.stopPropagation();fechar()}}
+    else if(e.key==="Tab")fechar();
+  });
+  return wrap;
+}
+window.PP_TIPOS_TAREFA={invalidar(){TT.lista=null;TT.pedindo=null},carregar(){return ttTipos().then(ls=>ls.map(x=>x.nome))},tipos:ttTipos,campo:campoTipoTarefa};
 function openTarefaForm(t={}){
   const meu=meuColab();
   let anexoForm=null;
@@ -566,7 +615,6 @@ function openTarefaForm(t={}){
         kon=sel({"":"— sem vínculo —"},""),pro=sel({"":"— sem vínculo —"},""),resp=selColab(t.responsavel_id||meu?.id),nuc=sel({"":"—",...NUCLEOS},t.nucleo||meu?.nucleo||""),
         prazo=inp("date",t.prazo||""),hora=inp("time",(t.hora||"").slice(0,5)),fatal=check("Prazo fatal",t.prazo_fatal,"Prazo processual ou contratual improrrogável."),pri=sel(PRIORIDADE,String(t.prioridade||2)),status=sel(STATUS,t.status||"aberta"),
         hr=inp("number","",{step:"0.25",min:0,placeholder:"0"});
-  { const dl=el("datalist",{id:"np-tipos-tarefa"});titulo.setAttribute("list","np-tipos-tarefa");titulo.setAttribute("autocomplete","off");titulo.after?.(dl);window.PP_TIPOS_TAREFA.carregar().then(ls=>{dl.replaceChildren(...ls.map(n=>el("option",{value:n})));if(!dl.isConnected)(titulo.parentNode||document.body).append(dl)}) }
   const vincular=()=>{const cid=cli.value;
     kon.replaceChildren(el("option",{value:""},"— sem vínculo —"),...S.contratos.filter(k=>k.clienteId===cid).map(k=>el("option",{value:k.id,selected:k.id===t.contrato_id?"":null},shortName(k))));
     pro.replaceChildren(el("option",{value:""},"— sem vínculo —"),...T.processos.filter(p=>p.cliente_id===cid||p.id===t.processo_id).map(p=>el("option",{value:p.id,selected:p.id===t.processo_id?"":null},(p.numero_cnj||"(sem número)")+(p.parte_contraria?" · "+p.parte_contraria:""))));};
@@ -575,7 +623,7 @@ function openTarefaForm(t={}){
      cliente com busca e prioridade em botões; processo e contrato só depois de escolher o cliente; prazo fatal como chave;
      núcleo, horas e cálculo de prazo em “Mais opções”. Na criação o status não aparece (nasce “A fazer”); na edição, sim.
      Os mesmos campos e ids de antes (tf-*): nada muda no que é gravado. */
-  Object.assign(titulo,{id:"tf-tit",placeholder:"O que precisa ser feito?"});titulo.classList.add("np-tf-tit");titulo.setAttribute("aria-label","Título da tarefa");
+  Object.assign(titulo,{id:"tf-tit",placeholder:"Escolha na lista ou escreva o que precisa ser feito"});titulo.classList.add("np-tf-tit");titulo.setAttribute("aria-label","Título da tarefa");
   // cliente com busca: o <select> continua sendo a fonte (id tf-cli); o campo de texto filtra e escolhe
   const cliBusca=inp("search","",{placeholder:"Buscar cliente…","aria-label":"Cliente",autocomplete:"off",role:"combobox","aria-expanded":"false","aria-controls":"tf-cli-lista"}),cliLista=el("ul",{class:"np-tf-res",id:"tf-cli-lista",role:"listbox",hidden:""});
   const nomeCliSel=()=>cli.value?(cli.selectedOptions[0]?.textContent||""):"";const normB=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
@@ -599,7 +647,7 @@ function openTarefaForm(t={}){
   const maisItens=[field("tf-nuc","Núcleo",nuc,"Vem do responsável; pode trocar."),t.id?null:field("tf-hr","Horas já gastas",hr,"Cria um apontamento de hoje em seu nome."),calc].filter(Boolean);
   const mais=window.NPUI?.maisCampos?NPUI.maisCampos("Mais opções",maisItens):el("details",{class:"f full"},el("summary",{},"Mais opções"),el("div",{class:"form"},...maisItens));
   const body=el("div",{class:"form np-tf"},
-    el("div",{class:"f full"},titulo),
+    el("div",{class:"f full"},campoTipoTarefa(titulo)),
     el("div",{class:"np-tf-l c3"},field("tf-resp","Responsável",resp),field("tf-prazo","Prazo",prazo),field("tf-hora","Horário (opcional)",hora)),
     el("div",{class:"np-tf-l "+(t.id?"c3":"c2")},fCli,field("tf-pri","Prioridade",pri),t.id?field("tf-status","Status",status):null),
     linhaVinc,
