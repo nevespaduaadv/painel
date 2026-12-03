@@ -174,15 +174,16 @@ function abrirPainelP(p,{origem}={}){
     (p.campos_faltando||[]).length?["Cadastro",NPUI.marca("falta: "+p.campos_faltando.join(", "),"att")]:null,
     p.sem_providencia?["Providência",NPUI.marca("30 dias sem andamento nem tarefa","att")]:null,
   ].filter(x=>x&&x[1]!=null));
-  const bDJ=NPUI.btn("Atualizar andamentos",{title:"Busca as movimentações do processo. A consulta automática roda uma vez por dia.",onclick:e=>datajudP(p,e.currentTarget)});
-  const dj=NPUI.secao("Atualização automática",el("p",{class:"np-nota"},p.datajud_erro?[NPUI.marca("erro na última consulta","att")," ",p.datajud_erro]:p.datajud_atualizado_em?"Movimentações atualizadas em "+new Date(p.datajud_atualizado_em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+".":"Ainda sem consulta registrada para este processo."),ro||!p.numero_cnj?null:bDJ);
-  const carregouA=P.andsDe===p.id&&P.andsOk===p.id;const ands=P.andsDe===p.id?P.ands:[];const MAXA=8;
+  const bDJ=NPUI.btn("Consultar agora",{title:"Busca as movimentações do processo no CNJ. A consulta automática roda todos os dias.",onclick:e=>datajudP(p,e.currentTarget)});
+  const djTxt=!p.numero_cnj?"Sem número CNJ, não há consulta automática ao tribunal.":/não encontrado/i.test(p.datajud_erro||"")?"Processo ainda não localizado na base pública do CNJ. O sistema volta a procurar sozinho.":p.datajud_erro?"O CNJ não respondeu na última tentativa. O sistema tenta de novo sozinho, várias vezes ao dia.":p.datajud_atualizado_em?"Movimentações conferidas no CNJ. A consulta automática roda todos os dias.":"Ainda sem consulta ao tribunal para este processo.";
+  const dj=NPUI.secao("Consulta ao tribunal",el("p",{class:"np-nota"},djTxt),ro||!p.numero_cnj?null:bDJ);
+  const carregouA=P.andsDe===p.id&&P.andsOk===p.id;const ands=(P.andsDe===p.id?P.ands:[]).filter(a=>!(a.fonte==="djen"||a.fonte==="sync"));const MAXA=8;   /* intimações ficam em Publicações */
   const andEl=!carregouA?NPUI.carregando(3):ands.length?NPUI.passos(ands.slice(0,MAXA).map(a=>({estado:"ok",el:el("span",{},el("b",{},fmtD(parseD(a.data))),a.tipo?" · "+a.tipo:"",a.fonte&&a.fonte!=="manual"?[" ",NPUI.marca("automático","info")]:null),
       sub:[el("span",{style:"white-space:pre-wrap"},a.descricao||""),ro?null:el("button",{type:"button",class:"np-link",onclick:()=>window.PP_CARTEIRA?.openAndamentoForm(p,a)},"Editar")].filter(Boolean)})))
     :el("p",{class:"np-nota"},"Nenhum andamento registrado.");
   const secA=NPUI.secao(`Andamentos${carregouA?" ("+ands.length+")":""}`,andEl,carregouA&&ands.length>MAXA?el("p",{class:"np-nota"},`Mais ${ands.length-MAXA} na ficha completa.`):null);
   const pe=[NPUI.btn("Abrir ficha completa",{variante:"pri",title:"Prazos, tarefas, pasta, publicações e todos os andamentos",onclick:()=>window.PP_PROCESSOS.abrir(p.id)}),
-    ro?null:NPUI.btn("Editar",{onclick:()=>window.PP_CARTEIRA?.openProcessoForm(null,p)}),ro?null:NPUI.btn("+ Andamento",{variante:"ghost",onclick:()=>window.PP_CARTEIRA?.openAndamentoForm(p)})].filter(Boolean);
+    ro?null:NPUI.btn("Editar cadastro",{onclick:()=>window.PP_CARTEIRA?.openProcessoForm(null,p)})].filter(Boolean);
   if(!V3.painel)return;
   V3.painel.abrir({trilha:[el("span",{},p.cliente_nome||"Fora da base"),pastaP(p)?el("span",{class:"sep"}):null,pastaP(p)?el("span",{},pastaP(p)):null].filter(Boolean),titulo:p.numero_cnj||"(sem número)",
     corpo:[props,p.observacoes?NPUI.secao("Observações",el("p",{style:"white-space:pre-wrap"},p.observacoes)):null,dj,secA].filter(Boolean),pe,origem,id:p.id});
