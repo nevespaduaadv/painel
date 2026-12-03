@@ -147,7 +147,7 @@
       const x = { t, r, d, f, chave: v.chave || null, hora: v.hora || null, desc: v.desc || null };
       d.addEventListener("change", () => { d.dataset.manual = "1"; });
       const rm = el("button", { type: "button", class: "lnk", "aria-label": "Remover a tarefa " + n, onclick: () => { EX.splice(EX.indexOf(x), 1); x.li.remove(); exVazio(); atualizarBotao(); } }, "remover");
-      x.li = el("div", { class: "np-tp-ex" }, t, r, d, el("label", { class: "ck" }, f, "fatal"), rm);
+      x.li = el("div", { class: "np-tp-ex" }, window.PP_TIPOS_TAREFA?.campo ? window.PP_TIPOS_TAREFA.campo(t) : t, r, d, el("label", { class: "ck" }, f, "fatal"), rm);
       EX.push(x); exLista.append(x.li); exVazio(); atualizarBotao(); return x;
     };
     const exAdd = el("button", { type: "button", class: "btn sm np-tp-ex-add", onclick: () => { const x = exNovo({ data: wfSel.value === "aud" ? "" : (prazo.value || "") }); x.t.focus(); } }, "+ Adicionar outra tarefa");
