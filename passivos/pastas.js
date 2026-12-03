@@ -84,7 +84,9 @@
     const rel = PA.rel[p.id] || [];
     const falta = p.campos_faltando || faltando(p);
     if (paV3()) {
+      /* soRelacionados (03/12): dentro de "Mais dados" da ficha, só os relacionados — o resumo da pasta já está nos dados */
       const sec = el("section", { class: "np-pf-sec" },
+        opts.soRelacionados ? null :
         el("div", { class: "np-pf-pasta-res" },
           el("div", { style: "display:flex;flex-direction:column;gap:4px" },
             el("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap" },
@@ -101,7 +103,8 @@
           )
         ),
         el("div", { class: "np-pf-sec-h", style: "margin-top:4px" },
-          el("h3", {}, `Processos relacionados (${rel.length})`)
+          el("h3", {}, `Processos relacionados (${rel.length})`),
+          opts.soRelacionados ? el("div", { class: "edit-only" }, NPUI.btn("Relacionar processo…", { onclick: () => modalRelacionar(p, recarregar) })) : null
         ),
         rel.length
           ? el("div", { class: "np-lista" }, ...rel.map((r) => NPUI.linha({
