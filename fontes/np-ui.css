@@ -2037,3 +2037,7 @@ html.np-casca-v3 .np-cfg-faixa .np-seg{flex-wrap:wrap}
 .np-tt-op[aria-selected=true]{font-weight:600}
 .np-tt-vz{padding:8px 10px;color:var(--np-text-3,#656D68);font-size:13px;line-height:1.4}
 .np-tp-ex>.np-tt{grid-column:1/-1}
+
+/* 03/12 — instruções por tarefa na janela Tratar publicação */
+.np-tp-ex>.np-tp-ex-ins{grid-column:1/-1;width:100%;min-width:0;resize:vertical;min-height:44px}
+.np-tp-obr{color:var(--np-crit,#A23B3B);font-weight:600}
