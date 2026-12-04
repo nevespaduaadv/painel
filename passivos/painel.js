@@ -422,7 +422,8 @@ function renderPainelV3(){
     return NPUI.linha({id:"atv:"+e.id,prazo:p,titulo:[el("b",{},e.autor_nome||"Sistema")," ",oque.trim()," ",el("span",{class:"np-atv-t"+(t?"":" np-atv-s")},t?t.titulo:"uma tarefa fora da sua lista")],contexto:e.nota?["“"+String(e.nota).slice(0,120)+"”"]:null,direita:[],onOpen:()=>{if(t)window.PP_TAREFAS?.abrir(t.id)},titleAbrir:t?"Abrir a tarefa":"Tarefa fora da sua lista"})});
   const atvHead=escAtv.tudo&&!soMinhas?el("div",{class:"np-atv-f"},Object.entries(SETORES).map(([k,l])=>NPUI.chip({label:l,on:D.atvSetor===k,grupo:"setor",onclick:()=>{D.atvSetor=k;try{localStorage.setItem("pp-painel-atv",k)}catch(_){}render()}}))):null;
   const gAtv=NPUI.grupo({id:"atividade",titulo:"Atividade recente"+(soMinhas?" · só as suas":escAtv.tudo?"":escAtv.nucleos?" · suas e do jurídico":" · só as suas"),n:eventosVis.length,aberto:NPUI.pref.get("np-hoje-g-atividade","0")==="1",onToggle:ab=>NPUI.pref.set("np-hoje-g-atividade",ab?"1":"0"),itens:itensAtv.length?itensAtv:[el("li",{class:"np-it np-it-vazia"},el("span",{class:"np-it-chk np-it-chk-vazio","aria-hidden":"true"}),el("span",{class:"np-it-prazo"}),el("span",{class:"np-it-abrir np-sem"},"Sem movimentação ainda."))]});
-  if(atvHead)gAtv.querySelector(".np-grp-c>ul").prepend(el("li",{class:"np-atv-fl"},atvHead));corpo.append(gAtv);
+  // "Minhas" (04/12, sócia): sem o bloco de atividade recente — ele só aparece na visão da equipe
+  if(atvHead)gAtv.querySelector(".np-grp-c>ul").prepend(el("li",{class:"np-atv-fl"},atvHead));if(!soMinhas)corpo.append(gAtv);
   corpo.append(NPUI.rodape("",[["crit","fatal"],["late","atrasado"],["hoje","hoje"]]));
   { const W=widgetsHojeV3(porDia,hoje);corpo.prepend(W.principal);obra.append(corpo,W.lado) } v.append(obra);
   H3.painel=NPUI.painel({obra,label:"Compromisso",onClose:()=>{H3.aberta=null}});
