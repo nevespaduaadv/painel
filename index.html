@@ -60,6 +60,9 @@
   --np-att-bg:rgba(183,121,31,.14);
   --np-crit-bg:rgba(163,48,46,.12);
   --np-info-bg:rgba(47,92,143,.12);
+  /* origem da publicação (04/12): laranja = captura pelo CPF/CNPJ do cliente (5,0:1 sobre a folha) */
+  --np-orig-cpf:#B4530A;
+  --np-orig-cpf-bg:rgba(180,83,10,.12);
   /* elevação e véus */
   --np-shadow:0 1px 2px rgba(20,22,24,.06),0 12px 32px -12px rgba(20,22,24,.22);
   --np-sh-ctrl:0 1px 2px rgba(20,22,24,.08);
@@ -99,7 +102,7 @@
     --np-ink:#E8EAEC; --np-ink-2:#D0D4D8;
     --np-sel:rgba(255,255,255,.08); --np-sel-2:rgba(255,255,255,.14); --np-hover:rgba(255,255,255,.05);
     --np-ok:#6CC391; --np-att:#E0B35A; --np-att-s:#E0B35A; --np-crit:#E57F7B; --np-late:#E0B35A; --np-info:#86ADE0; --np-accent:var(--np-ink);
-    --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14);
+    --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14); --np-orig-cpf:#F0A060; --np-orig-cpf-bg:rgba(240,160,96,.14);
     --np-shadow:0 1px 2px rgba(0,0,0,.4),0 16px 40px -16px rgba(0,0,0,.7);
     --np-sh-ctrl:0 1px 2px rgba(0,0,0,.35);
     --np-scrim:rgba(0,0,0,.56);
@@ -113,7 +116,7 @@
   --np-ink:#E8EAEC; --np-ink-2:#D0D4D8;
   --np-sel:rgba(255,255,255,.08); --np-sel-2:rgba(255,255,255,.14); --np-hover:rgba(255,255,255,.05);
   --np-ok:#6CC391; --np-att:#E0B35A; --np-att-s:#E0B35A; --np-crit:#E57F7B; --np-late:#E0B35A; --np-info:#86ADE0; --np-accent:var(--np-ink);
-  --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14);
+  --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14); --np-orig-cpf:#F0A060; --np-orig-cpf-bg:rgba(240,160,96,.14);
   --np-shadow:0 1px 2px rgba(0,0,0,.4),0 16px 40px -16px rgba(0,0,0,.7);
   --np-sh-ctrl:0 1px 2px rgba(0,0,0,.35);
   --np-scrim:rgba(0,0,0,.56);
@@ -2491,6 +2494,19 @@ html.np-casca-v3 .np-au-polo h4{margin:0;font:600 var(--np-fs-1)/1.3 var(--np-ui
 html.np-casca-v3 .np-au-grupo{border-top:1px solid var(--np-line);padding-top:6px}
 html.np-casca-v3 .np-au-grupo>summary{color:var(--np-text);font-weight:600}
 
+/* ---------- 04/12/2026 · número da tarefa e origem da publicação (parecer do coordenador jurídico e da controller) ---------- */
+html.np-casca-v3 .np-tnum{font-variant-numeric:tabular-nums;color:var(--np-text-3)}
+html.np-casca-v3 .np-tnum-g{font-variant-numeric:tabular-nums;font-weight:600}
+html.np-casca-v3 .np-tnum-lnk{font:inherit;font-variant-numeric:tabular-nums;padding:0;text-decoration:underline;text-underline-offset:2px}
+html.np-casca-v3 .np-tar-busca-nota{margin:10px 4px 0}
+html.np-casca-v3 .np-marca.np-orig{gap:6px;border:1px solid var(--np-line-2)}
+html.np-casca-v3 .np-marca.np-orig::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+html.np-casca-v3 .np-marca.np-orig.o-djen{color:var(--np-ok);background:var(--np-ok-bg);border-color:var(--np-ok)}
+html.np-casca-v3 .np-marca.np-orig.o-portal{color:var(--np-info);background:var(--np-info-bg);border-color:var(--np-info)}
+html.np-casca-v3 .np-marca.np-orig.o-cpf{color:var(--np-orig-cpf);background:var(--np-orig-cpf-bg);border-color:var(--np-orig-cpf)}
+html.np-casca-v3 .np-orig-leg{margin:8px 4px 0;font-size:var(--np-fs-1);color:var(--np-text-3);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+@media (max-width:600px){html.np-casca-v3 #view-tarefas .np-toolbar .np-tar-busca{order:-1}}
+
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14.5px;line-height:1.5;margin:0;-webkit-font-smoothing:antialiased}
 h1,h2,h3{font-family:var(--body);font-weight:600;margin:0;text-wrap:balance;letter-spacing:-.01em}
@@ -4397,7 +4413,7 @@ async function renderUsuarios(){
 </script>
 <script>{const _r=render;render=function(){if(PP.perfil&&PP.temAcesso&&!PP.temAcesso(S.tab)){S.tab="painel";try{localStorage.setItem("pp-tab","painel")}catch(_){}}_r()}}</script>
 <script>
-PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","equipe"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mx91clqp";PP.modulosCarregados=new Set();
+PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","equipe"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mx92ji2t";PP.modulosCarregados=new Set();
 PP.carregarModulos=async function(extra){
   const p=PP.perfil||{};const areas=new Set(extra||[]);
   if(p.papel==="cliente")areas.add("cliente");

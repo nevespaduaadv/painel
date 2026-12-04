@@ -41,7 +41,7 @@ async function abrir(b, o = {}) {
   const r = await contexto(b, { hash: '#publicacoes', ...o, escrita: (m, p, c) => (o.escrita && o.escrita(m, p, c)) || (/rpc\/pode_conferir_prazo/.test(p) ? { status: 200, body: !o.semAtribuicao } : null) });
   const json = (rota, corpo, status = 200) => rota.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'content-range': '0-0/0' }, body: JSON.stringify(corpo) });
   let falhar = o.erro || 0; const lista = o.vazio ? [] : o.sync ? [...PUB_SYNC, ...PUB] : PUB;
-  await r.ctx.route(/supabase\.co\/rest\/v1\/(v_publicacoes|integracoes|publicacao_fontes|publicacao_prazos|publicacao_historico)/, (rota) => {
+  await r.ctx.route(/supabase\.co\/rest\/v1\/(v_publicacoes|integracoes|publicacao_fontes|publicacao_prazos|publicacao_historico|sync_encontrados)/, (rota) => {
     const u = new URL(rota.request().url()); const p = u.pathname; if (rota.request().method() !== 'GET') return rota.fallback();
     if (p.startsWith('/rest/v1/v_publicacoes_resumo')) return json(rota, { ultimos_7d: 4, nao_lidas: 1, sem_vinculo: 1, ultima_busca: new Date().toISOString(), erros_recentes: 0, total: lista.length, ultima_data: dia(-1) });
     if (p.startsWith('/rest/v1/v_publicacoes_tempestividade')) return json(rota, REL);
@@ -49,6 +49,7 @@ async function abrir(b, o = {}) {
     if (p.startsWith('/rest/v1/integracoes')) return o.sync ? json(rota, { ativo: !!o.ativo, estado: o.ativo ? { conexao: 'ok', verificado_em: new Date().toISOString() } : {}, atualizado_em: null }) : json(rota, { code: '42P01', message: 'relation "public.integracoes" does not exist' }, 404);
     if (p.startsWith('/rest/v1/publicacao_fontes')) return json(rota, o.sync ? FONTES : []);
     if (p.startsWith('/rest/v1/publicacao_prazos')) return json(rota, o.sync ? PRAZOS : []);
+    if (p.startsWith('/rest/v1/sync_encontrados')) return json(rota, o.achados ? [{ numero: '10000011120268260196' }] : []); // processo achado pelo monitor de CPF/CNPJ (marca laranja)
     return json(rota, []);
   });
   await r.pg.reload({ waitUntil: 'load' });
@@ -84,7 +85,7 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (JSON.stringify(e.grupos.map(g => g.replace(/\s*\d+$/, ''))) === JSON.stringify(['Análise fora do prazo', 'A analisar', 'Analisadas', 'Ignoradas'])) ok('grupos pela situação: fora do prazo → a analisar → analisadas → ignoradas'); else falha('grupos: ' + JSON.stringify(e.grupos));
     if (e.l101 && e.l101.regua === 'r-late' && e.l101.naoLida && /análise vencida há 2 d/.test(e.l101.prazo) && /Empresa Alfa Ltda · Despacho · TJSP/.test(e.l101.ctx)) ok(`101: régua de atraso, não lida em destaque, "${e.l101.prazo}"`); else falha('101: ' + JSON.stringify(e.l101));
     if (e.l102 && e.l102.regua === 'r-att' && e.l102.marcas.some(m => /^sem processo\|att/.test(m)) && /parece ser de Gama/.test(e.l102.ctx)) ok('102: analisar hoje, "sem processo", cliente sugerido no contexto'); else falha('102: ' + JSON.stringify(e.l102));
-    if (e.l105 && /Lucas/.test(e.l105.quem || '') && !e.l105.marcas.some(m => /Sync/.test(m))) ok('105: tarefa atribuída aparece com o responsável; sem marca de origem (só DJEN)'); else falha('105: ' + JSON.stringify(e.l105));
+    if (e.l105 && /Lucas/.test(e.l105.quem || '') && e.l105.marcas[0] === 'DJEN|np-orig,o-djen' && !e.l105.marcas.some(m => /Portal|CPF/.test(m))) ok('105: tarefa atribuída aparece com o responsável; origem em verde (DJEN), a primeira marca da linha (04/12)'); else falha('105: ' + JSON.stringify(e.l105));
     if (!e.chips.some(c => /Prazo a conferir|Fontes divergentes/.test(c)) && e.chips.some(c => /^A analisar\s*3$/.test(c)) && e.chips.some(c => /^Sem processo\s*1$/.test(c)) && !e.v2 && !e.pilulas) ok('filtros com contagem; sem filtros do Sync; nada da tela V2 (cartões, tabela, pílulas)'); else falha('chips: ' + JSON.stringify([e.chips, e.v2, e.pilulas]));
     if (/Diário de Justiça · última busca/.test(e.fontes) && /Captura nos tribunais · não instalada neste ambiente/.test(e.fontes)) ok(`fontes: "${e.fontes}"`); else falha('fontes: ' + e.fontes);
     await pg.click(V + ' .np-pub-fontes .np-link'); await pg.waitForTimeout(300);
@@ -99,7 +100,7 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
         await pg.evaluate(() => document.querySelector('#modalHost')?.replaceChildren()); await pg.waitForTimeout(300); }
       else falha('sem publicação pendente no cenário para testar a tela única'); }
     await pg.evaluate(() => window.PP_PUBLICACOES.abrirDetalhe("101")); /* 26/11: o clique na linha pendente abre o tratamento; o detalhe abre por aqui */ await pg.waitForTimeout(700); const p = await painel(pg);
-    if (p && p.titulo === '1000001-11.2026.8.26.0196' && /recebida/.test(p.props['Situação']) && !('Origem' in p.props) && /abrir no tribunal/.test(p.props['Link'] || '') && /Texto fictício da intimação 101/.test(p.texto) && !/sem processo/.test(p.props['Processo']) && !p.secoes.includes('Prazos')) ok(`painel 101: situação "${p.props['Situação']}", origem "${p.props['Origem']}", texto integral, sem seção de prazos`); else falha('painel 101: ' + JSON.stringify(p));
+    if (p && p.titulo === '1000001-11.2026.8.26.0196' && /recebida/.test(p.props['Situação']) && p.props['Origem'] === 'DJEN' && /abrir no tribunal/.test(p.props['Link'] || '') && /Texto fictício da intimação 101/.test(p.texto) && !/sem processo/.test(p.props['Processo']) && !p.secoes.includes('Prazos')) ok(`painel 101: situação "${p.props['Situação']}", origem "${p.props['Origem']}", texto integral, sem seção de prazos`); else falha('painel 101: ' + JSON.stringify(p));
     if (p && ['Tratar', 'Atribuir tarefa', 'Marcar como lida'].every(x => p.todosBotoes.includes(x))) ok('ações do painel = as da tela atual: Tratar, Atribuir tarefa, Marcar como lida'); else falha('botões: ' + JSON.stringify(p && p.todosBotoes));
     await pg.screenshot({ path: path.join(OUT, 'publicacoes-1440-light-painel.png') });
     await pg.click(V + ' .np-seg button:has-text("Tempestividade")'); await pg.waitForTimeout(700);
@@ -118,11 +119,11 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     const e = await estado(pg);
     if (/^5 a analisar/.test(e.resumo) && /1 prazo a conferir/.test(e.resumo) && /1 prazo em revisão/.test(e.resumo) && e.l105.marcas.some(m => /^prazo em revisão\|att/.test(m))) ok(`resumo: "${e.resumo}"`); else falha('resumo: ' + e.resumo);
     if (e.chips.some(c => /^Prazo a conferir\s*1$/.test(c)) && e.chips.some(c => /^Fontes divergentes\s*1$/.test(c)) && /Captura nos tribunais · desligada/.test(e.fontes)) ok('filtros "Prazo a conferir" e "Fontes divergentes"; integração mostrada como desligada'); else falha('chips: ' + JSON.stringify([e.chips, e.fontes]));
-    if (e.s1 && e.s1.marcas.some(m => /^2 prazos a conferir\|att/.test(m)) && !e.s1.marcas.some(m => /Sync|DJEN/.test(m))) ok('recebida pelo Sync: marca "2 prazos a conferir"; sem marca de origem'); else falha('-1: ' + JSON.stringify(e.s1));
-    if (e.l105 && !e.l105.marcas.some(m => /Sync|DJEN/.test(m)) && !e.l105.marcas.some(m => /conferir/.test(m))) ok('mesma comunicação nas duas fontes: UMA linha, sem marca de origem; prazo já conferido não aparece como pendência'); else falha('105: ' + JSON.stringify(e.l105));
+    if (e.s1 && e.s1.marcas.some(m => /^2 prazos a conferir\|att/.test(m)) && e.s1.marcas[0] === 'Portal|np-orig,o-portal' && !e.s1.marcas.some(m => /DJEN|CPF/.test(m))) ok('recebida pela captura nos tribunais: origem em azul (Portal) e marca "2 prazos a conferir"'); else falha('-1: ' + JSON.stringify(e.s1));
+    if (e.l105 && e.l105.marcas.slice(0, 2).join() === 'DJEN|np-orig,o-djen,Portal|np-orig,o-portal' && !e.l105.marcas.some(m => /conferir/.test(m))) ok('mesma comunicação nas duas fontes: UMA linha com as duas origens (DJEN verde + Portal azul); prazo já conferido não aparece como pendência'); else falha('105: ' + JSON.stringify(e.l105));
     if (e.s2 && e.s2.marcas.some(m => /^fontes divergentes\|att/.test(m))) ok('possível duplicata: linha própria com "fontes divergentes"'); else falha('-2: ' + JSON.stringify(e.s2));
     await pg.evaluate(() => window.PP_PUBLICACOES.abrirDetalhe("-1")); /* 26/11: o clique na linha pendente abre o tratamento; o detalhe abre por aqui */ await pg.waitForTimeout(700); let p = await painel(pg);
-    if (p && p.secoes.includes('Prazos') && p.prazos.length === 2 && /a conferir/.test(p.prazos[0].t) && /Sugerido/.test(p.prazos[0].dl) && !/plataforma/.test(p.prazos[0].dl) && !/Conferido/.test(p.prazos[0].dl) && JSON.stringify(p.prazos[0].ac) === JSON.stringify(['Confirmar', 'Corrigir', 'Descartar']) && !('Origem' in p.props)) ok('painel: duas hipóteses de prazo "a conferir", só com a data sugerida; ações Confirmar, Corrigir, Descartar'); else falha('painel -1: ' + JSON.stringify(p));
+    if (p && p.secoes.includes('Prazos') && p.prazos.length === 2 && /a conferir/.test(p.prazos[0].t) && /Sugerido/.test(p.prazos[0].dl) && !/plataforma/.test(p.prazos[0].dl) && !/Conferido/.test(p.prazos[0].dl) && JSON.stringify(p.prazos[0].ac) === JSON.stringify(['Confirmar', 'Corrigir', 'Descartar']) && p.props['Origem'] === 'Portal') ok('painel: duas hipóteses de prazo "a conferir", só com a data sugerida; ações Confirmar, Corrigir, Descartar'); else falha('painel -1: ' + JSON.stringify(p));
     await pg.screenshot({ path: path.join(OUT, 'publicacoes-1440-light-prazos.png') });
     await pg.click(`${V} .np-pub-pz > li:first-child .ac .np-btn:has-text("Confirmar")`); await pg.waitForTimeout(500);
     const antes = escritas.length; await pg.click('button.np-f-salvar'); await pg.waitForTimeout(800);
@@ -251,6 +252,15 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     await ctx.close(); }
   { const { ctx, pg } = await abrir(b, { sync: true, ativo: true }); const e = await estado(pg);
     if (/Captura nos tribunais · ligada/.test(e.fontes)) ok('integração ligada e com conexão conferida aparece como "ligada"'); else falha('ligada: ' + e.fontes); await ctx.close(); }
+  // 04/12: origem em três cores. Processo achado pelo monitoramento do CPF/CNPJ do cliente → a captura nele sai em laranja; a do Diário continua verde.
+  { const { ctx, pg } = await abrir(b, { sync: true, ativo: true, achados: true }); const e = await estado(pg);
+    if (e.s1 && e.s1.marcas[0] === 'CPF/CNPJ|np-orig,o-cpf' && e.l105 && e.l105.marcas.slice(0, 2).join() === 'DJEN|np-orig,o-djen,Portal|np-orig,o-portal') ok('processo achado pelo CPF/CNPJ do cliente: captura em laranja (CPF/CNPJ); nos demais, verde (DJEN) e azul (Portal)'); else falha('laranja: ' + JSON.stringify([e.s1 && e.s1.marcas, e.l105 && e.l105.marcas]));
+    const cor = await pg.evaluate((V) => { const g = (c) => { const m = document.querySelector(V + ' .np-orig.' + c); return m ? getComputedStyle(m).color : null; }; return { leg: !!document.querySelector(V + ' .np-orig-leg'), d: g('o-djen'), p: g('o-portal'), c: g('o-cpf') }; }, V);
+    if (cor.leg && cor.d && cor.p && cor.c && new Set([cor.d, cor.p, cor.c]).size === 3) ok(`três cores diferentes e legenda no pé da lista (${cor.d} · ${cor.p} · ${cor.c})`); else falha('cores: ' + JSON.stringify(cor));
+    await pg.click(V + ' .np-chipf[aria-haspopup="dialog"]'); await pg.waitForTimeout(300);
+    const ops = await pg.evaluate(() => [...document.querySelectorAll('.np-pop select')].map(x => [...x.options].map(o => o.textContent)).find(l => l.includes('Todas as origens')) || null);
+    if (ops && ops.join('|') === 'Todas as origens|Diário de Justiça (DJEN)|Portal do tribunal|CPF/CNPJ do cliente') ok('"Mais filtros" filtra por origem: ' + ops.slice(1).join(' · ')); else falha('filtro de origem: ' + JSON.stringify(ops));
+    await ctx.close(); }
   // ========== C. erro, vazio, V2 ==========
   rel.push('C. Erro, vazio e tela V2');
   { const { ctx, pg, leituras } = await abrir(b, { erro: 1 }); const n0 = leituras.filter(x => /v_publicacoes\?/.test(x)).length; await pg.waitForTimeout(2500); const n1 = leituras.filter(x => /v_publicacoes\?/.test(x)).length;

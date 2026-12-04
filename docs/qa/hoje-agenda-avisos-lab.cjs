@@ -194,6 +194,23 @@ const ir = async (pg, tab) => { await pg.evaluate((t) => { location.hash = '#' +
     const er = escritas.filter(e => /functions\/v1\/chatguru\/enviar/.test(e));
     if (er.length === 1 && /"acao":"resumo"/.test(er[0])) ok('"Receber resumo agora" = POST functions/v1/chatguru/enviar {acao:"resumo"} (interceptado; nada enviado)'); else falha('resumo: ' + JSON.stringify(er));
     await ctx.close(); }
+  // ========== 2c. pedidos da sócia de 04/12: "Minhas" sem demonstrativo da equipe; dia clicado no calendário = só aquele dia ==========
+  rel.push('2c. Hoje ("Minhas"): sem demonstrativo da equipe; clicar em hoje no calendário mostra só hoje');
+  { const { ctx, pg, erros } = await contexto(b, { casca: 'v3', hash: '#painel', extraLS: { 'pp-painel-escopo': 'minhas' } });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-painel .np-grp').length >= 3, null, { timeout: 10000 }).catch(() => {});
+    const grupos = () => pg.evaluate(() => ({ g: [...document.querySelectorAll('#view-painel .np-grp')].map(x => x.dataset.g), eq: !!document.querySelector('#view-painel .np-hoje-eq'), so: document.querySelector('#view-painel .np-hoje-so')?.textContent || null, atv: document.querySelector('#view-painel .np-grp[data-g="atividade"] .np-grp-h .t')?.textContent || '', chipsAtv: document.querySelectorAll('#view-painel .np-atv-f .np-chipf').length, rod: document.querySelector('#view-painel .np-rodape > span')?.textContent || '' }));
+    const g0 = await grupos();
+    if (!g0.eq && /só as suas/.test(g0.atv) && g0.chipsAtv === 0 && g0.rod === '' && g0.g.includes('prox') && g0.g.includes('atrasados')) ok('"Minhas": sem a linha "Na equipe: …", atividade recente só da pessoa (sem os filtros de setor) e rodapé só com a legenda'); else falha('minhas sem equipe: ' + JSON.stringify(g0));
+    await pg.click('#view-painel .np-cal-d.hoje'); await pg.waitForTimeout(600); const g1 = await grupos();
+    if (g1.g.includes('fatais') && g1.g.includes('hoje') && !g1.g.includes('prox') && !g1.g.includes('atrasados') && /Mostrando só o dia de hoje/.test(g1.so || '')) ok(`clicar em hoje no calendário: só o dia de hoje (${g1.g.filter(x => !/avisos|atividade/.test(x)).join(', ')}), com o aviso e o atalho para voltar`); else falha('só hoje: ' + JSON.stringify(g1));
+    await pg.click('#view-painel .np-hoje-so .lnk'); await pg.waitForTimeout(600); const g2 = await grupos();
+    if (g2.g.includes('prox') && g2.g.includes('atrasados') && !g2.so) ok('"Ver também os atrasados e os próximos dias" devolve o dia completo'); else falha('voltar: ' + JSON.stringify(g2));
+    await pg.click('#view-painel .np-cal-d.hoje'); await pg.waitForTimeout(500); await pg.click('#view-painel .np-cal-d.hoje'); await pg.waitForTimeout(500); const g3 = await grupos();
+    if (g3.g.includes('prox') && !g3.so) ok('clicar de novo no mesmo dia também volta ao dia completo'); else falha('segundo clique: ' + JSON.stringify(g3));
+    await pg.click('#view-painel .np-chipf:has-text("Equipe")'); await pg.waitForTimeout(700); const g4 = await grupos();
+    if (!/só as suas/.test(g4.atv) && g4.chipsAtv >= 2) ok('em "Equipe" a atividade recente volta a ser a da equipe, com os filtros de setor'); else falha('equipe atividade: ' + JSON.stringify(g4));
+    if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
+    await ctx.close(); }
   // ========== 3. Agenda V3.1 ==========
   rel.push('3. Agenda em V3.1');
   { const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#agenda', extraLS: { 'pp-agenda-modo': 'semana', 'pp-agenda-quem': 'equipe' } });

@@ -67,7 +67,7 @@ async function carregar(){
 }
 function garantir(){if(!T.ok&&!T.carregando)carregar();return T.ok}
 const juntar=linhas=>{const m=new Map(T.tarefas.map(t=>[t.id,t]));for(const l of linhas||[])m.set(l.id,l);T.tarefas=[...m.values()]};
-const filtroPadrao=()=>{const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();return {status:"abertas",resp:(e.tudo||e.nucleos)&&m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false}};
+const filtroPadrao=()=>{const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();return {status:"abertas",resp:(e.tudo||e.nucleos)&&m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,q:""}};
 /* histórico anterior à janela, sob pedido: de uma pessoa (seletor), das sem responsável ou de todos ("") */
 const chaveAntigas=resp=>resp||"*";
 const antigasOk=resp=>T.antigas.has("*")||T.antigas.has(chaveAntigas(resp));
@@ -115,13 +115,41 @@ function csv(nome,linhas,colunas){
 /* ---------- Lista de tarefas ---------- */
 const escopoOk=t=>{const e=PP.escopoTarefas?.()||{tudo:true};if(e.tudo)return true;const meu=T.colab.find(c=>c.perfil_id===PP.perfil?.id);const minha=(meu&&t.responsavel_id===meu.id)||t.created_by===PP.perfil?.id;return minha||(e.nucleos||[]).includes(t.nucleo)};
 const respOk=(t,resp)=>!resp||(resp===SEM_RESP?!t.responsavel_id:t.responsavel_id===resp);
+/* ---------- número da tarefa (04/12, parecer do coordenador jurídico e da controller) ----------
+   Toda tarefa tem um número próprio e curto (#1234), dado pelo banco (0141). As que vieram do ADVBox guardam também o número de lá
+   (na descrição: "(ADVBox #…)"). A busca acha pelos dois; "#1234" escrito num comentário ou na descrição vira atalho para a tarefa. */
+const numT=t=>t&&t.numero!=null?"#"+t.numero:"";
+const advboxN=t=>(/\(ADVBox #(\d+)\)/.exec(String(t?.descricao||""))||[])[1]||"";
+const semAc=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+/* consulta digitada: "#12", "12" ou um número do ADVBox procuram a tarefa pelo número (fora dos filtros); texto filtra a lista em tela */
+const buscaNum=q=>{const m=/^#?\s*(\d{1,12})$/.exec(String(q||"").trim());return m?m[1]:null};
+function buscarTarefas(lista,q){const n=buscaNum(q);
+  if(n)return lista.filter(t=>String(t.numero)===n||advboxN(t)===n);
+  const ql=semAc(q).trim().split(/\s+/).filter(Boolean);
+  return lista.filter(t=>{const alvo=semAc([t.titulo,t.cliente_nome,t.numero_cnj,t.responsavel_nome,numT(t)].join(" "));return ql.every(w=>alvo.includes(w))})}
+/* número pedido que não está na tela (feita há mais tempo, de outra pessoa): busca só essa linha; o banco decide se a pessoa pode ver */
+const buscaRemota={q:null,achou:null};
+async function buscarNoBanco(n){if(buscaRemota.q===n)return;buscaRemota.q=n;buscaRemota.achou=null;
+  try{const r=await SB.from("v_tarefas").select("*").eq("numero",n).limit(1);let d=r.data||[];
+    if(!d.length&&n.length>=6){const r2=await SB.from("v_tarefas").select("*").ilike("descricao","%(ADVBox #"+n+")%").limit(1);d=r2.data||[]}
+    buscaRemota.achou=d.length>0;if(d.length)juntar(d)}catch(e){buscaRemota.achou=false}
+  if(buscaNum(T.f.q)===n&&S.tab==="tarefas")render()}
+async function abrirPorNumero(n){n=String(n);let t=T.tarefas.find(x=>String(x.numero)===n);
+  if(!t){const {data}=await SB.from("v_tarefas").select("*").eq("numero",n).limit(1);t=(data||[])[0];if(t)juntar([t])}
+  if(!t){toast("Tarefa #"+n+" não encontrada");return}
+  if(tarefasV3()&&V3.painel)abrirPainelV3(t);else window.PP_TAREFAS.abrir(t.id)}
+/* texto com atalhos: "#1234" (até 7 algarismos; o número do ADVBox, mais longo, fica como texto) abre a tarefa */
+function comNumeros(texto){const s=String(texto||""),out=[];let i=0;const re=/(^|[^\w#])#(\d{1,7})(?!\d)/g;let m;
+  while((m=re.exec(s))){const ini=m.index+m[1].length;if(ini>i)out.push(s.slice(i,ini));const n=m[2];
+    out.push(el("button",{type:"button",class:"lnk np-tnum-lnk",title:"Abrir a tarefa #"+n,onclick:e=>{e.stopPropagation();abrirPorNumero(n)}},"#"+n));i=ini+n.length+1}
+  if(i<s.length)out.push(s.slice(i));return out.length?out:[s]}
 /* 03/12 (sócia): a planilha sai com o que está na tela: só a pessoa escolhida em "Ver tarefas de" (todas, quando o filtro é toda a equipe)
    e os demais filtros (status, núcleo, cliente, fatais...). O nome do arquivo diz de quem é. */
 function csvTarefas(lista){
   const f=T.f||{},slug=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
   const quem=f.resp===SEM_RESP?"sem-responsavel":f.resp?slug(T.colab.find(c=>c.id===f.resp)?.nome||"pessoa"):"toda-a-equipe";
   if(!lista.length){toast("Nenhuma tarefa com estes filtros para exportar");return}
-  csv(["tarefas",quem,hojeISO()].join("-"),lista,["titulo","cliente_nome","responsavel_nome","nucleo","prazo","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
+  csv(["tarefas",quem,hojeISO()].join("-"),lista,["numero","titulo","cliente_nome","responsavel_nome","nucleo","prazo","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
 }
 function filtrar(lista,f){
   return lista.filter(t=>escopoOk(t)&&(f.status==="abertas"?t.status==="aberta"||t.status==="em_andamento":f.status==="todas"?true:t.status===f.status)
@@ -132,7 +160,7 @@ function linhaTarefa(t,{mostrarCliente=true}={}){
   const done=el("input",{type:"checkbox",title:"Concluir",style:"width:18px;height:18px;accent-color:var(--gold);cursor:pointer;flex:none;margin-top:3px"});done.checked=t.status==="concluida";
   done.onchange=async()=>{if(done.checked){done.checked=false;openTarefa(t);setTimeout(()=>$("#modalHost textarea")?.focus(),300);return}const {error}=await SB.from("tarefas").update({status:"aberta"}).eq("id",t.id);if(error){toast("Não foi possível atualizar");done.checked=true;return}toast("Tarefa reaberta")};
   const prazo=t.prazo?el("span",{class:"pill "+(t.faixa==="atrasada"||t.faixa==="hoje"?"e3":t.faixa==="d7"?"e2":"g")},fmtD(parseD(t.prazo)),t.hora?" "+String(t.hora).slice(0,5).replace(":","h"):"",t.prazo_fatal?" · FATAL":"",t.faixa==="atrasada"?` · ${-t.dias_para_prazo}d atrás`:t.faixa==="hoje"?" · hoje":t.dias_para_prazo<=30?` · em ${t.dias_para_prazo}d`:""):el("span",{class:"note"},"sem prazo");
-  const meta=[mostrarCliente?t.cliente_nome:null,t.responsavel_nome,NUCLEOS[t.nucleo],t.numero_cnj?"Proc. "+t.numero_cnj:null,t.horas_apontadas>0?horasFmt(t.horas_apontadas)+" apontadas":null].filter(Boolean).join(" · ");
+  const meta=[numT(t)||null,mostrarCliente?t.cliente_nome:null,t.responsavel_nome,NUCLEOS[t.nucleo],t.numero_cnj?"Proc. "+t.numero_cnj:null,t.horas_apontadas>0?horasFmt(t.horas_apontadas)+" apontadas":null].filter(Boolean).join(" · ");
   const trilha=[t.criado_por_nome?`aberta por ${t.criado_por_nome} em ${fmtDT(t.created_at)}`:t.created_at?`aberta em ${fmtDT(t.created_at)}`:null,t.status==="concluida"&&t.concluida_em?`concluída${t.concluida_por_nome?" por "+t.concluida_por_nome:""} em ${fmtDT(t.concluida_em)}`:null].filter(Boolean).join(" · ");
   return el("div",{class:"row",style:"cursor:default;align-items:flex-start"},
     el("div",{style:"display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1"},done,
@@ -220,8 +248,8 @@ function linhaEvento(e){
   else if(e.tipo==="status")txt+=` de ${STATUS[e.de]||e.de} para ${STATUS[e.para]||e.para}`;
   else if(e.tipo==="encaminhada")txt+=` ${e.para||""}`;
   else if(e.tipo==="respondida")txt+=` ${e.de||""}`;
-  if(e.tipo==="encaminhada"||e.tipo==="respondida")return el("li",{class:"ev-humano"},el("div",{class:"d"},fmtDT(e.criado_em)+" · "+txt),el("div",{style:"white-space:pre-wrap;margin-top:2px;padding:8px 12px;background:var(--surface-2);border-left:3px solid var(--gold);border-radius:8px;font-size:13.5px;line-height:1.45"},e.nota||""));
-  if(e.tipo==="comentario"||e.tipo==="concluida"&&e.nota)return el("li",{class:"ev-humano"},el("div",{class:"d"},fmtDT(e.criado_em)+" · "+quem+(e.tipo==="concluida"?" · concluiu":"")),el("div",{style:"white-space:pre-wrap;margin-top:2px;padding:8px 12px;background:var(--surface-2);border-radius:8px;font-size:13.5px;line-height:1.45"},e.nota));
+  if(e.tipo==="encaminhada"||e.tipo==="respondida")return el("li",{class:"ev-humano"},el("div",{class:"d"},fmtDT(e.criado_em)+" · "+txt),el("div",{style:"white-space:pre-wrap;margin-top:2px;padding:8px 12px;background:var(--surface-2);border-left:3px solid var(--gold);border-radius:8px;font-size:13.5px;line-height:1.45"},comNumeros(e.nota||"")));
+  if(e.tipo==="comentario"||e.tipo==="concluida"&&e.nota)return el("li",{class:"ev-humano"},el("div",{class:"d"},fmtDT(e.criado_em)+" · "+quem+(e.tipo==="concluida"?" · concluiu":"")),el("div",{style:"white-space:pre-wrap;margin-top:2px;padding:8px 12px;background:var(--surface-2);border-radius:8px;font-size:13.5px;line-height:1.45"},comNumeros(e.nota)));
   return el("li",{class:"ev-sistema"},el("div",{class:"d"},fmtDT(e.criado_em)+" · "+txt,e.nota?el("div",{style:"white-space:pre-wrap;margin-top:2px"},e.nota):null));
 }
 async function historico(id,host){
@@ -799,6 +827,7 @@ const tomPrazo=t=>{const r=reguaDe(t);return r==="fatal"?"crit":r==="late"?"late
 /* contexto da linha: cliente em peso 500 · núcleo · processo · relativo do prazo (a data exata fica na coluna de prazo) */
 function contextoV3(t,{mostrarCliente=true}={}){
   const p=NPUI.prazoTxt(t.prazo,t.hora);const partes=[];
+  if(t.numero!=null)partes.push(el("span",{class:"np-tnum",title:"Número da tarefa"+(advboxN(t)?" · no ADVBox: #"+advboxN(t):"")},numT(t)));
   if(mostrarCliente&&t.cliente_nome)partes.push(el("b",{},t.cliente_nome));
   if(NUCLEOS[t.nucleo])partes.push(NUCLEOS[t.nucleo]);
   if(t.numero_cnj)partes.push("Proc. "+t.numero_cnj);
@@ -834,7 +863,7 @@ function listaV3(lista,opts){
   /* feitas há pouco (nesta sessão) continuam visíveis como faixa "feita · Reabrir" mesmo quando o filtro é "abertas" — inclusive quando era a última da lista */
   const agora=Date.now();let recentes=0;for(const [id,r] of V3.recem){if(agora-r.quando>10*60000){V3.recem.delete(id);continue}const t=T.tarefas.find(x=>x.id===id);if(!t||t.status!=="concluida"){V3.recem.delete(id);continue}
     if(!lista.some(x=>x.id===id)){recentes++;const li=el("li",{class:"np-it np-it-feita","data-id":id,role:"status"});NPUI.feito(li,{texto:"feita · "+t.titulo,acao:"Reabrir",onAcao:async()=>{try{await mudarStatus(t,"aberta");V3.recem.delete(id);toast("Tarefa reaberta");T.ok=false;carregar()}catch(e){toast(e.message)}}});host.append(el("ul",{class:"np-lst",role:"list",style:"border-top:0"},li))}}
-  if(!grupos.length){host.append(NPUI.vazio({titulo:recentes?"Tudo feito por aqui":"Nada com esses filtros",texto:recentes?"Não sobrou nada aberto com esses filtros.":"Tire um filtro ou crie uma tarefa nova.",acao:"Limpar filtros",onAcao:()=>{T.f=filtroPadrao();render()}}));return host}
+  if(!grupos.length){host.append(NPUI.vazio(opts?.busca?{titulo:"Nada encontrado",texto:"Nenhuma tarefa com “"+String(opts.busca).trim()+"” nos filtros em uso. Para achar pelo número, digite só o número.",acao:"Limpar a busca",onAcao:()=>{T.f.q="";render()}}:{titulo:recentes?"Tudo feito por aqui":"Nada com esses filtros",texto:recentes?"Não sobrou nada aberto com esses filtros.":"Tire um filtro ou crie uma tarefa nova.",acao:"Limpar filtros",onAcao:()=>{T.f=filtroPadrao();render()}}));return host}
   const ab=gruposV3();
   for(const [k,l] of grupos){const ts=lista.filter(t=>t.faixa===k).sort((a,b)=>(a.prazo||"9999").localeCompare(b.prazo||"9999")||a.prioridade-b.prioridade);
     host.append(NPUI.grupo({id:k,titulo:l,n:ts.length,tom:FAIXA_TOM[k]||"",aberto:ab[k]!==false,onToggle:v=>{ab[k]=v;NPUI.pref.set("np-tarefas-grupos",JSON.stringify(ab))},itens:ts.map(t=>linhaV3(t,opts))}))}
@@ -922,11 +951,18 @@ function renderTarefasV3(){
   const resumo=NPUI.resumo([{n:n("atrasada"),label:n("atrasada")===1?"atrasada":"atrasadas",tom:n("atrasada")?"late":"zero"},{n:fatHoje,label:fatHoje===1?"fatal hoje":"fatais hoje",tom:fatHoje?"crit":"zero"},{n:n("hoje"),label:"para hoje",tom:n("hoje")?"":"zero"},{n:n("d7"),label:"em até 7 dias",tom:n("d7")?"":"zero"},{n:abertas.length,label:abertas.length===1?"aberta":"abertas"}],{quadros:true});
   const vista=vistaV3();
   const seg=NPUI.seg([["lista","Lista"],["quadro","Quadro"]],vista,k=>{V3.vista=k;NPUI.pref.set("np-tarefas-vista",k);try{localStorage.setItem("pp-tarefas-vista",k==="quadro"?"kanban":"lista")}catch(_){}NPUI.vt(()=>render())});
-  const direita=[seg,NPUI.btn(el("span",{},"CSV"),{variante:"ghost",cls:"np-csv",title:"Exportar a lista (CSV)",icone:"csv",onclick:()=>csvTarefas(vistaV3()==="quadro"?filtrarV3(T.tarefas,{...T.f,status:"todas"}):filtrarV3(T.tarefas,T.f))}),readOnly()?null:NPUI.btn("Nova tarefa",{variante:"pri",icone:"mais",onclick:()=>openTarefaForm({})})];
+  /* busca: número (#1234 ou o do ADVBox) acha a tarefa fora dos filtros; texto filtra o que está em tela */
+  const qn=buscaNum(f.q);const emBusca=!!String(f.q||"").trim();
+  const naTela=()=>qn?buscarTarefas(T.tarefas,f.q):emBusca?buscarTarefas(filtrarV3(T.tarefas,vistaV3()==="quadro"?{...f,status:"todas"}:f),f.q):filtrarV3(T.tarefas,vistaV3()==="quadro"?{...f,status:"todas"}:f);
+  if(qn&&!buscarTarefas(T.tarefas,f.q).length)buscarNoBanco(qn);
+  let tq=null;const busca=el("input",{type:"search",class:"np-busca-inline np-tar-busca",placeholder:"Buscar nº ou título…",title:"Número da tarefa (#1234), número do ADVBox, título, cliente ou processo",value:f.q||"","aria-label":"Buscar tarefa por número, título, cliente ou processo",
+    oninput:ev=>{f.q=ev.target.value;clearTimeout(tq);tq=setTimeout(()=>{render();const x=$("#view-tarefas .np-tar-busca");if(x){x.focus();const n=x.value.length;try{x.setSelectionRange(n,n)}catch(_){}}},250)}});
+  const direita=[busca,seg,NPUI.btn(el("span",{},"CSV"),{variante:"ghost",cls:"np-csv",title:"Exportar a lista (CSV)",icone:"csv",onclick:()=>csvTarefas(naTela())}),readOnly()?null:NPUI.btn("Nova tarefa",{variante:"pri",icone:"mais",onclick:()=>openTarefaForm({})})];
   const fl=filtrosV3();v.append(NPUI.toolbar({resumo,filtros:fl.chips,filtrosFixos:fl.fixos,direita}));NPUI.reancorarPop();
   const obra=el("div",{class:"np-obra"});V3.obra=obra;
-  const corpo=vista==="quadro"?el("div",{class:"np-corpo"},quadroV3(filtrarV3(T.tarefas,{...f,status:"todas"}))):listaV3(filtrarV3(T.tarefas,f));
-  const lista=filtrarV3(T.tarefas,f);const ab2=lista.filter(t=>t.status==="aberta"||t.status==="em_andamento").length;
+  const corpo=vista==="quadro"?el("div",{class:"np-corpo"},quadroV3(naTela())):listaV3(naTela(),{busca:emBusca?f.q:null});
+  const lista=vista==="quadro"?filtrarV3(T.tarefas,f):naTela();const ab2=lista.filter(t=>t.status==="aberta"||t.status==="em_andamento").length;
+  if(qn)corpo.prepend(el("p",{class:"np-nota np-tar-busca-nota",role:"status"},lista.length?"Busca pelo número "+(/^#/.test(f.q.trim())?f.q.trim():"#"+qn)+": mostra a tarefa mesmo fora dos filtros.":buscaRemota.q===qn&&buscaRemota.achou===false?"Nenhuma tarefa com o número "+qn+".":"Procurando a tarefa "+qn+"…"));
   /* Feitas / Canceladas / Todas: a tela traz só os últimos JANELA_DIAS dias; o resto vem com um clique, só da pessoa em tela */
   if(vista!=="quadro"&&["concluida","cancelada","todas"].includes(f.status)&&!antigasOk(f.resp)){
     const b=NPUI.btn("Carregar anteriores",{onclick:async(e)=>{const bt=e.currentTarget;bt.disabled=true;bt.textContent="Carregando…";await carregarAnteriores(f.resp);render()}});b.setAttribute("data-np-anteriores","1");
@@ -948,6 +984,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const p=NPUI.prazoTxt(t.prazo,t.hora);
   const cliente=t.cliente_id?el("a",{href:"#clientes/"+encodeURIComponent(t.cliente_id),onclick:()=>V3.painel.fechar(false)},t.cliente_nome||t.cliente_id):"—";
   const props=NPUI.props([
+    t.numero!=null?["Número",[el("b",{class:"np-tnum-g"},numT(t)),advboxN(t)?el("span",{class:"np-sem"}," · no ADVBox: #"+advboxN(t)):null]]:null,
     ["Prazo",t.prazo?[p.exata," ",el("span",{class:"np-marca "+tomPrazo(t)},p.rel),t.prazo_fatal?[" ",NPUI.marca("fatal","crit")]:null]:"sem prazo","serif"],
     ["Estado",[STATUS[t.status]||t.status,t.prioridade===1?[" · ",NPUI.marca("prioridade alta","crit")]:null]],
     ["Responsável",NPUI.quem(t.responsavel_nome)],["Cliente",cliente],["Núcleo",NUCLEOS[t.nucleo]||"—"],t.numero_cnj?["Processo",t.numero_cnj]:null,
@@ -958,7 +995,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
     cadeia.replaceChildren(el("h3",{},"Cadeia do prazo"),NPUI.passos(ts.map(x=>{const px=NPUI.prazoTxt(x.prazo);return {estado:x.id===t.id?"on":x.status==="concluida"?"ok":x.status==="cancelada"?"cancelada":"",
       el:x.id===t.id?el("span",{},ETAPA_N3[x.etapa_codigo]||x.etapa_codigo||x.titulo,x.prazo_fatal?[" ",NPUI.marca("fatal","crit")]:null):el("button",{type:"button",class:"lnk",onclick:()=>abrirTarefaCompleta(x.id)},ETAPA_N3[x.etapa_codigo]||x.etapa_codigo||x.titulo,x.prazo_fatal?" · fatal":""),
       sub:(x.prazo?px.exata+" · "+px.rel:"sem prazo")+(x.responsavel_nome?" · "+NPUI.curto(x.responsavel_nome):"")+(x.status==="concluida"?" · feita":x.status==="cancelada"?" · cancelada":"")}})))});
-  const desc=NPUI.secao("Descrição",t.descricao?el("p",{style:"white-space:pre-wrap"},t.descricao):el("p",{style:"color:var(--np-text-3)"},"Sem descrição."));
+  const desc=NPUI.secao("Descrição",t.descricao?el("p",{style:"white-space:pre-wrap"},comNumeros(t.descricao)):el("p",{style:"color:var(--np-text-3)"},"Sem descrição."));
   /* 0115: publicações ligadas a esta tarefa que ainda não têm providência — lista clicável; sem a 0115 a consulta falha e nada aparece */
   const pend=el("section",{class:"np-sec np-tar-pend",hidden:""});
   const carregarPend=()=>SB.rpc("tarefa_publicacoes_pendentes",{p_tarefa:t.id}).then(({data,error})=>{if(error||!Array.isArray(data)||!data.length){pend.hidden=true;pend.replaceChildren();return}
