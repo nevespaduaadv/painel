@@ -64,9 +64,9 @@ const AVISOS = [
 ];
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico', 'clientes'] } };
 const sessao = (perfil) => ({ access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Math.max(Date.now(), AGORA.getTime()) / 1000) + 86400 * 365, user: { id: perfil.id, email: perfil.id + '@lab', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } });
-async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', hash = '#painel', extraLS = {}, cron = false } = {}) {
+async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', hash = '#painel', extraLS = {}, cron = false, dsf = 1 } = {}) {
   const P = PERFIS[perfil]; const s = sessao(P); const escritas = []; const erros = []; const leituras = [];
-  const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, hasTouch: w < 900, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' });
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, deviceScaleFactor: dsf, hasTouch: w < 900, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' });
   await ctx.clock.install({ time: AGORA }); // Date/Timers do navegador partem do instante fixo e correm normalmente
   await ctx.addInitScript(({ s, ref, casca, tema, extraLS }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(s)); localStorage.setItem('np-casca', casca === 'v3' ? 'v3' : 'v2'); localStorage.setItem('pp-tema', tema); for (const [k, v] of Object.entries(extraLS)) localStorage.setItem(k, v); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { s, ref: REF, casca, tema, extraLS });
   await ctx.route(/supabase\.co/, async (rota) => {
@@ -101,8 +101,29 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
 const rel = []; let falhas = 0; const ok = (m) => rel.push('  ok    ' + m); const falha = (m) => { falhas++; rel.push('  FALHA ' + m); };
 const esperaPainel = (pg, raiz = '') => pg.waitForFunction((raiz) => [...document.querySelectorAll(raiz + ' .np-painel')].some(p => !p.hidden && p.getAttribute('aria-busy') !== 'true' && p.querySelector('h2')?.textContent && !p.closest('[hidden]')), raiz, { timeout: 10000 });
 const ir = async (pg, tab) => { await pg.evaluate((t) => { location.hash = '#' + t; }, tab); await pg.waitForFunction((t) => !document.querySelector('#view-' + t)?.hidden, tab, { timeout: 10000 }); await pg.waitForTimeout(700); };
+/* Prints do manual (wiki/): WIKI_PRINTS=<pasta> node docs/qa/hoje-agenda-avisos-lab.cjs — ver docs/qa/_wiki.cjs */
+async function wikiPrints(b, pasta) {
+  const { capturar } = require(path.join(process.cwd(), 'docs/qa/_wiki.cjs'));
+  const botao = (re) => new Function(`return [...document.querySelectorAll('button')].find((b) => ${re}.test(b.textContent) && b.getBoundingClientRect().width > 0)`);
+  if (process.env.WIKI_DESCOBRIR) { const { ctx, pg } = await contexto(b, { w: 1229, h: 1250 }); await pg.waitForTimeout(800);
+    console.log(await pg.evaluate(() => [...document.querySelectorAll('#view-painel .np-grp, #view-painel .np-grp:first-of-type *, .np-pi *, aside *, nav *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 10 && r.height > 8 && typeof e.className === 'string'; }).map((e) => { const r = e.getBoundingClientRect(); return e.tagName.toLowerCase() + '.' + e.className.trim().replace(/\s+/g, '.') + (e.dataset.g ? `[data-g=${e.dataset.g}]` : '') + ' @' + [r.x, r.y, r.width, r.height].map(Math.round).join(',') + ' «' + (e.textContent || '').replace(/\s+/g, ' ').slice(0, 28) + '»'; }).filter((v, i, a) => a.indexOf(v) === i).slice(0, 80).join('\n')));
+    await ctx.close(); return; }
+  // Hoje, em "Minhas": a tela inteira
+  { const { ctx, pg } = await contexto(b, { w: 1229, h: 1190, dsf: 1.5 }); await pg.waitForTimeout(900);
+    await pg.evaluate(() => [...document.querySelectorAll('#view-painel .np-filtros .np-chipf')].find((x) => x.textContent.trim() === 'Minhas')?.click()); await pg.waitForTimeout(700);
+    await capturar(pg, pasta, 'hoje', { pinos: ['#view-painel .np-hoje-topo', '#view-painel .np-resumo-q', '#view-painel .np-tb-dir', '#view-painel .np-filtros', '#view-painel .np-wid-relogio', '#view-painel .np-wid-proximo', '#view-painel .np-wid-atalhos', '#view-painel .np-wid-calendario', '#view-painel .np-wid-lembretes', '#view-painel .np-grp', botao('/Nova tarefa/')] });
+    const lista = await pg.evaluate(() => { const g = document.querySelector('#view-painel .np-grp').getBoundingClientRect(); const l = document.querySelector('#view-painel .np-wid-lembretes').getBoundingClientRect(); const gs = [...document.querySelectorAll('#view-painel .np-grp')]; const fim = Math.min(innerHeight, Math.max(l.bottom, gs[Math.min(3, gs.length - 1)].getBoundingClientRect().bottom) + 12); const y = Math.min(g.top, l.top) - 12; return { x: g.left - 12, y, width: l.right - g.left + 24, height: fim - y }; });
+    await capturar(pg, pasta, 'hoje-lista', { recorte: lista, pinos: ['#view-painel .np-grp .np-it .np-it-prazo', '#view-painel .np-grp .np-it .np-it-prazo .f', '#view-painel .np-grp .np-it .np-it-abrir', '#view-painel .np-grp .np-it .np-it-dir', '#view-painel .np-wid-lembretes .np-pi-criar', '#view-painel .np-pi > .np-pi-n', '#view-painel .np-pi .np-pi-bola'] });
+    await ctx.close(); }
+  // Hoje, em "Equipe"
+  { const { ctx, pg } = await contexto(b, { w: 1229, h: 1190, dsf: 1.5 }); await pg.waitForTimeout(900);
+    await pg.evaluate(() => [...document.querySelectorAll('#view-painel .np-filtros .np-chipf')].find((x) => x.textContent.trim() === 'Equipe')?.click()); await pg.waitForTimeout(700);
+    await capturar(pg, pasta, 'hoje-equipe', { pinos: ['#view-painel .np-resumo-q', '#view-painel .np-filtros', '#view-painel .np-grp[data-g="fatais"], #view-painel .np-grp', botao('/Confirmar protocolo/'), '#view-painel .np-grp .np-it .np-it-dir', '#view-painel .np-hoje-eq', '#view-painel .np-grp[data-g="atividade"]'] });
+    await ctx.close(); }
+}
 (async () => {
   const srv = await servir(); const b = await chromium.launch();
+  if (process.env.WIKI_PRINTS) { await wikiPrints(b, process.env.WIKI_PRINTS); await b.close(); srv.close(); return; }
   // ========== 1. V2 intacta sem a chave ==========
   rel.push('1. V2 sem a chave');
   { const { ctx, pg, erros } = await contexto(b, { casca: 'v2', hash: '#painel', extraLS: { 'pp-painel-escopo': 'equipe' } }); await pg.waitForTimeout(800);

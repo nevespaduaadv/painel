@@ -48,9 +48,9 @@ const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', aces
 const EVENTOS = (tid) => { const t = TAREFAS.find(x => x.id === tid); const ev = [{ id: 'ev1-' + tid, tarefa_id: tid, tipo: 'criada', autor_nome: 'Maria Eulália Teste', para: 'Caio Teste', criado_em: '2026-11-01T14:10:00Z' }]; if (!t?.cadeia_id) ev.push({ id: 'ev2-' + tid, tarefa_id: tid, tipo: 'comentario', autor_nome: 'Caio Teste', nota: 'Minuta pronta; falta a guia.', criado_em: '2026-11-05T09:30:00Z' }); return ev; };
 const sessao = (perfil) => ({ access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: perfil.id, email: perfil.id + '@lab.exemplo', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } });
 
-async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', reduz = false, touch = false, extraLS = {}, tickets = false, minhas = false } = {}) {
+async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', reduz = false, touch = false, extraLS = {}, tickets = false, minhas = false, dsf = 1 } = {}) {
   const P = PERFIS[perfil]; const s = sessao(P); const escritas = []; const erros = []; const sim = { falharPatch: false };
-  const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, hasTouch: touch || w < 900, isMobile: touch, reducedMotion: reduz ? 'reduce' : 'no-preference' });
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, deviceScaleFactor: dsf, ...(dsf !== 1 ? { locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' } : {}), hasTouch: touch || w < 900, isMobile: touch, reducedMotion: reduz ? 'reduce' : 'no-preference' });
   await ctx.addInitScript(({ s, ref, casca, tema, extraLS }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(s)); localStorage.setItem('np-casca', casca === 'v3' ? 'v3' : 'v2'); localStorage.setItem('pp-tema', tema); localStorage.setItem('pp-tab', 'tarefas'); for (const [k, v] of Object.entries(extraLS)) localStorage.setItem(k, v); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { s, ref: REF, casca, tema, extraLS });
   // tickets ativos: serve o mesmo tarefas.js com a constante ligada (só em memória do laboratório) + um ticket na fixture
   if (tickets) await ctx.route(/\/passivos\/tarefas\.js/, (rota) => rota.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(path.join(RAIZ, 'passivos/tarefas.js'), 'utf8').replace('const TICKETS_ATIVOS=false;', 'const TICKETS_ATIVOS=true;') }));
@@ -99,8 +99,42 @@ const idsVisiveis = (pg) => pg.evaluate(() => { const vis = (e) => { for (let x 
   if (v3.length) return v3.sort();
   const l = window.PP_TAREFAS.lista(); return [...document.querySelectorAll('#view-tarefas .card.list .row')].filter(vis).map(r => { const tit = r.querySelector('.n')?.textContent || ''; return l.find(t => tit.includes(t.titulo))?.id; }).filter(Boolean).sort(); });
 
+/* Prints do manual (wiki/): WIKI_PRINTS=<pasta> node docs/qa/tarefas-lab.cjs — ver docs/qa/_wiki.cjs */
+async function wikiPrints(b, pasta) {
+  const { capturar } = require(path.join(process.cwd(), 'docs/qa/_wiki.cjs'));
+  const botao = (re, raiz = 'document') => new Function(`return [...${raiz}.querySelectorAll('button')].find((b) => ${re}.test(b.textContent) && b.getBoundingClientRect().width > 0)`);
+  const campo = (id) => new Function(`const e = document.getElementById('${id}'); return e ? (e.closest('.f, .np-f, .field, label') || e) : null`);
+  const dialogo = (pg, id) => pg.evaluate((id) => { const e = document.getElementById(id); let d = e && (e.closest('[role="dialog"]') || e.closest('.modal') || e.closest('.np-form')); if (!d) return null; const r = d.getBoundingClientRect(); return { x: Math.max(0, r.x - 10), y: Math.max(0, r.y - 10), width: Math.min(innerWidth, r.width + 20), height: Math.min(innerHeight - Math.max(0, r.y - 10), r.height + 20) }; }, id);
+  const rotulo = (txt) => new Function(`const l = [...document.querySelectorAll('#modalHost label, .np-form label, [role="dialog"] label')].find((x) => x.textContent.trim().startsWith('${txt}') && x.getBoundingClientRect().width > 0); return l ? l.parentElement : null`);
+  const texto = (txt) => new Function(`return [...document.querySelectorAll('#modalHost *, [role="dialog"] *')].find((x) => x.children.length < 3 && x.textContent.trim() === '${txt}' && x.getBoundingClientRect().width > 0)`);
+  const prop = (rot) => new Function(`const dt = [...document.querySelectorAll('.np-painel .np-props dt')].find((x) => x.textContent.trim() === '${rot}'); return dt ? dt.parentElement.tagName === 'DL' ? dt : dt.parentElement : null`);
+  const bb = await chromium.launch({ args: ['--lang=pt-BR'], env: { ...process.env, LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR' } }); // campos de data no formato do Brasil
+  const { ctx, pg } = await contexto(bb, { perfil: 'admin', casca: 'v3', w: 1229, h: 900, dsf: 1.5 });
+  await pg.evaluate(() => { window.PP_TAREFAS.filtro({ status: 'abertas', resp: '' }); }); await pg.waitForTimeout(700);
+  if (process.env.WIKI_DESCOBRIR) { console.log(await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas .np-toolbar *, #view-tarefas .np-it:first-of-type *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 10 && r.height > 8 && typeof e.className === 'string'; }).map((e) => { const r = e.getBoundingClientRect(); return e.tagName.toLowerCase() + '.' + e.className.trim().replace(/\s+/g, '.') + ' @' + [r.x, r.y, r.width, r.height].map(Math.round).join(',') + ' «' + (e.textContent || '').replace(/\s+/g, ' ').slice(0, 26) + '»'; }).slice(0, 70).join('\n'))); }
+  await capturar(pg, pasta, 'tarefas', { pinos: ['#view-tarefas .np-resumo', '#view-tarefas .np-filtros', '#view-tarefas [data-np-ver-de]', '#view-tarefas .np-tar-busca', '#view-tarefas .np-chipf[aria-haspopup="dialog"]', new Function("const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Quadro' && x.getBoundingClientRect().width > 0); return b ? b.parentElement : null"), botao('/^\\s*CSV/'), '#view-tarefas .np-it .np-it-chk', '#view-tarefas .np-it .np-it-prazo', '#view-tarefas .np-it .np-nat', '#view-tarefas .np-it .np-it-abrir', '#view-tarefas .np-it .np-it-dir'] });
+  await pg.click('#view-tarefas .np-chipf[aria-haspopup="dialog"]'); await pg.waitForTimeout(400);
+  await capturar(pg, pasta, 'tarefas-filtros', { recorte: '.np-pop', folga: 10 }); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  await pg.click('#view-tarefas li.np-it[data-id] .np-it-abrir'); await pg.waitForTimeout(900);
+  await capturar(pg, pasta, 'tarefa-detalhe', { recorte: '#view-tarefas .np-painel', folga: 0, pinos: ['.np-painel h2', prop('Prazo ideal'), prop('Prazo fatal'), prop('Natureza'), prop('Número'), botao('/Iniciar trabalho/', "document.querySelector('.np-painel')"), '.np-painel textarea', botao('/Concluir/', "document.querySelector('.np-painel .np-p-pe')"), botao('/^Feito/', "document.querySelector('.np-painel .np-p-pe')"), botao('/Mais ações/', "document.querySelector('.np-painel .np-p-pe')")] });
+  await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(400);
+  await capturar(pg, pasta, 'tarefa-mais-acoes', { recorte: '[role="menu"]', folga: 10 });
+  await pg.click('[role="menu"] [role="menuitem"]:has-text("Corrigir prazo fatal")'); await pg.waitForSelector('#cf-nova', { timeout: 8000 }); await pg.waitForTimeout(400);
+  await capturar(pg, pasta, 'tarefa-corrigir-fatal', { recorte: await dialogo(pg, 'cf-nova'), pinos: [campo('cf-atual'), campo('cf-nova'), campo('cf-motivo')] });
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(400);
+  await pg.click('[role="menu"] [role="menuitem"]:has-text("Editar / reagendar")'); await pg.waitForSelector('#tf-tit', { timeout: 8000 }); await pg.waitForTimeout(500);
+  await pg.evaluate(() => { const p = document.getElementById('tf-prazo'); if (p) { const d = new Date(); d.setDate(d.getDate() + 2); p.value = d.toISOString().slice(0, 10); p.dispatchEvent(new Event('input', { bubbles: true })); p.dispatchEvent(new Event('change', { bubbles: true })); } }); await pg.waitForTimeout(500);
+  await capturar(pg, pasta, 'tarefa-reagendar', { recorte: await dialogo(pg, 'tf-tit'), pinos: [campo('tf-prazo'), campo('tf-fatal'), rotulo('Motivo do reagendamento'), new Function("return document.querySelector('#modalHost textarea[placeholder^=\"Complemento\"], [role=dialog] textarea[placeholder^=\"Complemento\"]')"), campo('tf-status'), campo('tf-nat')] });
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-nat', { timeout: 8000 }); await pg.fill('#tf-tit', 'Contestação complexa'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { const em = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }; for (const [id, n] of [['tf-prazo', 6], ['tf-fatal', 11]]) { const e = document.getElementById(id); e.value = em(n); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } document.activeElement?.blur(); document.getElementById('tf-desc')?.focus(); document.activeElement?.blur(); }); await pg.waitForTimeout(500);
+  await capturar(pg, pasta, 'nova-tarefa', { recorte: await dialogo(pg, 'tf-tit'), pinos: [campo('tf-tit'), campo('tf-resp'), campo('tf-prazo'), campo('tf-fatal'), campo('tf-hora'), campo('tf-cli-b'), campo('tf-pri'), campo('tf-nat'), campo('tf-desc'), campo('tf-anexo'), texto('Mais opções'), botao('/Criar tarefa/')] });
+  await ctx.close(); await bb.close();
+}
 (async () => {
   const srv = await servir(); const b = await chromium.launch(); const rel = []; let falhas = 0;
+  if (process.env.WIKI_PRINTS) { await wikiPrints(b, process.env.WIKI_PRINTS); await b.close(); srv.close(); return; }
   const ok = (m) => rel.push('  ok    ' + m); const falha = (m) => { rel.push('  FALHA ' + m); falhas++; }; const obs = (m) => rel.push('  obs   ' + m);
   // ---------- 1. paridade de dados V2 × V3.1 por perfil e filtro ----------
   rel.push('1. paridade de dados V2 × V3.1 (mesmo T.f ⇒ mesmas tarefas)');
