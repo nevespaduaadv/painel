@@ -7,6 +7,8 @@ const PAPEIS={admin:"Administrador",colaborador:"Colaborador"};
 const E={lista:[],semColab:[],ok:false,carregando:false,mostrarInativos:false};
 const horasFmt=h=>{h=+h||0;const hh=Math.floor(h),mm=Math.round((h-hh)*60);return mm?`${hh}h${String(mm).padStart(2,"0")}`:`${hh}h`};
 const admin=()=>PP.perfil?.papel==="admin";
+/* a casca V3.1 está ligada? (a definição tinha saído com a tela antiga de Equipe, e "Editar meus dados" parou de abrir — 04/12) */
+const equipeV3=()=>document.documentElement.classList.contains("np-casca-v3")&&!!window.NPUI;
 
 async function carregar(){
   if(E.carregando)return;E.carregando=true;

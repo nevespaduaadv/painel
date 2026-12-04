@@ -25,6 +25,10 @@ const cor = (pg, v) => pg.evaluate((v) => { const i = document.createElement('i'
     const { ctx, pg, erros } = await contexto(b, { hash: '#perfil', tema }); await pg.waitForTimeout(1500);
     const difs = []; for (const [a, c] of PARES) { const [x, y] = [await cor(pg, a), await cor(pg, c)]; if (x !== y) difs.push(`${a}=${x} × ${c}=${y}`); }
     if (!difs.length) ok(`${tema}: ${PARES.length} variáveis da V2 iguais aos tokens --np-* (fundo, folha, fio, texto, semânticas, primária em tinta)`); else falha(`${tema}: ` + difs.join('; '));
+    if (tema === 'light') { // 04/12: "Editar meus dados" precisa abrir o formulário (com a Agenda Google) — tinha parado por uma função removida
+      const ed = await pg.evaluate(async () => { if (!window.PP_EQUIPE?.openColabForm) return { botao: false }; try { window.PP_EQUIPE.openColabForm({ id: 'col-lab', nome: 'Ana Teste', perfil_id: window.PP?.perfil?.id || null }); } catch (e) { return { botao: true, erro: e.message }; } await new Promise((r) => setTimeout(r, 400));
+        const h = document.querySelector('#modalHost'); const r = { botao: true, modal: !!(h && h.children.length), gcal: !!document.querySelector('#co-gcal'), sync: /Sincronizar agenda com o Google Calendar/.test(h?.textContent || '') }; h?.replaceChildren(); return r; });
+      if (ed.botao && ed.modal && ed.gcal && ed.sync) ok('Meu perfil: "Editar meus dados" abre o formulário, com o e-mail da Agenda Google e a opção de sincronizar'); else falha('editar meus dados: ' + JSON.stringify(ed)); }
     for (const [hash, nome] of TELAS) {
       await pg.evaluate((t) => irPara(t), hash); await pg.waitForTimeout(1300);
       const r = await pg.evaluate((t) => { const v = document.querySelector('.view.active, [id^="view-"]:not([hidden])'); const fundo = getComputedStyle(document.body).backgroundColor; const i = document.createElement('i'); i.style.color = 'var(--np-bg)'; document.body.append(i); const np = getComputedStyle(i).color; i.remove();
