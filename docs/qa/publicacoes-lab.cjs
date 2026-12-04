@@ -267,6 +267,18 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     const ops = await pg.evaluate(() => [...document.querySelectorAll('.np-pop select')].map(x => [...x.options].map(o => o.textContent)).find(l => l.includes('Todas as origens')) || null);
     if (ops && ops.join('|') === 'Todas as origens|Diário de Justiça (DJEN)|Portal do tribunal|CPF/CNPJ do cliente') ok('"Mais filtros" filtra por origem: ' + ops.slice(1).join(' · ')); else falha('filtro de origem: ' + JSON.stringify(ops));
     await ctx.close(); }
+  // 04/12 (parecer, item 2.3): a mesma intimação pelo portal e pelo Diário — marca de possível repetição, filtro e atalho no tratamento
+  { const { ctx, pg, erros } = await abrir(b, { sync: true, ativo: true });
+    const mk = await pg.evaluate((V) => { const m = (id) => [...(document.querySelector(`${V} li.np-it[data-id="${id}"]`)?.querySelectorAll('.np-marca') || [])].map(x => x.textContent); return { s2: m('-2'), d101: m('101'), s1: m('-1'), chip: [...document.querySelectorAll(V + ' .np-chipf')].map(c => c.textContent.trim()).find(t => /^Possíveis repetições/.test(t)) || null }; }, V);
+    if (mk.s2.includes('possível repetição') && mk.d101.includes('possível repetição') && !mk.s1.some(x => /repeti/.test(x)) && /Possíveis repetições\s*2/.test(mk.chip || '')) ok('captura do portal e publicação do Diário do mesmo processo, mesmo tipo de ato e mesma data: as duas ganham "possível repetição"; ato diferente em outra data, não; filtro "Possíveis repetições" (2)'); else falha('repetição (lista): ' + JSON.stringify(mk));
+    await pg.click(`${V} li.np-it[data-id="-2"] .np-it-abrir`); await pg.waitForSelector('#modalHost .np-tp-dup', { timeout: 8000 });
+    const dp = await pg.evaluate(() => { const d = document.querySelector('#modalHost .np-tp-dup'); return { oculto: d.hidden, txt: d.textContent.replace(/\s+/g, ' '), viz: d.querySelectorAll('.np-pub-vz li').length, bt: d.querySelector('.np-tp-dup-b')?.textContent || null }; });
+    if (!dp.oculto && /pode estar repetida na lista/.test(dp.txt) && /publicação do Diário de/.test(dp.txt) && dp.viz >= 1 && /É a mesma intimação/.test(dp.bt || '')) ok('Tratar: aviso de possível repetição, com a outra publicação do processo e o atalho "É a mesma intimação"'); else falha('repetição (tratar): ' + JSON.stringify(dp));
+    await pg.click('#modalHost .np-tp-dup-b'); await pg.waitForTimeout(300);
+    const ap = await pg.evaluate(() => ({ prov: document.querySelector('#modalHost .np-tp-seg button[aria-pressed="true"]')?.dataset.o, obs: document.querySelector('#modalHost #tr-obs')?.value || '' }));
+    if (ap.prov === 'nada_a_fazer' && /^Mesma intimação da publicação do Diário de /.test(ap.obs)) ok(`atalho: escolhe "Nada a fazer" e já escreve a observação ("${ap.obs}"); quem trata confere e registra`); else falha('repetição (atalho): ' + JSON.stringify(ap));
+    if (!erros.length) ok('sem erro de script'); else falha('erros: ' + JSON.stringify(erros.slice(0, 3)));
+    await ctx.close(); }
   // ========== C. erro, vazio, V2 ==========
   rel.push('C. Erro, vazio e tela V2');
   { const { ctx, pg, leituras } = await abrir(b, { erro: 1 }); const n0 = leituras.filter(x => /v_publicacoes\?/.test(x)).length; await pg.waitForTimeout(2500); const n1 = leituras.filter(x => /v_publicacoes\?/.test(x)).length;

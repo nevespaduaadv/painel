@@ -2,7 +2,7 @@
    Supabase: publicacoes, v_publicacoes, v_publicacoes_resumo, djen_requisicoes; RPCs djen_atualizar(), djen_buscar_periodo(inicio,fim). Só equipe. */
 (()=>{
 "use strict";
-const U={lista:[],resumo:null,procs:[],colab:[],ok:false,carregando:false,periodo:"7",soNaoLidas:false,soSemVinculo:false,fCli:"",q:"",erro:null,aba:"lista",f:{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,origem:""},
+const U={lista:[],resumo:null,procs:[],colab:[],ok:false,carregando:false,periodo:"7",soNaoLidas:false,soSemVinculo:false,fCli:"",q:"",erro:null,aba:"lista",f:{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,origem:""},viz:new Map(),
   sync:{instalada:false,ativo:false,estado:{},revisor:false,fontes:new Map(),prazos:new Map(),achados:new Set()}};
 const hojeISO=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const nomeCli=id=>(S.clientes.find(c=>c.id===id)||{}).nome||id||"—";
@@ -17,6 +17,7 @@ async function carregar(){
     const [a,b,c,d]=await Promise.all([q,SB.from("v_publicacoes_resumo").select("*").maybeSingle(),npTodas(()=>SB.from("processos").select("id,cliente_id,numero_cnj,tipo_acao,status").order("numero_cnj").order("id")),SB.from("colaboradores").select("id,perfil_id,nome,nucleo,ativo").order("nome")]);
     if(a.error)throw a.error;U.lista=a.data||[];U.resumo=b.data||null;U.procs=c.data||[];U.colab=d.data||[];U.ok=true;U.erro=null;
     await carregarSync();
+    await carregarVizinhas();
     /* 0127: processos com recurso planejado (embargos opostos, recurso a interpor depois do julgamento) — a intimação seguinte ganha a marca na lista */
     try{const pl=await SB.from("tarefas").select("processo_id,analise").eq("etapa_codigo","aguardar_ed").in("status",["aberta","em_andamento"]);U.planejados=new Map((pl.data||[]).filter(x=>x.processo_id).map(x=>[x.processo_id,x.analise?.planeja_rotulo||"recurso"]))}catch(e){U.planejados=new Map()}
   }catch(e){console.warn("publicacoes",e);U.erro=e;toast("Não foi possível carregar as publicações")}
@@ -40,6 +41,30 @@ async function carregarSync(){
     try{const a=await npTodas(()=>SB.from("sync_encontrados").select("numero").order("numero"));y.achados=new Set((a.data||[]).map(r=>String(r.numero||"").replace(/\D/g,"")).filter(Boolean))}catch(e){y.achados=new Set()}
   }catch(e){y.instalada=false}
 }
+/* 04/12 (parecer do coordenador jurídico e da controller, item 2.3): a mesma intimação costuma chegar duas vezes — primeiro pela captura no
+   portal do tribunal, depois pelo Diário. Para cada publicação ainda sem providência, busca as outras do mesmo processo em datas próximas
+   (inclusive as já tratadas e as que estão fora do período em tela). Só leitura; nada é casado nem tratado sozinho. */
+const digN=x=>String(x||"").replace(/\D/g,"");const diasEntre=(a,b)=>Math.round((new Date(String(a).slice(0,10)+"T12:00:00")-new Date(String(b).slice(0,10)+"T12:00:00"))/864e5);
+const tipoN=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]+/g," ").trim();
+const tiposBatem=(a,b)=>{const x=tipoN(a),y=tipoN(b);if(!x||!y)return true;if(x===y||x.includes(y)||y.includes(x))return true;const px=x.split(" ")[0],py=y.split(" ")[0];return px.length>3&&px===py};
+async function carregarVizinhas(){
+  U.viz=new Map();
+  try{
+    const pend=U.lista.filter(p=>!p.providencia&&!p.ignorada&&digN(p.numero_processo).length===20);if(!pend.length)return;
+    const nums=[...new Set(pend.map(p=>p.numero_processo))];const min=pend.reduce((m,p)=>String(p.data_disponibilizacao)<m?String(p.data_disponibilizacao):m,"9999");
+    const desde=(()=>{const d=new Date(min.slice(0,10)+"T12:00:00");d.setDate(d.getDate()-20);return d.toISOString().slice(0,10)})();
+    const linhas=[];for(let i=0;i<nums.length;i+=60){const r=await SB.from("v_publicacoes").select("id,numero_processo,data_disponibilizacao,tipo_documento,tipo_comunicacao,providencia,ignorada,tarefa_id,tarefa_status,tratada_em").in("numero_processo",nums.slice(i,i+60)).gte("data_disponibilizacao",desde).limit(1000);if(r.error)throw r.error;linhas.push(...(r.data||[]))}
+    const porProc=new Map();for(const q of linhas){const k=digN(q.numero_processo);if(!porProc.has(k))porProc.set(k,[]);porProc.get(k).push(q)}
+    for(const p of pend){const l=(porProc.get(digN(p.numero_processo))||[]).filter(q=>q.id!==p.id&&!q.ignorada).map(q=>{const dd=diasEntre(q.data_disponibilizacao,p.data_disponibilizacao);
+        /* par provável: uma veio do Diário e a outra da captura, mesmo tipo de ato, e o Diário sai até 15 dias depois (ou até 3 antes) da captura */
+        const cruz=(p.id>0)!==(q.id>0);const janela=p.id<0?(dd>=-3&&dd<=15):(dd>=-15&&dd<=3);
+        return {id:q.id,data:q.data_disponibilizacao,dias:dd,origem:q.id>0?"djen":"portal",tipo:q.tipo_documento||q.tipo_comunicacao||"",tratada:!!q.providencia,providencia:q.providencia||null,tarefa:!!q.tarefa_id,forte:cruz&&janela&&tiposBatem(p.tipo_documento||p.tipo_comunicacao,q.tipo_documento||q.tipo_comunicacao)}})
+      .filter(q=>Math.abs(q.dias)<=20).sort((a,b)=>Math.abs(a.dias)-Math.abs(b.dias));
+      if(l.length)U.viz.set(p.id,l)}
+  }catch(e){console.warn("publicacoes: vizinhas",e);U.viz=new Map()}
+}
+const vizinhasDe=p=>U.viz.get(p.id)||[];const parDe=p=>vizinhasDe(p).find(q=>q.forte)||null;
+const soPortal=p=>p.id<0&&/^\[Ato dos autos, ainda sem publicação no diário\]/.test(String(p.texto||""));
 const garantir=()=>{if(!U.ok&&!U.carregando&&!U.erro)carregar();return U.ok};
 const recarregar=()=>{U.ok=false;U.erro=null;garantir()};
 
@@ -158,9 +183,9 @@ const sitP=p=>p.ignorada?"ignorada":p.providencia?"analisada":(p.dias_para_trata
 const sitTxt=p=>p.ignorada?"ignorada":p.providencia?(p.providencia==="gerou_prazo"||p.providencia==="encaminhada"||p.tarefa_id?"com providência":"analisada"):p.lida?"pendente de análise":"recebida";
 const GRUPOS_PUB=[["vencida","Análise fora do prazo","crit"],["pendente","A analisar","att"],["analisada","Analisadas",""],["ignorada","Ignoradas",""]];
 const podeJur=()=>PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("juridico");
-const limparPub=()=>{Object.assign(U.f,{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,origem:""});U.q="";U.fCli=""};
+const limparPub=()=>{Object.assign(U.f,{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,origem:""});U.q="";U.fCli=""};
 function filtrarPub(){const f=U.f,ql=U.q.trim().toLowerCase();
-  return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.origem||origensDe(p).includes(f.origem))
+  return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.rep||!!parDe(p))&&(!f.origem||origensDe(p).includes(f.origem))
     &&(!ql||[p.texto,p.numero_processo,p.orgao,p.cliente_nome,JSON.stringify(p.destinatarios)].join(" ").toLowerCase().includes(ql)))}
 /* 26/11 (sócia): publicação pendente abre direto numa tela só — o conteúdo e as opções de tratamento juntos (era: pop-up de leitura → “Tratar” → segunda tela).
    Ao registrar, a tela fecha, a lista é atualizada e o foco vai para a próxima publicação pendente. Publicação já tratada (ou quem só consulta) segue abrindo o detalhe. */
@@ -170,12 +195,20 @@ function abrirPubOuTratar(p,origem){
   const ordem=V3.ordem||[];const i=ordem.indexOf(p.id);const prox=ordem.slice(i+1).concat(ordem.slice(0,Math.max(0,i))).map(id=>U.lista.find(x=>x.id===id)).find(x=>x&&!x.providencia&&!x.ignorada&&x.id!==p.id);
   TR().modalTratar(p,{aoRegistrar:()=>{V3.aberta=null;V3.focar=prox?prox.id:null;V3.tratada=p.id},detalhes:()=>abrirPainelPub(p,{origem})});
 }
+/* lista das publicações vizinhas (mesmo processo, até 20 dias de distância), com a provável repetição em destaque */
+function listaVizinhas(p,aoAbrir){
+  return el("ul",{class:"np-pub-vz"},vizinhasDe(p).slice(0,8).map(q=>el("li",{class:q.forte?"forte":""},
+    aoAbrir?el("button",{type:"button",class:"lnk",onclick:()=>aoAbrir(q)},dBR(q.data)):el("b",{},dBR(q.data))," ",marcaOrigem(q.origem)," ",el("span",{},[q.tipo||null,q.dias===0?"mesmo dia":q.dias>0?q.dias+(q.dias===1?" dia depois":" dias depois"):(-q.dias)+(q.dias===-1?" dia antes":" dias antes")].filter(Boolean).join(" · "))," ",
+    NPUI.marca(q.tratada?(PROVL[q.providencia]||"tratada")+(q.tarefa?" · com tarefa":""):"a analisar",q.tratada?"ok":"att"),q.forte?[" ",NPUI.marca("provável repetição")]:null)));
+}
 function linhaPub(p){
   const st=sitP(p),d=p.dias_para_tratar,m=origensDe(p).map(marcaOrigem);
   if(p.sem_vinculo&&!p.ignorada)m.push(NPUI.marca("sem processo","att"));
   if(!p.providencia&&!p.ignorada&&p.processo_id&&U.planejados?.has(p.processo_id)){const k=NPUI.marca("recurso planejado","att");k.title="Neste processo ficou decidido interpor "+String(U.planejados.get(p.processo_id)).toLowerCase()+" depois do julgamento dos embargos. Veja se esta intimação é esse julgamento.";m.push(k)}
   const nz=aConferir(p);if(nz){const k=NPUI.marca(nz===1?"prazo a conferir":nz+" prazos a conferir","att");k.title="Prazo sugerido automaticamente. Só vale depois da conferência do Jurídico.";m.push(k)}
   if(emRevisao(p)){const k=NPUI.marca("prazo em revisão","att");k.title="Conferido, aguardando a revisão de quem responde pelo Jurídico";m.push(k)}
+  { const par=!p.providencia&&!p.ignorada?parDe(p):null;if(par){const k=NPUI.marca(par.tratada?"repetição já tratada?":"possível repetição",par.tratada?"att":"");
+      k.title="Mesmo processo, mesmo tipo de ato e datas próximas: "+(par.origem==="djen"?"publicação do Diário":"captura do portal")+" de "+dBR(par.data)+(par.tratada?", já tratada"+(par.tarefa?" (com tarefa)":""):", ainda a analisar")+". Abra para comparar antes de criar outra tarefa.";m.push(k)} }
   if(divergDe(p).length){const k=NPUI.marca("fontes divergentes","att");k.title="As fontes trazem informações diferentes. Abra para conciliar.";m.push(k)}
   if(p.providencia){m.push(NPUI.marca(PROVL[p.providencia]||p.providencia,p.providencia==="gerou_prazo"?"ok":""));if(p.tempestiva===false){const k=NPUI.marca("fora do prazo","crit");k.classList.add("np-so-largo");m.push(k)}}
   const rel=st==="vencida"?`análise vencida há ${-d} d`:st==="pendente"?(d===0?"analisar hoje":p.prazo_tratamento?"analisar até "+dBR(p.prazo_tratamento).slice(0,5):""):"";
@@ -229,6 +262,7 @@ function filtrosPub(){
     C({label:"Prazo a conferir",n:n(p=>aConferir(p)>0),on:f.prazo,grupo:"attr",title:"Prazo sugerido automaticamente, aguardando a conferência do Jurídico",onclick:()=>{f.prazo=!f.prazo;render()}});
     C({label:"Fontes divergentes",n:n(p=>divergDe(p).length>0),on:f.diverg,grupo:"attr",title:"As fontes trazem informações diferentes",onclick:()=>{f.diverg=!f.diverg;render()}});
   }
+  { const nr=n(p=>!p.providencia&&!p.ignorada&&!!parDe(p));if(nr||f.rep)C({label:"Possíveis repetições",n:nr,on:f.rep,grupo:"attr",title:"A mesma intimação pode ter chegado pelo portal do tribunal e pelo Diário",onclick:()=>{f.rep=!f.rep;render()}}) }
   const extras=[U.q.trim(),U.fCli,f.origem,U.periodo!=="7"?"p":""].filter(Boolean).length;
   const mais=NPUI.chip({label:"Mais filtros",n:extras||null,on:extras>0,title:"Busca, período, cliente, origem",onclick:e=>NPUI.pop(e.currentTarget,()=>{
     let t=null;const q=el("input",{type:"search",placeholder:"Texto, nº do processo ou parte…",value:U.q,"aria-label":"Buscar publicação",oninput:ev=>{U.q=ev.target.value;clearTimeout(t);t=setTimeout(()=>{V3.manterPop=true;render()},300)}});
@@ -335,17 +369,18 @@ function abrirPainelPub(p,{origem}={}){
     el("ul",{},(f.divergencias||[]).map(x=>el("li",{},x.campo==="possivel_duplicata"?"Pode ser a mesma comunicação da publicação "+x.nosso+" (mesmo processo e mesmo dia, texto diferente).":[el("b",{},x.campo),": aqui “",String(x.nosso??"—").slice(0,160),"” · na fonte “",String(x.fonte??"—").slice(0,160),"”"]))),
     jur?el("div",{class:"ac"},NPUI.btn("É a mesma comunicação",{variante:"ghost",onclick:()=>conciliarFonte(f,"mesma")}),NPUI.btn("São comunicações diferentes",{variante:"ghost",onclick:()=>conciliarFonte(f,"outra")})):null)))):null;
   const texto=NPUI.secao("Texto",el("div",{class:"np-pub-texto"},p.texto||"(sem texto)"));
+  const vz=vizinhasDe(p);const secVz=vz.length?NPUI.secao("Outras publicações deste processo por perto",listaVizinhas(p,q=>{const x=U.lista.find(y=>y.id===q.id);if(x)abrirPainelPub(x);else toast("Essa publicação está fora do período em tela. Amplie o período em Mais filtros.")})):null;
   const pe=ro?[]:[!p.providencia&&TR().modalTratar?NPUI.btn("Tratar",{variante:"pri",title:"Ler, vincular e registrar a providência",onclick:()=>TR().modalTratar(p)}):null,
     NPUI.btn("Atribuir tarefa",{onclick:()=>atribuir(p)}),p.sem_vinculo?NPUI.btn("Vincular",{onclick:()=>vincular(p)}):null,
     p.providencia&&TR().modalHistorico?NPUI.btn("Histórico",{variante:"ghost",onclick:()=>TR().modalHistorico(p)}):null,p.providencia&&TR().reabrir?NPUI.btn("Reabrir",{variante:"ghost",onclick:()=>TR().reabrir(p)}):null,
     NPUI.btn(p.lida?"Marcar como não lida":"Marcar como lida",{variante:"ghost",onclick:()=>marcar(p,{lida:!p.lida})}),
     p.sem_vinculo&&!p.ignorada?NPUI.btn("Ignorar",{variante:"ghost",onclick:()=>marcar(p,{ignorada:true,lida:true})}):p.ignorada?NPUI.btn("Reativar",{variante:"ghost",onclick:()=>marcar(p,{ignorada:false})}):null].filter(Boolean);
-  V3.painel.abrir({trilha:[el("span",{},p.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},dBR(p.data_disponibilizacao))],titulo:p.numero_processo||"(sem número)",corpo:[props,secPz,secDv,texto].filter(Boolean),pe,origem,id:String(p.id)});
+  V3.painel.abrir({trilha:[el("span",{},p.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},dBR(p.data_disponibilizacao))],titulo:p.numero_processo||"(sem número)",corpo:[props,secPz,secDv,secVz,texto].filter(Boolean),pe,origem,id:String(p.id)});
 }
 
 /* ---------- Integração ---------- */
 {const _c=window.PP_MOD.contagens;window.PP_MOD.contagens=c=>{const r=_c?_c(c):{};return r}}
 {const _r=render;render=function(){_r();const vp=$("#view-publicacoes");if(!vp)return;const eq=typeof equipe==="function"&&equipe();if(!eq&&S.tab==="publicacoes")S.tab="clientes";vp.hidden=S.tab!=="publicacoes";if(S.tab==="publicacoes")renderPublicacoes()}}
-window.PP_PUBLICACOES={abrirDetalhe:id=>{const p=U.lista.find(x=>String(x.id)===String(id));if(p)abrirPainelPub(p)},verIntegracoes:(v=true)=>{U.verFontes=!!v;render()},abrirId:id=>{V3.aberta=id;if(S.tab!=="publicacoes"){S.tab="publicacoes";try{location.hash="#publicacoes"}catch(_){}}render()},sync:()=>U.sync,lista:()=>U.lista,colab:()=>U.colab,procs:()=>U.procs,recarregar,abrir,atribuir,vincular,marcar,TIPOS_TAREFA_PUB};
+window.PP_PUBLICACOES={vizinhas:p=>vizinhasDe(p),par:p=>parDe(p),soPortal:p=>soPortal(p),listaVizinhas:(p)=>listaVizinhas(p,null),abrirDetalhe:id=>{const p=U.lista.find(x=>String(x.id)===String(id));if(p)abrirPainelPub(p)},verIntegracoes:(v=true)=>{U.verFontes=!!v;render()},abrirId:id=>{V3.aberta=id;if(S.tab!=="publicacoes"){S.tab="publicacoes";try{location.hash="#publicacoes"}catch(_){}}render()},sync:()=>U.sync,lista:()=>U.lista,colab:()=>U.colab,procs:()=>U.procs,recarregar,abrir,atribuir,vincular,marcar,TIPOS_TAREFA_PUB};
 window.__PP_LOGIN.then(()=>{if(typeof equipe==="function"&&equipe()){const ch=SB.channel("publicacoes");ch.on("postgres_changes",{event:"*",schema:"public",table:"publicacoes"},()=>{U.ok=false;if(S.tab==="publicacoes")garantir()});ch.subscribe()}});
 })();
