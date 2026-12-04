@@ -97,7 +97,7 @@
     const lnkData = el("button", { type: "button", class: "lnk", onclick: () => { fData.hidden = !fData.hidden; if (!fData.hidden) prazo.focus(); } }, "alterar data");
     const renderCadeia = () => { const w = WF.find((x) => x.codigo === wfSel.value); if (!w) { cadeiaBox.hidden = true; return; } cadeiaBox.hidden = false; const fim = prazo.value; if (!fim) { cadeiaBox.replaceChildren(el("b", {}, "Tarefas que serão abertas"), el("span", { class: "np-tp-nota", style: "grid-column:1/-1" }, "Informe a contagem para ver as datas.")); return; }
       const et = etapasDe(w, fim); cadeiaBox.replaceChildren(el("b", {}, "Tarefas que serão abertas"), ...et.flatMap((x) => [el("span", {}, fmtBR(x.prazo)), el("span", {}, (x.grupo === "preparo" ? "Preparo: " : "") + window.PP_CADEIAS.rotuloEtapa(x, w).replace(/^./, (c) => (x.grupo === "preparo" ? c.toLowerCase() : c))), el("span", {}, x.para === "confere" ? (confereId ? "controladoria" : "quem recebe") : x.para === "revisor" ? (T.revisorId ? "revisão" : "quem recebe") : "quem recebe")]), ...(w.decisao_inicial ? [el("span", { class: "np-tp-nota", style: "grid-column:1/-1" }, "Antes: “" + w.decisao_inicial + "”, em 2 dias úteis.")] : [])); }; /* 29/11: replaceChildren(null) escrevia “null” na tela */
-    const mostraFim = () => { const v = prazo.value; if (!v) { resD.textContent = "Informe a contagem"; resE.replaceChildren(); atualizarBotao(); return; } resD.textContent = "Vence em " + fmtD2(v); renderCadeia(); atualizarBotao(); };
+    const mostraFim = () => { const v = prazo.value; if (!v) { resD.textContent = "Informe a contagem"; resE.replaceChildren(); atualizarBotao(); return; } resD.textContent = "Vence em " + fmtD2(v); renderCadeia(); if (typeof sugIdeal === "function") sugIdeal(); atualizarBotao(); };
     const recalc = () => { const PZ = window.PP_PRAZOS; if (!PZ) { fData.hidden = false; return; } PZ.pronto().then(() => { const r = PZ.calcular({ base: dBase.value, dias: nDias.value, tipo: sTipo.value, uf: sUf.value || null });
       if (!r) { resE.replaceChildren("Informe a data-base e o número de dias."); return; } E.dataManual = false; prazo.value = r.fim;
       resE.replaceChildren(`${r.dias} ${r.tipo === "uteis" ? "dias úteis" : "dias corridos"}, contados de ${fmtBR(r.inicio)} · `, lnkComo, " · ", lnkData);
@@ -109,6 +109,15 @@
     const fTipo = campo("tr-tipo", "Tipo da tarefa", tipo), fTit = campo("tr-tit", "Título da tarefa", titulo);
     const fConta = el("div", { class: "np-tp-f" }, el("span", { class: "np-tp-lab" }, "Contagem"), el("div", { class: "np-tp-conta" }, nDias, sTipo, dBase, sUf));
     const boxRes = el("div", { class: "np-tp-resb" }, el("div", {}, resD, resE), el("label", { class: "ck", for: "tr-fatal" }, fatal, "Prazo fatal"));
+    /* 04/12 (parecer do coordenador jurídico e da controller): tarefa com prazo fatal leva duas datas — a fatal (o vencimento acima) e a ideal (meta interna).
+       A ideal vem sugerida pela regra do escritório, em dias úteis (D-5 em prazo de 15 dias ou mais, D-3 de 8 a 14, D-2 até 7, véspera em prazo de 2 dias),
+       e quem trata pode trocar. Nas cadeias (tipo de prazo escolhido), cada etapa já nasce com a sua data e todas levam o mesmo fatal. */
+    const ideal = inp("date", ""); ideal.id = "tr-ideal"; let idealManual = false; ideal.addEventListener("change", () => { idealManual = true; });
+    const fIdeal = el("div", { class: "np-tp-f np-tp-ideal", hidden: "" }, el("label", { for: "tr-ideal" }, "Prazo ideal", el("span", {}, " (meta interna; sugerida pela regra do escritório, pode trocar)")), ideal);
+    const hojeTr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const sugIdeal = () => { const w = WF.find((x) => x.codigo === wfSel.value); fIdeal.hidden = !!w || !fatal.checked || !prazo.value || !!atoDe() || wfSel.value === "aud"; if (fIdeal.hidden || idealManual) { if (ideal.value && prazo.value && ideal.value > prazo.value) ideal.value = prazo.value; return; }
+      const C = window.PP_CADEIAS, n = E.dataManual ? null : (+nDias.value || null), mp = C?.metaProtocolo ? C.metaProtocolo(n) : null; let dI = mp != null ? C.uteis(prazo.value, mp, sUf.value || null) : prazo.value; if (dI < hojeTr()) dI = hojeTr() <= prazo.value ? hojeTr() : prazo.value; ideal.value = dI; };
+    fatal.addEventListener("change", sugIdeal);
     const maisBox = el("details", { class: "np-tp-mais" }, el("summary", {}, "Mais opções ", el("i", {}, "(título, prioridade)")), el("div", { class: "np-tp-grade" }, fTipo, fTit, campo("tr-pri", "Prioridade", pri)));
     /* análise do ato (0126): quem trata só diz qual é o ato, confere as datas das hipóteses e para quem vai; a cadeia nasce quando a análise é concluída */
     const atoBox = el("div", { class: "np-tp-ato", hidden: "" }); const hipIn = new Map(), hipSug = new Map();
@@ -117,7 +126,7 @@
     const normR = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const hipAtual = () => (atoDe()?.hip || []).map((cod) => { const w = WF.find((x) => x.codigo === cod); return w ? { wf: cod, rotulo: w.nome, fim: hipIn.get(cod)?.value || null } : null; }).filter(Boolean);
     const prazoDaAnalise = () => { const d = window.PP_CADEIAS.prazoAnalise(dBase.value || hojeI(), hipAtual(), sUf.value || uf || null); return d && d < hojeI() ? hojeI() : d; };
-    const montaAto = async () => { const a = atoDe(); atoBox.hidden = !a; for (const x of [fConta, boxRes, maisBox]) x.hidden = !!a; if (a) { notas.hidden = true; fData.hidden = true; cadeiaBox.hidden = true; } if (!a) return;
+    const montaAto = async () => { const a = atoDe(); atoBox.hidden = !a; for (const x of [fConta, boxRes, maisBox]) x.hidden = !!a; if (a) fIdeal.hidden = true; if (a) { notas.hidden = true; fData.hidden = true; cadeiaBox.hidden = true; } if (!a) return;
       try { await window.PP_PRAZOS?.pronto?.(); } catch (e) {}
       hipIn.clear(); hipSug.clear(); const linhas = [];
       for (const cod of a.hip) { const w = WF.find((x) => x.codigo === cod); if (!w) continue;
@@ -177,7 +186,7 @@
     const fResp = campo("tr-resp", "Para quem", resp, true);
     const montaAud = async () => { const on = wfSel.value === "aud"; audBox.hidden = !on; fResp.hidden = on; exTit.textContent = on ? "Tarefas da audiência" : "Outras tarefas desta publicação";
       if (!on) { for (const x of EX.filter((y) => y.chave && y.chave.startsWith("aud_"))) { EX.splice(EX.indexOf(x), 1); x.li.remove(); } exVazio(); return; }
-      for (const x of [fConta, boxRes, maisBox, notas, fData, cadeiaBox, atoBox]) x.hidden = true;
+      for (const x of [fConta, boxRes, fIdeal, maisBox, notas, fData, cadeiaBox, atoBox]) x.hidden = true;
       try { await window.PP_PRAZOS?.pronto?.(); } catch (e) {}
       if (!audData.value && E.audSug) { audData.value = E.audSug.d; audHora.value = E.audSug.h || ""; audOrig.textContent = "Data lida do teor. Confira antes de salvar."; }
       if (!EX.some((y) => y.chave && y.chave.startsWith("aud_"))) { const outras = EX.splice(0); exLista.replaceChildren(); for (const m of MODELO_AUD) exNovo({ chave: m.chave, fatal: !!m.fatal, desc: m.desc || null }); for (const o of outras) { EX.push(o); exLista.append(o.li); } }
@@ -190,7 +199,7 @@
     { const orig = wfSel.onchange; wfSel.onchange = () => { const era = !audBox.hidden; montaAud(); rotular(); if (wfSel.value === "aud") { atualizarBotao(); return; } orig(); if (era && !prazo.value) recalc(); }; }
     const blocoPrazo = el("div", { class: "np-tp-passo", "data-v": "gerou_prazo" }, el("div", { class: "np-tp-rot" }, (nP + 1) + ". Prazo e responsável"),
       el("div", { class: "np-tp-grade" }, campo("tr-wf", "Tipo de prazo", wfSel), fResp),
-      audBox, atoBox, fConta, boxRes, notas, fData, cadeiaBox, maisBox, exBox);
+      audBox, atoBox, fConta, boxRes, fIdeal, notas, fData, cadeiaBox, maisBox, exBox);
     const blocoEnc = el("div", { class: "np-tp-passo", "data-v": "encaminhada" }, el("div", { class: "np-tp-grade" }, campo("tr-para", "Encaminhar para", para, true)));
     const rotTxt = el("label", { for: "tr-obs" }); const fTxt = el("div", { class: "np-tp-f", hidden: "" }, rotTxt, txt);
     const vazio = el("div", { class: "np-tp-vazio" }, "Escolha uma opção acima. Só aparecem os campos da opção escolhida.");
@@ -301,7 +310,7 @@
           /* recurso planejado: esta era a intimação do julgamento dos embargos — a tarefa de espera se encerra */
           if (E.espera) { try { await SB.from("tarefas").update({ status: "concluida" }).eq("id", E.espera.id); if (typeof comentar === "function") await comentar(E.espera.id, `Julgamento dos embargos intimado (publicação de ${fmtD2(p.data_disponibilizacao)}). Cadeia de ${w.nome} aberta contando dessa data.`); } catch (e) {} }
         } else {
-          const row = { titulo: titulo.value.trim() || TT[tipo.value], descricao, cliente_id: cliente_id || null, processo_id: processo_id || null, responsavel_id: resp.value, nucleo: "juridico", prazo: prazo.value, prazo_fatal: fatal.checked, prioridade: +pri.value, status: "aberta", publicacao_id: p.id };
+          const row = { titulo: titulo.value.trim() || TT[tipo.value], descricao, cliente_id: cliente_id || null, processo_id: processo_id || null, responsavel_id: resp.value, nucleo: "juridico", prazo: fatal.checked ? (ideal.value && ideal.value <= prazo.value ? ideal.value : prazo.value) : prazo.value, prazo_fatal: fatal.checked, ...(fatal.checked ? { fatal_em: prazo.value } : {}), prioridade: +pri.value, status: "aberta", publicacao_id: p.id };
           const { error } = await SB.from("tarefas").insert(exRows.length ? [row, ...exRows] : row); if (error) throw new Error("Não foi possível criar a tarefa");
         }
         if (obsTxt) await SB.from("publicacoes").update({ observacao_tratamento: obsTxt }).eq("id", p.id);
