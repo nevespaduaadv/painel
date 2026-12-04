@@ -401,13 +401,19 @@ async function concluirAnalise(t){
   const [tr,wr,er]=await Promise.all([SB.from("tarefas").select("id,titulo,descricao,analise,publicacao_id,processo_id,cliente_id,responsavel_id,prioridade,status").eq("id",t.id).maybeSingle(),
     SB.from("workflows_prazo").select("*").eq("ativo",true).order("ordem"),SB.from("escritorio").select("dados").eq("id","juridico").maybeSingle()]);
   const row=tr.data;if(tr.error||!row){toast("Não foi possível abrir a análise");return}
+  /* equipe: a tela pode ser aberta de Publicações, antes de Tarefas carregar */
+  let COL=T.colab||[];if(!COL.length){try{const c=await SB.from("colaboradores").select("id,perfil_id,nome,nucleo,ativo").order("nome");COL=c.data||[]}catch(e){}}
+  const nomeColab=id=>COL.find(c=>c.id===id)?.nome||"—";
   const A=row.analise||{},ato=ATOS[A.ato];if(!ato){toast("Esta análise não tem as hipóteses do ato registradas");return}
   if(row.status==="concluida"||row.status==="cancelada"){toast("Esta análise já foi encerrada");return}
   const WF=wr.data||[],dados=er.data?.dados||{},confereId=dados.conferencia_protocolo_id||null,revisorId=dados.revisao_pecas_id||null;
   const hip=(A.hip||[]).map(h=>({...h,w:WF.find(w=>w.codigo===h.wf)})).filter(h=>h.w&&h.fim);
   const fimDe=c=>hip.find(h=>h.wf===c)?.fim||null,uf=A.uf||null,hoje=hojeISO(),numero=t.numero_cnj||A.numero||"";
-  const respId=row.responsavel_id||meuColab()?.id||null,curta=CAD.curta,primeiro=n=>String(n||"").trim();
-  const nomeResp=respId?primeiro(nomeColab(respId)):"sem responsável",nomeConf=confereId?primeiro(nomeColab(confereId)):nomeResp,nomeRev=revisorId?primeiro(nomeColab(revisorId)):nomeResp;
+  /* 04/12 (sócia): quem analisa pode passar a cadeia para outra pessoa. "Quem faz a peça" nasce com o responsável pela análise e pode ser trocado
+     antes de abrir as tarefas: confecção, ajustes, protocolo, preparo e aviso ao cliente vão para a pessoa escolhida; revisão e conferência seguem a regra do escritório. */
+  const analistaId=row.responsavel_id||meuColab()?.id||null;let respId=analistaId;const curta=CAD.curta,primeiro=n=>String(n||"").trim();
+  let nomeResp,nomeConf,nomeRev;const nomes=()=>{nomeResp=respId?primeiro(nomeColab(respId)):"sem responsável";nomeConf=confereId?primeiro(nomeColab(confereId)):nomeResp;nomeRev=revisorId?primeiro(nomeColab(revisorId)):nomeResp};nomes();
+  const quemSel=sel({"":"—",...Object.fromEntries(COL.filter(c=>c.ativo!==false||c.id===respId).map(c=>[c.id,c.nome]))},respId||"");quemSel.id="an-quem";
   /* publicação (só leitura), quando a tarefa veio de uma */
   let pub=null,resumo=null;
   if(row.publicacao_id){try{const [p,f]=await Promise.all([SB.from("publicacoes").select("numero_processo,tribunal,orgao,tipo_documento,tipo_comunicacao,data_disponibilizacao,texto").eq("id",row.publicacao_id).maybeSingle(),
@@ -454,16 +460,20 @@ async function concluirAnalise(t){
     if(btnSalvar){btnSalvar.classList.remove("np-tp-espera");btnSalvar.textContent=p.rows.length?`Abrir ${p.rows.length} tarefa${p.rows.length>1?"s":""} e concluir a análise`:"Concluir a análise"}}
   const dir=el("section",{class:"np-tp-dec","aria-label":"Decisão"},
     el("div",{class:"np-tp-passo"},el("div",{class:"np-tp-rot"},"1. Prazos deste ato"),el("div",{class:"np-an-hip"},...hip.map(h=>el("span",{},h.w.nome+" · ",el("b",{},curta(h.fim)))),hip.length?null:el("span",{class:"np-tp-nota"},"Sem prazos registrados."))),
-    el("div",{class:"np-tp-passo"},el("div",{class:"np-tp-rot"},"2. Qual caminho?"),seg),vazio,prev,
+    el("div",{class:"np-tp-passo"},el("div",{class:"np-tp-rot"},"2. Qual caminho?"),seg),
+    el("div",{class:"np-tp-passo np-an-quem"},el("label",{class:"np-tp-rot",for:"an-quem"},"3. Quem faz a peça?"),quemSel,
+      el("div",{class:"np-tp-nota"},"As tarefas de fazer, ajustar, protocolar, cuidar do preparo e avisar o cliente vão para esta pessoa."+(revisorId||confereId?" Revisão e conferência do protocolo seguem com quem o escritório definiu.":""))),vazio,prev,
     el("div",{class:"np-tp-f"},el("label",{for:"an-fund"},"Fundamento da análise",el("span",{}," (vai para o histórico e para as tarefas abertas)")),fund));
+  quemSel.onchange=()=>{respId=quemSel.value||null;nomes();desenha()};
   modal("Concluir análise de cabimento",el("div",{class:"np-tp"},esq,dir),async()=>{
     if(!cam)throw new Error("Escolha o caminho");const txt=fund.value.trim();if(txt.length<5)throw new Error("Escreva o fundamento da análise");
+    if(!respId&&quemSel.options.length>1)throw new Error("Escolha quem faz a peça");
     const p=plano(cam,txt);
     const nova={...A,caminho:cam.k,caminho_rotulo:cam.r,fundamento:txt,nao_cabe:p.fora,decidido_em:new Date().toISOString()};
     const u=await SB.from("tarefas").update({status:"concluida",analise:nova}).eq("id",t.id);if(u.error)throw new Error(u.error.message||"Não foi possível concluir a análise");
     if(p.rows.length){const ins=await SB.from("tarefas").insert(p.rows);
       if(ins.error){await SB.from("tarefas").update({status:"aberta",analise:A}).eq("id",t.id);throw new Error("Não foi possível abrir as tarefas ("+(ins.error.message||"erro")+"). A análise continua aberta.")}}
-    try{await comentar(t.id,`Análise concluída: ${cam.r}.`+(p.fora.length?` Não cabe: ${p.fora.join(", ")}.`:"")+"\n"+txt)}catch(e){}
+    try{await comentar(t.id,`Análise concluída: ${cam.r}.`+(p.fora.length?` Não cabe: ${p.fora.join(", ")}.`:"")+(p.rows.length&&respId!==analistaId?` Tarefas passadas para ${nomeColab(respId)}.`:"")+"\n"+txt)}catch(e){}
     toast(p.rows.length?`Análise concluída — ${p.rows.length} tarefa${p.rows.length>1?"s":""} aberta${p.rows.length>1?"s":""}`:"Análise concluída");T.ok=false;try{carregar()}catch(e){}
   },null,{confirmar:"Escolha o caminho"});
   const host=$("#modalHost");btnSalvar=host?.querySelector(".np-f-salvar")||host?.querySelector("button.btn.primary");if(btnSalvar)btnSalvar.classList.add("np-tp-espera");
@@ -923,7 +933,7 @@ function filtrosV3(){
     const fStatus=sel({abertas:"A fazer e fazendo",aberta:"Só a fazer",em_andamento:"Só fazendo",concluida:"Feitas",cancelada:"Canceladas",todas:"Todas"},f.status),fNuc=sel({"":"Todos os núcleos",...NUCLEOS},f.nucleo),fCli=selCliente(f.cliente,"Todos os clientes"),fNat=sel({...NPUI.natureza.opcoes("Todas as naturezas"),sem:"Sem natureza"},f.natureza||"");
     fStatus.onchange=()=>{f.status=fStatus.value;render()};fNuc.onchange=()=>{f.nucleo=fNuc.value;render()};fCli.onchange=()=>{f.cliente=fCli.value;render()};fNat.onchange=()=>{f.natureza=fNat.value;render()};
     const L=(l,c)=>el("div",{},el("label",{},l),c);
-    return [el("div",{class:"np-pop-form"},L("Status",fStatus),L("Natureza",fNat),L("Núcleo",fNuc),L("Cliente",fCli),
+    return [el("div",{class:"np-pop-form"},L("Status",fStatus),L("Núcleo",fNuc),L("Cliente",fCli),L("Natureza",fNat),
       el("div",{style:"display:flex;justify-content:space-between;gap:8px"},NPUI.btn("Limpar",{variante:"ghost",onclick:()=>{T.f=filtroPadrao();NPUI.fecharPop();render()}}),NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Mais filtros",alinhar:"dir",refoco:()=>$('#view-tarefas .np-chipf[aria-haspopup="dialog"]')})});
   mais.setAttribute("aria-haspopup","dialog");mais.setAttribute("aria-expanded","false");mais.querySelector(".n")?.setAttribute("aria-label",extras+" filtros extras ativos");
   const fixos=[mais];

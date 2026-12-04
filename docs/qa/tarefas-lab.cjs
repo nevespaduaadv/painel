@@ -260,12 +260,11 @@ const idsVisiveis = (pg) => pg.evaluate(() => { const vis = (e) => { for (let x 
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
     await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-nat', { timeout: 8000 });
     const v0 = await pg.inputValue('#tf-nat'); await pg.fill('#tf-tit', 'Contestação complexa'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.waitForTimeout(400); const v1 = await pg.inputValue('#tf-nat');
-    console.log('DBG', JSON.stringify(await pg.evaluate(() => { const x = document.querySelectorAll('#tf-nat'); return [...x].map(e => ({ tag: e.tagName, ops: [...(e.options || [])].map(o => o.value), cls: e.className, vis: e.offsetParent !== null })); })));
     await pg.selectOption('#tf-nat', 'ADM2'); await pg.fill('#tf-tit', 'Expedir certidões'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.waitForTimeout(400); const v2 = await pg.inputValue('#tf-nat');
     if (v0 === '' && v1 === 'PROC' && v2 === 'ADM2') ok('Nova tarefa: escolher o título traz a natureza padrão do tipo (PROC); depois que a pessoa escolhe outra à mão, o título não mexe mais'); else falha('formulário natureza: ' + JSON.stringify([v0, v1, v2]));
-    const n0 = escritas.length; await pg.click('#modalHost .modal-foot .btn.primary, #modalHost button:has-text("Criar tarefa")'); await pg.waitForTimeout(900);
-    const w = escritas.slice(n0).find(e => /POST \/rest\/v1\/tarefas/.test(e));
-    if (w && /"natureza":"ADM2"/.test(w)) ok('Criar tarefa grava a natureza escolhida (natureza: ADM2)'); else falha('gravar natureza: ' + JSON.stringify(escritas.slice(n0)));
+    const [rq] = await Promise.all([pg.waitForRequest(r => r.method() === 'POST' && /\/rest\/v1\/tarefas(\?|$)/.test(r.url()), { timeout: 8000 }), pg.click('#modalHost .modal-foot .btn.primary, #modalHost button:has-text("Criar tarefa")')]);
+    const w = rq.postData() || ''; await pg.waitForTimeout(600);
+    if (/"natureza":"ADM2"/.test(w)) ok('Criar tarefa grava a natureza escolhida (natureza: ADM2)'); else falha('gravar natureza: ' + w.slice(0, 400));
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
     await ctx.close(); }
   // ---------- 4. filtros: chips = mesmo T.f; Mais filtros tem todos os seletores ----------

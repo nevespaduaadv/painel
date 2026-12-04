@@ -2096,3 +2096,4 @@ html.np-casca-v3 .np-props .np-nat{margin-right:4px}
 html.np-casca-v3 .np-cfg-nat{display:flex;flex-wrap:wrap;gap:4px 6px;margin:4px 0 10px}
 html.np-casca-v3 .np-cfg-natsel{min-width:86px;height:32px;padding:0 6px;border:1px solid var(--np-line);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:500 var(--np-fs-2)/1 var(--np-ui)}
 @media (pointer:coarse){html.np-casca-v3 .np-cfg-natsel{height:44px}}
+html.np-casca-v3 .np-an-quem select{display:block;width:100%;max-width:340px;margin:4px 0 6px}
