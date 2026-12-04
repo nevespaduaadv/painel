@@ -393,6 +393,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Lembretes em post-its</b> (04/12): na tela Hoje, o bloco Lembretes virou um mural. Clique em “Criar lembrete”, escreva e aperte Enter: nasce um post-it. Quando resolver, clique na bolinha e ele sai do mural. Só você vê, e os lembretes acompanham você em qualquer computador. Serve para a pendência pequena que não precisa virar tarefa.</li>
 <li><b>Prazo ideal e prazo fatal</b> (04/12): a tarefa passa a ter duas datas. O prazo ideal é a meta interna e ordena a lista; o prazo fatal aparece ao lado, com a palavra “Fatal”. A tarja “fatal” à direita saiu. O prazo fatal não se reagenda: quem tem acesso a Publicações corrige, com motivo. Ver ${ir('tarefas','Tarefas e prazos')}.</li>
 <li><b>Publicações repetidas</b> (04/12): quando a mesma intimação chega pelo portal do tribunal e pelo Diário, as duas ganham a marca “possível repetição”. Ao tratar, o sistema mostra a outra publicação do processo e oferece o atalho “É a mesma intimação”. Ver ${ir('publicacoes','Publicações')}.</li>
 <li><b>Natureza da tarefa</b> (04/12): cada tarefa mostra uma tarja antes do título — PROC, ADM 1, ADM 2, INIC ou REVI. A tarefa já nasce com a natureza do tipo escolhido e dá para trocar. Ver ${ir('tarefas','Tarefas e prazos')}.</li>
@@ -560,7 +561,7 @@ P.push({id:'hoje',g:'Meu dia',t:'Hoje',lead:'A primeira tela do dia: o que está
 <h2>Visão geral</h2>
 ${shot('hoje',['Saudação e data de hoje.','Quadros do dia: atrasadas e tarefas para hoje.','Navegar entre Hoje, Semana e Mês.','Minhas ou Equipe (Equipe só para quem tem acesso).','Atalhos — '+ui('Personalizar')+' escolhe quais aparecem.','Próximo compromisso da agenda.','Relógio.','Calendário do mês.','Atrasados — resolver primeiro.','Resumo da equipe: prazos que vencem hoje e fatais dos próximos 7 dias.','Atividade recente.','Legenda: fatal em vermelho, atrasado em amarelo, hoje.','Botão principal: nova tarefa.'],'Tela Hoje')}
 <h2>A sua lista do dia</h2>
-${shot('hoje-lista',['Data do prazo.','Tarefa e cliente — clique para abrir.','Marca de prazo fatal.','Responsável.','Lembretes: anote o que não pode esquecer.'],'Lista do dia e lembretes')}
+${shot('hoje-lista',['Data do prazo.','Tarefa e cliente — clique para abrir.','Marca de prazo fatal.','Responsável.','Lembretes: mural de post-its; a bolinha conclui e tira o post-it.'],'Lista do dia e lembretes')}
 <p>Os atrasados aparecem primeiro, em bloco próprio. Depois vêm as tarefas de hoje e as próximas. Clique na tarefa para abrir a janela com prazo, descrição, histórico e as ações.</p>
 <h2>Visão da equipe</h2>
 ${shot('hoje-equipe',['Quadros da equipe: prazos fatais hoje, atrasadas, tarefas e compromissos de hoje.','Alterna entre Minhas e Equipe.','Prazos fatais de hoje — protocolar até 12h e confirmar.','Confirmar protocolo direto da lista.','Atalhos para o cliente e o processo.'],'Hoje na visão da equipe')}

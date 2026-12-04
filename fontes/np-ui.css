@@ -1769,6 +1769,35 @@ html.np-casca-v3 .np-cal-d:is(.tem,.late,.fatal)::after{content:"";position:abso
 html.np-casca-v3 .np-cal-d.late::after{background:var(--np-att-s)}html.np-casca-v3 .np-cal-d.fatal::after{background:var(--np-crit)}
 html.np-casca-v3 .np-cal-d.hoje:is(.tem,.late,.fatal)::after{background:var(--np-inv)}
 @media (max-width:900px){html.np-casca-v3 .np-wid{padding:14px 8px}html.np-casca-v3 .np-wid-h,html.np-casca-v3 .np-wid-nota,html.np-casca-v3 .np-wid-at{padding:0 6px}html.np-casca-v3 .np-cal{gap:0}html.np-casca-v3 .np-cal-d{height:44px}html.np-casca-v3 .np-wid-at .np-btn{height:44px}html.np-casca-v3 .np-wid-ta{width:calc(100% - 12px);margin:0 6px}}
+/* ============ Hoje: lembretes em mural de post-its (04/12, sócia) ============ */
+html.np-casca-v3 .np-wid-lembretes .np-wid-h{flex-wrap:wrap}
+html.np-casca-v3 .np-pi-criar{flex:none}
+html.np-casca-v3 .np-pi-host{display:flex;flex-direction:column;gap:10px;min-width:0}
+html.np-casca-v3 .np-pi{list-style:none;margin:0;padding:6px 4px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:14px 12px;align-content:start;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
+html.np-casca-v3 .np-pi-n{position:relative;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;min-height:96px;padding:10px 10px 8px;background:var(--np-postit);color:var(--np-postit-text);border-radius:2px;box-shadow:0 1px 0 var(--np-postit-edge),0 8px 12px -8px var(--np-postit-edge);transform:rotate(-1.1deg);transition:transform var(--np-d1) var(--np-e-in),opacity .3s ease}
+html.np-casca-v3 .np-pi>.np-pi-n:nth-child(3n+2){transform:rotate(.9deg)}
+html.np-casca-v3 .np-pi>.np-pi-n:nth-child(3n){transform:rotate(-.3deg)}
+html.np-casca-v3 .np-pi>.np-pi-n:hover,html.np-casca-v3 .np-pi>.np-pi-n:focus-within{transform:rotate(0) translateY(-1px)}
+html.np-casca-v3 .np-pi>.np-pi-n.saindo{opacity:0;transform:rotate(0) scale(.9)}
+html.np-casca-v3 .np-pi-t{margin:0;font:500 var(--np-fs-2)/1.35 var(--np-ui);white-space:pre-wrap;overflow-wrap:anywhere;color:inherit}
+html.np-casca-v3 .np-pi-d{margin-top:auto;font:400 var(--np-fs-1)/1.2 var(--np-ui);font-variant-numeric:tabular-nums;opacity:.72}
+html.np-casca-v3 .np-pi-bola{appearance:none;flex:none;align-self:flex-start;width:44px;height:44px;margin:-13px 0 -13px -13px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;padding:0;position:relative;display:grid;place-items:center}
+html.np-casca-v3 .np-pi-bola::before{content:"";box-sizing:border-box;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;opacity:.72;transition:background var(--np-d1) var(--np-e-in),border-color var(--np-d1) var(--np-e-in)}
+html.np-casca-v3 .np-pi-bola:hover::before{opacity:1;border-color:var(--np-ok)}
+html.np-casca-v3 .np-pi-bola:focus-visible{outline:none}
+html.np-casca-v3 .np-pi-bola:focus-visible::before{opacity:1;box-shadow:var(--np-focus)}
+html.np-casca-v3 .np-pi-bola.ok::before{opacity:1;background:var(--np-ok);border-color:var(--np-ok)}
+html.np-casca-v3 .np-pi-bola.ok::after{content:"";position:absolute;left:50%;top:50%;width:5px;height:9px;border:solid var(--np-postit);border-width:0 2px 2px 0;transform:translate(-50%,-60%) rotate(45deg)}
+html.np-casca-v3 .np-pi-novo{transform:none;min-height:0;margin:2px 4px 0}
+html.np-casca-v3 .np-pi-novo:focus-within{box-shadow:var(--np-focus)}
+html.np-casca-v3 .np-pi-novo textarea{width:100%;box-sizing:border-box;resize:none;border:0;outline:none;background:transparent;color:inherit;font:500 var(--np-fs-2)/1.4 var(--np-ui);padding:0;min-height:60px}
+html.np-casca-v3 .np-pi-novo textarea::placeholder{color:inherit;opacity:.6}
+html.np-casca-v3 .np-pi-ac{display:flex;gap:6px;flex-wrap:wrap}
+html.np-casca-v3 .np-pi-novo .np-btn.ghost{color:inherit}
+html.np-casca-v3 .np-pi-vazio{margin:0;padding:14px 12px;border:1px dashed var(--np-line-2);border-radius:var(--np-r);color:var(--np-text-2);font-size:var(--np-fs-2)}
+html.np-casca-v3 .np-hoje-wp .np-wid-lembretes .np-pi{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+@media (max-width:900px){html.np-casca-v3 .np-pi-host{padding:0 6px}html.np-casca-v3 .np-pi-novo .np-btn{min-height:44px}}
+@media (prefers-reduced-motion:reduce){html.np-casca-v3 .np-pi-n,html.np-casca-v3 .np-pi-bola::before{transition:none}html.np-casca-v3 .np-pi>.np-pi-n:hover,html.np-casca-v3 .np-pi>.np-pi-n:focus-within{transform:none}}
 /* ============ v2 (26/11) — Ferramentas em quadros ============ */
 html.np-casca-v3 .np-ferr-h{margin:8px 0 18px}
 html.np-casca-v3 .np-ferr-h h1{font:600 26px/1.2 var(--np-ui);margin:4px 0 4px;color:var(--np-text)}
