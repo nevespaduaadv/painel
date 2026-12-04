@@ -967,30 +967,31 @@ ${shot('cfg-prazo-editar',['Nome, código e prazo legal.','Contagem em dias úte
 ${tabela(['Tipo','Legal','Interno','Confecção','Custas','Protocolo','Conferir'],[
 ['Embargos de declaração','5 úteis','3','D-3','—','D-2','D-1'],
 ['Apelação','15 úteis','10','D-8','D-3','D-3','D-2'],
-['Contrarrazões','15 úteis','10','D-6','—','D-4','D-3'],
-['Contestação','15 úteis','10','D-6','—','D-4','D-3'],
-['Embargos à execução','15 úteis','10','D-6','—','D-4','D-3'],
-['Embargos monitórios','15 úteis','10','D-6','—','D-4','D-3'],
+['Contrarrazões','15 úteis','10','D-8','—','D-3','D-2'],
+['Contestação','15 úteis','10','D-8','—','D-3','D-2'],
+['Embargos à execução','15 úteis','10','D-8','—','D-3','D-2'],
+['Embargos monitórios','15 úteis','10','D-8','—','D-3','D-2'],
 ['Agravo de instrumento','15 úteis','10','D-8','D-3','D-3','D-2'],
 ['Recurso especial','15 úteis','10','D-8','D-3','D-3','D-2'],
 ['Recurso extraordinário','15 úteis','10','D-8','D-3','D-3','D-2'],
 ['Agravo interno','15 úteis','10','D-8','—','D-3','D-2'],
 ['Recurso inominado (juizado)','10 úteis','6','D-7','D-3','D-2','D-1'],
-['Manifestação (15 dias)','15 úteis','10','D-6','—','D-4','D-3'],
+['Manifestação (15 dias)','15 úteis','10','D-8','—','D-3','D-2'],
 ['Manifestação (10 dias)','10 úteis','6','D-4','—','D-3','D-2'],
 ['Manifestação (5 dias)','5 úteis','3','D-3','—','D-2','D-1'],
-['Cumprimento de sentença / impugnação','15 úteis','10','D-6','—','D-4','D-3'],
-['Réplica','15 úteis','10','D-6','—','D-4','D-3'],
-['Especificação de provas','15 úteis','10','D-6','—','D-4','D-3'],
-['Emenda à inicial','15 úteis','10','D-6','—','D-4','D-3'],
-['Alegações finais / memoriais','15 úteis','10','D-6','—','D-4','D-3'],
-['Manifestação sobre laudo pericial','15 úteis','10','D-6','—','D-4','D-3'],
+['Cumprimento de sentença / impugnação','15 úteis','10','D-8','—','D-3','D-2'],
+['Réplica','15 úteis','10','D-8','—','D-3','D-2'],
+['Especificação de provas','15 úteis','10','D-8','—','D-3','D-2'],
+['Emenda à inicial','15 úteis','10','D-8','—','D-3','D-2'],
+['Alegações finais / memoriais','15 úteis','10','D-8','—','D-3','D-2'],
+['Manifestação sobre laudo pericial','15 úteis','10','D-8','—','D-3','D-2'],
 ['Recolhimento de custas','15 úteis','10','D-6','—','D-4','D-3'],
 ['Pagamento voluntário (cumprimento de sentença)','15 úteis','10','D-6','—','D-4','D-3'],
 ['Iniciar cumprimento de sentença','15 úteis','10','D-6','—','D-4','D-3'],
-['Exceção de pré-executividade','15 úteis','10','D-6','—','D-4','D-3'],
+['Exceção de pré-executividade','15 úteis','10','D-8','—','D-3','D-2'],
 ['Outro prazo processual','15 úteis','10','D-6','—','D-4','D-3']],[1,2,3,4,5,6])}
 ${nota('D-8 significa 8 dias úteis antes do prazo legal. Os valores podem ser ajustados pela gestão; a tela de Configurações sempre mostra os atuais.')}
+<p><b>Revisão (04/12):</b> além dos recursos, as peças de 15 dias também passam pela revisão: contestação, réplica, contrarrazões, embargos à execução, embargos monitórios, manifestação, impugnação ao cumprimento, provas, emenda à inicial, alegações finais, laudo e exceção de pré-executividade. Ficam sem revisão os prazos de até 10 dias, o recolhimento de custas, o pagamento voluntário, o início de cumprimento de sentença e “outro prazo processual”. Na cadeia aberta, a meta de protocolo segue a regra do prazo ideal (D-5 nos prazos de 15 dias) e as etapas anteriores recuam junto: confeccionar D-10, revisar D-9, ajustar D-8, confirmar D-7, protocolar D-5 e conferir D-2.</p>
 <p>Para recursos com revisão, a orientação da própria tela é: Confeccionar −8, Protocolar −3 e Conferir −2 nos prazos de 15 dias. A análise de cabimento não é configurada aqui: ela é aberta por ato (sentença, decisão, acórdão) ao tratar a publicação.</p>
 `});
 
