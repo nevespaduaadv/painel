@@ -2084,3 +2084,15 @@ html.np-casca-v3 .np-marca.np-orig.o-portal{color:var(--np-info);background:var(
 html.np-casca-v3 .np-marca.np-orig.o-cpf{color:var(--np-orig-cpf);background:var(--np-orig-cpf-bg);border-color:var(--np-orig-cpf)}
 html.np-casca-v3 .np-orig-leg{margin:8px 4px 0;font-size:var(--np-fs-1);color:var(--np-text-3);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 @media (max-width:600px){html.np-casca-v3 #view-tarefas .np-toolbar .np-tar-busca{order:-1}}
+
+/* ---------- 04/12/2026 · natureza da tarefa: tarja entre o prazo e o título (PROC, ADM 1, ADM 2, INIC, REVI) ---------- */
+html.np-casca-v3 .np-nat{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:20px;padding:0 6px;margin-right:8px;border:1px solid var(--np-line-2);border-radius:4px;background:var(--np-surface);color:var(--np-text-2);font:600 11px/1 var(--np-ui);letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap;vertical-align:1px;text-decoration:none}
+html.np-casca-v3 .np-nat.n-proc{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
+html.np-casca-v3 .np-nat.n-adm1{border-color:var(--np-att-s);color:var(--np-att);background:var(--np-att-bg)}
+html.np-casca-v3 .np-nat.n-inic{border-color:var(--np-info);color:var(--np-info);background:var(--np-info-bg)}
+html.np-casca-v3 .np-nat.n-revi{border-color:var(--np-ok);color:var(--np-ok);background:var(--np-ok-bg)}
+html.np-casca-v3 .np-riscado .np-nat{opacity:.6}
+html.np-casca-v3 .np-props .np-nat{margin-right:4px}
+html.np-casca-v3 .np-cfg-nat{display:flex;flex-wrap:wrap;gap:4px 6px;margin:4px 0 10px}
+html.np-casca-v3 .np-cfg-natsel{min-width:86px;height:32px;padding:0 6px;border:1px solid var(--np-line);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:500 var(--np-fs-2)/1 var(--np-ui)}
+@media (pointer:coarse){html.np-casca-v3 .np-cfg-natsel{height:44px}}

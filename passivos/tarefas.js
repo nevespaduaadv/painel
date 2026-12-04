@@ -67,7 +67,7 @@ async function carregar(){
 }
 function garantir(){if(!T.ok&&!T.carregando)carregar();return T.ok}
 const juntar=linhas=>{const m=new Map(T.tarefas.map(t=>[t.id,t]));for(const l of linhas||[])m.set(l.id,l);T.tarefas=[...m.values()]};
-const filtroPadrao=()=>{const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();return {status:"abertas",resp:(e.tudo||e.nucleos)&&m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,q:""}};
+const filtroPadrao=()=>{const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();return {status:"abertas",resp:(e.tudo||e.nucleos)&&m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,q:"",natureza:""}};
 /* histórico anterior à janela, sob pedido: de uma pessoa (seletor), das sem responsável ou de todos ("") */
 const chaveAntigas=resp=>resp||"*";
 const antigasOk=resp=>T.antigas.has("*")||T.antigas.has(chaveAntigas(resp));
@@ -149,11 +149,11 @@ function csvTarefas(lista){
   const f=T.f||{},slug=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
   const quem=f.resp===SEM_RESP?"sem-responsavel":f.resp?slug(T.colab.find(c=>c.id===f.resp)?.nome||"pessoa"):"toda-a-equipe";
   if(!lista.length){toast("Nenhuma tarefa com estes filtros para exportar");return}
-  csv(["tarefas",quem,hojeISO()].join("-"),lista,["numero","titulo","cliente_nome","responsavel_nome","nucleo","prazo","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
+  csv(["tarefas",quem,hojeISO()].join("-"),lista,["numero","natureza","titulo","cliente_nome","responsavel_nome","nucleo","prazo","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
 }
 function filtrar(lista,f){
   return lista.filter(t=>escopoOk(t)&&(f.status==="abertas"?t.status==="aberta"||t.status==="em_andamento":f.status==="todas"?true:t.status===f.status)
-    &&respOk(t,f.resp)&&(!f.nucleo||t.nucleo===f.nucleo)&&(!f.cliente||t.cliente_id===f.cliente)&&(!f.fatais||t.prazo_fatal)&&(!f.atrasadas||t.faixa==="atrasada")&&(!f.semResp||!t.responsavel_id)
+    &&respOk(t,f.resp)&&(!f.nucleo||t.nucleo===f.nucleo)&&(!f.cliente||t.cliente_id===f.cliente)&&(!f.fatais||t.prazo_fatal)&&(!f.natureza||(f.natureza==="sem"?!t.natureza:t.natureza===f.natureza))&&(!f.atrasadas||t.faixa==="atrasada")&&(!f.semResp||!t.responsavel_id)
     &&(tarefasV3()||!TICKETS_ATIVOS||!f.tickets||(f.tickets==="minhas"?(ticketDe(t)&&minhasAreas().includes(ticketDe(t).aguardando_area)):!!ticketDe(t))));
 }
 function linhaTarefa(t,{mostrarCliente=true}={}){
@@ -597,7 +597,7 @@ async function cascatearCadeia(t,novoPrazo,motivo){
    campo(input) devolve o campo com a lista: clicar ou focar abre todas; digitar filtra; quem não achar escreve outra e o texto fica. */
 const TT={lista:null,pedindo:null};
 const FASES_TT=["Judicial","Recursal","Execução e cobrança","Negociação","Consultoria","Administrativo","Financeiro e RH","Marketing","Arquivamento","Geral"];
-const ttTipos=()=>{if(TT.lista)return Promise.resolve(TT.lista);if(!TT.pedindo)TT.pedindo=SB.from("tipos_tarefa").select("*").eq("ativo",true).order("ordem").order("nome").then(r=>{TT.lista=r.error?[]:(r.data||[]).map(x=>({nome:x.nome,fase:x.fase||null}));return TT.lista},()=>{TT.lista=[];return TT.lista});return TT.pedindo};
+const ttTipos=()=>{if(TT.lista)return Promise.resolve(TT.lista);if(!TT.pedindo)TT.pedindo=SB.from("tipos_tarefa").select("*").eq("ativo",true).order("ordem").order("nome").then(r=>{TT.lista=r.error?[]:(r.data||[]).map(x=>({nome:x.nome,fase:x.fase||null,natureza:x.natureza||null}));return TT.lista},()=>{TT.lista=[];return TT.lista});return TT.pedindo};
 const ttNorm=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 let ttSeq=0;
 function campoTipoTarefa(input){
@@ -651,6 +651,11 @@ function openTarefaForm(t={}){
         kon=sel({"":"— sem vínculo —"},""),pro=sel({"":"— sem vínculo —"},""),resp=selColab(t.responsavel_id||meu?.id),nuc=sel({"":"—",...NUCLEOS},t.nucleo||meu?.nucleo||""),
         prazo=inp("date",t.prazo||""),hora=inp("time",(t.hora||"").slice(0,5)),fatal=check("Prazo fatal",t.prazo_fatal,"Prazo processual ou contratual improrrogável."),pri=sel(PRIORIDADE,String(t.prioridade||2)),status=sel(STATUS,t.status||"aberta"),
         hr=inp("number","",{step:"0.25",min:0,placeholder:"0"});
+  /* natureza (04/12): escolhida à mão. Ao escolher o título na lista, entra a natureza padrão daquele tipo, enquanto a pessoa não mexer no campo. */
+  const nat=sel(window.NPUI?.natureza?NPUI.natureza.opcoes():{"":"— sem natureza —",PROC:"PROC",ADM1:"ADM 1",ADM2:"ADM 2",INIC:"INIC",REVI:"REVI"},t.natureza||"");
+  let natMexida=!!t.id;nat.addEventListener("change",()=>{natMexida=true});
+  const natDoTitulo=()=>{if(natMexida)return;ttTipos().then(l=>{if(natMexida)return;const x=l.find(y=>ttNorm(y.nome)===ttNorm(titulo.value.trim()));nat.value=x?.natureza||""})};
+  titulo.addEventListener("change",natDoTitulo);titulo.addEventListener("blur",natDoTitulo);
   const vincular=()=>{const cid=cli.value;
     kon.replaceChildren(el("option",{value:""},"— sem vínculo —"),...S.contratos.filter(k=>k.clienteId===cid).map(k=>el("option",{value:k.id,selected:k.id===t.contrato_id?"":null},shortName(k))));
     pro.replaceChildren(el("option",{value:""},"— sem vínculo —"),...T.processos.filter(p=>p.cliente_id===cid||p.id===t.processo_id).map(p=>el("option",{value:p.id,selected:p.id===t.processo_id?"":null},(p.numero_cnj||"(sem número)")+(p.parte_contraria?" · "+p.parte_contraria:""))));};
@@ -685,7 +690,8 @@ function openTarefaForm(t={}){
   const body=el("div",{class:"form np-tf"},
     el("div",{class:"f full"},campoTipoTarefa(titulo)),
     el("div",{class:"np-tf-l c3"},field("tf-resp","Responsável",resp),field("tf-prazo","Prazo",prazo),field("tf-hora","Horário (opcional)",hora)),
-    el("div",{class:"np-tf-l "+(t.id?"c3":"c2")},fCli,field("tf-pri","Prioridade",pri),t.id?field("tf-status","Status",status):null),
+    el("div",{class:"np-tf-l c3"},fCli,field("tf-pri","Prioridade",pri),field("tf-nat","Natureza",nat)),
+    t.id?el("div",{class:"np-tf-l c3"},field("tf-status","Status",status)):null,
     linhaVinc,
     field("tf-desc","Descrição (opcional)",desc),
     el("div",{class:"np-tf-pe"},chave,btAnexo,anexoTxt,anexoForm),
@@ -707,7 +713,7 @@ function openTarefaForm(t={}){
   const extra=t.id?el("button",{class:"btn danger",onclick:async()=>{if(!confirmInline(body,"Excluir esta tarefa?"))return;const {error}=await SB.from("tarefas").delete().eq("id",t.id);$("#modalHost").replaceChildren();toast(error?"Não foi possível excluir":"Tarefa excluída")}},"Excluir"):null;
   modal(t.id?"Editar tarefa":"Nova tarefa",body,async()=>{
     if(!titulo.value.trim())throw new Error("Informe o título");
-    const row={titulo:titulo.value.trim(),descricao:desc.value.trim()||null,cliente_id:cli.value||null,contrato_id:kon.value||null,processo_id:pro.value||null,responsavel_id:resp.value||null,nucleo:nuc.value||null,prazo:prazo.value||null,hora:prazo.value&&hora.value?hora.value:null,prazo_fatal:fatal.input.checked,prioridade:+pri.value,status:status.value};
+    const row={titulo:titulo.value.trim(),descricao:desc.value.trim()||null,cliente_id:cli.value||null,contrato_id:kon.value||null,processo_id:pro.value||null,responsavel_id:resp.value||null,nucleo:nuc.value||null,prazo:prazo.value||null,hora:prazo.value&&hora.value?hora.value:null,prazo_fatal:fatal.input.checked,prioridade:+pri.value,status:status.value,natureza:nat.value||null};
     let id=t.id;
     if(id){const reag=t.prazo&&row.prazo!==t.prazo;if(reag){const mv=motivoC.valor();if(!mv)throw new Error("Escolha o motivo do reagendamento (e descreva, se for “Outro”)");row.motivo_reagendamento=mv}
       if(row.status==="concluida"&&t.status!=="concluida")throw new Error("Para concluir, use o botão “Concluir” e registre o que foi feito");
@@ -854,7 +860,7 @@ function linhaV3(t,{mostrarCliente=true}={}){
       if(c.checked){c.checked=false;abrirPainelV3(t,{focoAndamento:true});return}
       try{await mudarStatus(t,"aberta");toast("Tarefa reaberta")}catch(e){toast(e.message);c.checked=true}}},
     prazo:t.prazo?{curta:p.curta,hora:p.hora,rel:aberta?p.rel:"",exata:p.exata+(p.rel?" · "+p.rel:""),tom:tomPrazo(t)}:{curta:"",exata:"sem prazo"},
-    titulo:t.titulo,contexto:contextoV3(t,{mostrarCliente}),direita:[...marcasV3(t),NPUI.quem(t.responsavel_nome)],titleAbrir:"Abrir a tarefa",
+    titulo:t.titulo,tarja:NPUI.natureza(t.natureza),contexto:contextoV3(t,{mostrarCliente}),direita:[...marcasV3(t),NPUI.quem(t.responsavel_nome)],titleAbrir:"Abrir a tarefa",
     onOpen:(li)=>abrirPainelV3(t,{origem:li.querySelector(".np-it-abrir")}),
     onTecla:(e,li)=>{if(e.key.toLowerCase()==="c"&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&aberta&&!readOnly()){e.preventDefault();abrirPainelV3(t,{focoAndamento:true})}}});
 }
@@ -912,12 +918,12 @@ function filtrosV3(){
   const nucs=Object.keys(NUCLEOS).filter(k=>abertas.some(t=>t.nucleo===k)||f.nucleo===k);
   if(nucs.length){chips.push(NPUI.sepv());for(const k of nucs.slice(0,3))C({label:NUCLEOS[k],on:f.nucleo===k,grupo:"nucleo",onclick:()=>{f.nucleo=f.nucleo===k?"":k;render()}})}
   /* "Mais filtros": seletores completos (status, responsável, núcleo, cliente) */
-  const extras=[f.cliente,f.nucleo&&!nucs.slice(0,3).includes(f.nucleo),["aberta","em_andamento","cancelada"].includes(f.status)].filter(Boolean).length;
-  const mais=NPUI.chip({label:"Mais filtros",n:extras?`(${extras})`:null,on:extras>0,title:"Status detalhado, núcleo, cliente",onclick:(e)=>NPUI.pop(e.currentTarget,()=>{
-    const fStatus=sel({abertas:"A fazer e fazendo",aberta:"Só a fazer",em_andamento:"Só fazendo",concluida:"Feitas",cancelada:"Canceladas",todas:"Todas"},f.status),fNuc=sel({"":"Todos os núcleos",...NUCLEOS},f.nucleo),fCli=selCliente(f.cliente,"Todos os clientes");
-    fStatus.onchange=()=>{f.status=fStatus.value;render()};fNuc.onchange=()=>{f.nucleo=fNuc.value;render()};fCli.onchange=()=>{f.cliente=fCli.value;render()};
+  const extras=[f.cliente,f.natureza,f.nucleo&&!nucs.slice(0,3).includes(f.nucleo),["aberta","em_andamento","cancelada"].includes(f.status)].filter(Boolean).length;
+  const mais=NPUI.chip({label:"Mais filtros",n:extras?`(${extras})`:null,on:extras>0,title:"Status detalhado, natureza, núcleo, cliente",onclick:(e)=>NPUI.pop(e.currentTarget,()=>{
+    const fStatus=sel({abertas:"A fazer e fazendo",aberta:"Só a fazer",em_andamento:"Só fazendo",concluida:"Feitas",cancelada:"Canceladas",todas:"Todas"},f.status),fNuc=sel({"":"Todos os núcleos",...NUCLEOS},f.nucleo),fCli=selCliente(f.cliente,"Todos os clientes"),fNat=sel({...NPUI.natureza.opcoes("Todas as naturezas"),sem:"Sem natureza"},f.natureza||"");
+    fStatus.onchange=()=>{f.status=fStatus.value;render()};fNuc.onchange=()=>{f.nucleo=fNuc.value;render()};fCli.onchange=()=>{f.cliente=fCli.value;render()};fNat.onchange=()=>{f.natureza=fNat.value;render()};
     const L=(l,c)=>el("div",{},el("label",{},l),c);
-    return [el("div",{class:"np-pop-form"},L("Status",fStatus),L("Núcleo",fNuc),L("Cliente",fCli),
+    return [el("div",{class:"np-pop-form"},L("Status",fStatus),L("Natureza",fNat),L("Núcleo",fNuc),L("Cliente",fCli),
       el("div",{style:"display:flex;justify-content:space-between;gap:8px"},NPUI.btn("Limpar",{variante:"ghost",onclick:()=>{T.f=filtroPadrao();NPUI.fecharPop();render()}}),NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Mais filtros",alinhar:"dir",refoco:()=>$('#view-tarefas .np-chipf[aria-haspopup="dialog"]')})});
   mais.setAttribute("aria-haspopup","dialog");mais.setAttribute("aria-expanded","false");mais.querySelector(".n")?.setAttribute("aria-label",extras+" filtros extras ativos");
   const fixos=[mais];
@@ -987,6 +993,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
     t.numero!=null?["Número",[el("b",{class:"np-tnum-g"},numT(t)),advboxN(t)?el("span",{class:"np-sem"}," · no ADVBox: #"+advboxN(t)):null]]:null,
     ["Prazo",t.prazo?[p.exata," ",el("span",{class:"np-marca "+tomPrazo(t)},p.rel),t.prazo_fatal?[" ",NPUI.marca("fatal","crit")]:null]:"sem prazo","serif"],
     ["Estado",[STATUS[t.status]||t.status,t.prioridade===1?[" · ",NPUI.marca("prioridade alta","crit")]:null]],
+    t.natureza?["Natureza",[NPUI.natureza(t.natureza)," ",NPUI.natureza.nome(t.natureza)]]:null,
     ["Responsável",NPUI.quem(t.responsavel_nome)],["Cliente",cliente],["Núcleo",NUCLEOS[t.nucleo]||"—"],t.numero_cnj?["Processo",t.numero_cnj]:null,
     ["Tempo",horasFmt(t.horas_apontadas||0)],["Aberta",[t.criado_por_nome?"por "+t.criado_por_nome+" ":"",t.created_at?"em "+fmtDT(t.created_at):""].join("")||"—"]]);
   /* cadeia do prazo (mesma consulta da V2) */
