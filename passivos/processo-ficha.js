@@ -160,9 +160,12 @@
       obs && !notaImp ? U.secao("Observações", el("p", { style: "white-space:pre-wrap" }, obs)) : null,
       mais));
     // ---------- seções ----------
-    let aba = C.aba[pid] || "visao"; if (!SECOES.some(([k]) => k === aba)) aba = "visao";
+    /* 04/12 (sócia): os autos lidos no tribunal (captura) são uma seção própria, aberta por clique; só aparece quando há leitura */
+    const SY = window.PP_PROCESSO_SYNC; SY?.preparar?.(pid); const temAutos = !!SY?.tem?.(pid), nAud = temAutos ? SY.audiencias(pid) : 0;
+    const secoes = temAutos ? [...SECOES, ["autos", "Autos no tribunal"]] : SECOES;
+    let aba = C.aba[pid] || "visao"; if (!secoes.some(([k]) => k === aba)) aba = "visao";
     const cont = { visao: abertas.length, publicacoes: nPub, andamentos: ands.length, registros: regs.length };
-    const seg = U.seg(SECOES.map(([k, l]) => [k, l + (cont[k] ? " · " + cont[k] : "")]), aba, (k) => { C.aba[pid] = k; render(); }, "Seções do processo");
+    const seg = U.seg(secoes.map(([k, l]) => [k, l + (k === "autos" ? (nAud ? " · " + plural(nAud, "audiência", "audiências") : "") : cont[k] ? " · " + cont[k] : "")]), aba, (k) => { C.aba[pid] = k; render(); }, "Seções do processo");
     box.append(el("div", { class: "np-pf-abas" }, seg));
     const corpo = el("div", { class: "np-pf-secao", "data-secao": aba }); box.append(corpo);
     const quando = (q) => new Date(q).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -190,6 +193,7 @@
         sub: [el("span", { style: "white-space:pre-wrap" }, a.descricao || ""), ro ? null : el("button", { type: "button", class: "np-link", onclick: () => window.PP_CARTEIRA?.openAndamentoForm(p, a) }, "Editar")].filter(Boolean) }))));
       if (!carregandoF && nIntim) corpo.append(el("p", { class: "np-nota" }, plural(nIntim, "intimação deste processo está", "intimações deste processo estão") + " em Publicações, com o texto e o tratamento. ", link("Ver publicações", () => irPara("publicacoes"))));
     }
+    if (aba === "autos") { corpo.append(cabSec("Autos no tribunal")); const a = SY?.secao?.(pid); if (a) corpo.append(a); }
     if (aba === "registros") {
       corpo.append(cabSec("Trabalho do escritório neste processo", ro || !p.cliente_id ? null : U.btn("Anotar atuação", { icone: "mais", onclick: () => window.PP_CARTEIRA?.registrar(p.cliente_id, { processo_id: p.id, frente: "juridico" }) })));
       if (carregandoF) corpo.append(U.carregando(3));
