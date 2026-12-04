@@ -8,6 +8,9 @@ const meuColab=()=>D.colab.find(c=>c.perfil_id===PP.perfil?.id);
 /* contagem da lateral enquanto Tarefas ainda não foi aberta: mesmas tarefas minhas que vencem hoje, lidas dos prazos já carregados pela Home */
 window.PP_HOJE_CONT=()=>{const m=meuColab();return D.ok&&m?D.prazos.filter(z=>z.origem==="tarefa"&&z.responsavel_id===m.id&&z.faixa==="hoje").length:null};
 const fmtDT=v=>{if(!v)return"";const d=new Date(v);return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+/* O prazo do processo que repete uma tarefa aberta do mesmo processo, na mesma data, não entra: a linha que se resolve é a tarefa.
+   A view v_prazos já faz isso (0140); este filtro cobre o banco que ainda não recebeu a migration. */
+function semProcessoRepetido(l){const k=new Set(l.filter(z=>z.origem==="tarefa"&&z.processo_id).map(z=>z.processo_id+"|"+z.prazo));return l.filter(z=>!(z.origem==="processo"&&k.has((z.processo_id||z.id)+"|"+z.prazo)))}
 async function carregar(){
   if(D.carregando)return;D.carregando=true;
   try{
@@ -19,7 +22,7 @@ async function carregar(){
       Promise.resolve({data:null,error:{message:"comercial fora do sistema (25/11/2026)"}}), // leads saíram do sistema jurídico
       SB.from("v_tickets").select("*")]);
     if(p.error)throw p.error;
-    D.prazos=p.data||[];D.tarefas=t.data||[];D.colab=c.data||[];D.eventos=e.data||[];D.leads=l.error?null:(l.data||[]);D.tickets=tk?.data||[];D.ok=true;
+    D.prazos=semProcessoRepetido(p.data||[]);D.tarefas=t.data||[];D.colab=c.data||[];D.eventos=e.data||[];D.leads=l.error?null:(l.data||[]);D.tickets=tk?.data||[];D.ok=true;
   }catch(err){console.warn("painel",err);toast("Não foi possível carregar o painel")}
   finally{D.carregando=false}
   if(S.tab==="painel")render();
@@ -49,9 +52,13 @@ async function carregarAgendaMes(ini,fim){
   if(S.tab==="painel")render();
 }
 /* itens (prazos + compromissos) por dia — base do "O que fazer" e do calendário */
+/* Espelho de prazo fatal na Agenda: a tarefa fatal sem horário cria um evento de dia inteiro "PRAZO FATAL: título — cliente" (0047).
+   Na Home vale a própria tarefa, que se abre, se conclui e traz a marca de fatal; o evento só entra quando a tarefa não está na lista (04/12/2026). */
+const espelhoDeTarefa=(e,ids)=>e.origem==="tarefa"&&e.tipo==="prazo"&&!!e.tarefa_id&&ids.has(e.tarefa_id);
+const idsTarefas=prazos=>new Set(prazos.filter(z=>z.origem==="tarefa").map(z=>z.id));
 function itensPorDia(prazos,meu){
-  const hoje=isoD(hojeD());const comEvento=new Set(D.cal.agenda.filter(e=>e.tarefa_id).map(e=>e.tarefa_id));
-  const evs=D.cal.agenda.filter(e=>D.escopo==="equipe"?true:(!meu||e.colaborador_id===meu.id||!e.colaborador_id));
+  const hoje=isoD(hojeD());const idsT=idsTarefas(prazos);const comEvento=new Set(D.cal.agenda.filter(e=>e.tarefa_id&&!espelhoDeTarefa(e,idsT)).map(e=>e.tarefa_id));
+  const evs=D.cal.agenda.filter(e=>!espelhoDeTarefa(e,idsT)&&(D.escopo==="equipe"?true:(!meu||e.colaborador_id===meu.id||!e.colaborador_id)));
   const porDia={};const add=(k,item)=>{(porDia[k]=porDia[k]||[]).push(item)};
   prazos.filter(z=>z.prazo&&!(z.origem==="tarefa"&&comEvento.has(z.id))).forEach(z=>add(z.prazo,{k:"prazo",z,titulo:z.descricao,sub:[z.cliente_nome,z.responsavel_nome].filter(Boolean).join(" · "),atrasada:z.faixa==="atrasada",fatal:z.prazo_fatal,dia:z.prazo}));
   evs.forEach(e=>{const s0=new Date(e.inicio);add(isoD(s0),{k:"evento",e,titulo:e.titulo,hora:e.dia_inteiro?null:String(s0.getHours()).padStart(2,"0")+":"+String(s0.getMinutes()).padStart(2,"0"),sub:[e.colaborador_nome,e.cliente_nome].filter(Boolean).join(" · "),atrasada:e.tipo==="prazo"&&isoD(s0)<hoje,fatal:e.tipo==="prazo",dia:isoD(s0)})});
@@ -104,8 +111,8 @@ function cardCalendario(prazos,meu){
   const ref=D.cal.ref,hoje=isoD(hojeD());
   const ini=(()=>{const x=new Date(ref);const dow=(x.getDay()+6)%7;x.setDate(x.getDate()-dow);return x})(),fim=addDia(ini,42);
   carregarAgendaMes(ini,fim);
-  const comEvento=new Set(D.cal.agenda.filter(e=>e.tarefa_id).map(e=>e.tarefa_id));
-  const evs=D.cal.agenda.filter(e=>D.escopo==="equipe"?true:(!meu||e.colaborador_id===meu.id||!e.colaborador_id));
+  const idsT=idsTarefas(prazos);const comEvento=new Set(D.cal.agenda.filter(e=>e.tarefa_id&&!espelhoDeTarefa(e,idsT)).map(e=>e.tarefa_id));
+  const evs=D.cal.agenda.filter(e=>!espelhoDeTarefa(e,idsT)&&(D.escopo==="equipe"?true:(!meu||e.colaborador_id===meu.id||!e.colaborador_id)));
   const porDia={};const add=(k,item)=>{(porDia[k]=porDia[k]||[]).push(item)};
   prazos.filter(z=>z.prazo&&!(z.origem==="tarefa"&&comEvento.has(z.id))).forEach(z=>add(z.prazo,{k:"prazo",z,titulo:z.descricao,sub:[z.cliente_nome,z.responsavel_nome].filter(Boolean).join(" · "),atrasada:z.faixa==="atrasada",fatal:z.prazo_fatal}));
   evs.forEach(e=>{const s=new Date(e.inicio);add(isoD(s),{k:"evento",e,titulo:e.titulo,hora:e.dia_inteiro?null:String(s.getHours()).padStart(2,"0")+":"+String(s.getMinutes()).padStart(2,"0"),sub:[e.colaborador_nome,e.cliente_nome].filter(Boolean).join(" · "),atrasada:e.tipo==="prazo"&&isoD(s)<hoje,fatal:e.tipo==="prazo"})});
