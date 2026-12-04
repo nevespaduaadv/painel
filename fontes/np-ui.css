@@ -2097,3 +2097,13 @@ html.np-casca-v3 .np-cfg-nat{display:flex;flex-wrap:wrap;gap:4px 6px;margin:4px 
 html.np-casca-v3 .np-cfg-natsel{min-width:86px;height:32px;padding:0 6px;border:1px solid var(--np-line);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:500 var(--np-fs-2)/1 var(--np-ui)}
 @media (pointer:coarse){html.np-casca-v3 .np-cfg-natsel{height:44px}}
 html.np-casca-v3 .np-an-quem select{display:block;width:100%;max-width:340px;margin:4px 0 6px}
+
+/* ---------- 04/12/2026 · publicações: possíveis repetições e regra do Diário como referência ---------- */
+html.np-casca-v3 .np-pub-vz{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+html.np-casca-v3 .np-pub-vz li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 8px;border:1px solid var(--np-line);border-radius:var(--np-r);font-size:var(--np-fs-2);color:var(--np-text-2)}
+html.np-casca-v3 .np-pub-vz li.forte{border-color:var(--np-att-s);background:var(--np-att-bg)}
+html.np-casca-v3 .np-pub-vz li b,html.np-casca-v3 .np-pub-vz li .lnk{font-variant-numeric:tabular-nums;color:var(--np-text)}
+.np-tp-dup{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--np-line-2,#d5d8d2);border-left:3px solid var(--np-att-s,#B7791F);border-radius:8px;background:var(--np-surface-2,#f6f6f2)}
+.np-tp-dup p{margin:0;font-size:13.5px;line-height:1.45;color:var(--np-text-2,#444)}.np-tp-dup p b{color:var(--np-text,#222)}
+.np-tp-dup-b{align-self:flex-start}.np-tp-dup-d summary{cursor:pointer;font-size:13px;color:var(--np-text-2,#444);min-height:28px}.np-tp-dup-d[open] summary{margin-bottom:6px}
+@media (pointer:coarse){.np-tp-dup-d summary{min-height:44px;display:flex;align-items:center}.np-tp-dup-b{min-height:44px}}

@@ -393,6 +393,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Publicações repetidas</b> (04/12): quando a mesma intimação chega pelo portal do tribunal e pelo Diário, as duas ganham a marca “possível repetição”. Ao tratar, o sistema mostra a outra publicação do processo e oferece o atalho “É a mesma intimação”. Ver ${ir('publicacoes','Publicações')}.</li>
 <li><b>Natureza da tarefa</b> (04/12): cada tarefa mostra uma tarja antes do título — PROC, ADM 1, ADM 2, INIC ou REVI. A tarefa já nasce com a natureza do tipo escolhido e dá para trocar. Ver ${ir('tarefas','Tarefas e prazos')}.</li>
 <li><b>Análise de cabimento: quem faz a peça</b> (04/12): ao concluir a análise, quem analisou escolhe a pessoa que fica com a cadeia (fazer, ajustar, protocolar, preparo e aviso ao cliente). Revisão e conferência do protocolo seguem com quem o escritório definiu.</li>
 <li><b>Número da tarefa</b> (04/12): toda tarefa tem um número curto (#1234), que aparece na linha e na janela da tarefa. Em ${ir('tarefas','Tarefas e prazos')}, o campo de busca acha pelo número (também pelo número do ADVBox), pelo título, pelo cliente ou pelo processo. Escrever #1234 num comentário vira atalho para a tarefa.</li>
@@ -772,7 +773,13 @@ ${tabela(['Marca','O que fazer'],[
  [tag('fora do prazo de análise','f'),'Passou da data de análise: tratar primeiro.'],
  [tag('sem processo','n'),'Vincular ao processo certo (ou cadastrar) antes de tratar.'],
  [tag('prazo a conferir','i'),'O sistema sugeriu um prazo: conferir antes de confirmar.'],
- [tag('fontes divergentes','a'),'As fontes trouxeram dados diferentes: conferir no tribunal.']])}
+ [tag('fontes divergentes','a'),'As fontes trouxeram dados diferentes: conferir no tribunal.'],
+ [tag('possível repetição','n'),'Há outra publicação do mesmo processo, do mesmo tipo de ato e em data próxima, vinda da outra fonte. Compare antes de criar outra tarefa.'],
+ [tag('repetição já tratada?','a'),'A outra publicação já foi tratada. Se for a mesma intimação, registre esta como repetição.']])}
+<h2>A mesma intimação duas vezes</h2>
+<p>A captura no portal do tribunal costuma chegar antes da publicação no Diário. Regra do escritório: <b>o prazo conta da publicação no Diário</b>; a captura do portal é aviso antecipado. As exceções são a intimação pessoal e a feita pelo próprio portal, em que o prazo conta dali.</p>
+${passos(['Abra a publicação marcada. No alto do tratamento aparece o aviso, com a outra publicação do processo.','Se for a mesma intimação, clique em '+ui('É a mesma intimação: registrar como repetição')+'. O sistema escolhe '+ui('Nada a fazer')+' e escreve a observação.','Confira e registre. A tarefa fica só na publicação que foi tratada.'])}
+${nota('O filtro '+ui('Possíveis repetições')+' mostra só essas publicações.')}
 <h2>De onde veio a publicação</h2>
 <p>A primeira marca de cada linha diz a origem, com cor e nome. A mesma comunicação vinda de duas fontes mostra as duas marcas.</p>
 ${tabela(['Marca','De onde veio'],[

@@ -195,7 +195,17 @@
     const rotTxt = el("label", { for: "tr-obs" }); const fTxt = el("div", { class: "np-tp-f", hidden: "" }, rotTxt, txt);
     const vazio = el("div", { class: "np-tp-vazio" }, "Escolha uma opção acima. Só aparecem os campos da opção escolhida.");
     const planBox = el("div", { class: "np-tp-plano", hidden: "" });
-    const dec = el("section", { class: "np-tp-dec", "aria-label": "Decisão" }, planBox, passoProc, el("div", { class: "np-tp-passo" }, el("div", { class: "np-tp-rot" }, nP + ". O que fazer com esta publicação"), seg, audDica, sugBox), vazio, blocoPrazo, blocoEnc, fTxt);
+    /* 04/12 (parecer, item 2.3): antes de decidir, quem trata vê se a mesma intimação já chegou por outra fonte e a regra do escritório para o prazo.
+       Regra geral: o prazo conta da publicação no Diário; a captura do portal é aviso antecipado. Exceções: intimação pessoal ou feita pelo próprio portal. */
+    const dupBox = el("div", { class: "np-tp-dup", hidden: "" });
+    { const viz = PUB.vizinhas?.(p) || [], par = PUB.par?.(p) || null, portal = !!PUB.soPortal?.(p), fmtV = (iso) => fmtD2(iso);
+      if (portal) dupBox.append(el("p", { class: "np-tp-dup-r" }, el("b", {}, "Captura do portal, ainda sem publicação no Diário. "), "Regra do escritório: o prazo conta da publicação no Diário de Justiça. Use esta captura como aviso antecipado. Se a intimação for pessoal ou feita pelo próprio portal, o prazo conta daqui."));
+      if (par) { const qual = par.origem === "djen" ? "a publicação do Diário" : "a captura do portal";
+        dupBox.append(el("p", { class: "np-tp-dup-a" }, el("b", {}, par.tratada ? "Esta intimação pode já ter sido tratada. " : "Esta intimação pode estar repetida na lista. "), `Mesmo processo e mesmo tipo de ato: ${qual} de ${fmtV(par.data)}` + (par.tratada ? `, já tratada${par.tarefa ? " e com tarefa aberta" : ""}. Confira antes de criar outra tarefa.` : ", ainda a analisar. Trate uma e registre a outra como repetição.")));
+        dupBox.append(el("button", { type: "button", class: "btn sm np-tp-dup-b", onclick: () => { E.prov = "nada_a_fazer"; if (!txt.value.trim()) txt.value = `Mesma intimação d${par.origem === "djen" ? "a publicação do Diário" : "a captura do portal"} de ${fmtV(par.data)}${par.tratada ? ", já tratada" : ""}.`; ajustar(); txt.focus(); } }, "É a mesma intimação: registrar como repetição")); }
+      if (viz.length && typeof PUB.listaVizinhas === "function") dupBox.append(el("details", { class: "np-tp-dup-d", open: par ? "" : null }, el("summary", {}, `Outras publicações deste processo por perto (${viz.length})`), PUB.listaVizinhas(p)));
+      dupBox.hidden = !dupBox.children.length; }
+    const dec = el("section", { class: "np-tp-dec", "aria-label": "Decisão" }, planBox, dupBox, passoProc, el("div", { class: "np-tp-passo" }, el("div", { class: "np-tp-rot" }, nP + ". O que fazer com esta publicação"), seg, audDica, sugBox), vazio, blocoPrazo, blocoEnc, fTxt);
     const body = el("div", { class: "np-tp" }, pub, dec);
     // rótulo do botão diz o que vai acontecer
     let btnSalvar = null;
