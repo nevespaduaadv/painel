@@ -23,13 +23,21 @@ function formMotivo(m){
     const q=m?SB.from("motivos_reagendamento").update(row).eq("id",m.id):SB.from("motivos_reagendamento").insert(row);const {error}=await q;if(error)throw new Error(error.message);toast("Salvo");invalidar()},extra);
 }
 /* 25/11 (sócia): tipos de tarefa — títulos-padrão sugeridos em “Nova tarefa” */
+/* natureza padrão do tipo, trocada direto na lista (revisão do coordenador): grava ao escolher; o banco leva a troca às tarefas abertas daquele tipo */
+function natRapida(t){
+  if(typeof readOnly==="function"&&readOnly())return NPUI.natureza?.(t.natureza)||"—";
+  const s=sel(NPUI.natureza.opcoes("—"),t.natureza||"");s.classList.add("np-cfg-natsel");s.setAttribute("aria-label","Natureza padrão de "+t.nome);
+  [...s.options].forEach(o=>{if(o.value)o.textContent=o.textContent.split(" · ")[0]});
+  s.onchange=async()=>{const v=s.value||null;s.disabled=true;const {error}=await SB.from("tipos_tarefa").update({natureza:v}).eq("id",t.id);s.disabled=false;
+    if(error){toast(error.message);s.value=t.natureza||"";return}t.natureza=v;window.PP_TIPOS_TAREFA?.invalidar?.();toast("Natureza de “"+t.nome+"”: "+(v?NPUI.natureza.nome(v):"sem natureza"))};
+  return s}
 const NUC_TT={"":"Todos os núcleos",juridico:"Jurídico",acordos:"Acordos",acompanhamento:"Acompanhamento PJ",administrativo:"Administrativo",financeiro:"Financeiro",comercial:"Comercial",marketing:"Marketing"};
 const FASES_CFG=["Judicial","Recursal","Execução e cobrança","Negociação","Consultoria","Administrativo","Financeiro e RH","Marketing","Arquivamento","Geral"];
 function formTipoTarefa(t){
-  const nome=inp("text",t?.nome||"",{placeholder:"Ex.: Elaborar contestação"}),fase=sel(Object.fromEntries([["","— sem grupo —"],...FASES_CFG.map(f=>[f,f]),...(t?.fase&&!FASES_CFG.includes(t.fase)?[[t.fase,t.fase]]:[])]),t?.fase||""),nuc=sel(NUC_TT,t?.nucleo||""),ordem=inp("number",t?.ordem??((G.tipos||[]).length+1)*10,{min:0}),ativo=check("Ativo (aparece como sugestão)",t?t.ativo!==false:true);
-  const body=el("div",{class:"form"},field("tt-nome","Tipo de tarefa",nome),field("tt-fase","Grupo na lista",fase,"Onde aparece na lista de escolha da nova tarefa."),field("tt-nuc","Núcleo",nuc,"Só para organizar."),field("tt-ord","Ordem",ordem),el("div",{class:"f full"},ativo.wrap));
+  const nome=inp("text",t?.nome||"",{placeholder:"Ex.: Elaborar contestação"}),fase=sel(Object.fromEntries([["","— sem grupo —"],...FASES_CFG.map(f=>[f,f]),...(t?.fase&&!FASES_CFG.includes(t.fase)?[[t.fase,t.fase]]:[])]),t?.fase||""),nuc=sel(NUC_TT,t?.nucleo||""),natz=sel(window.NPUI?.natureza?NPUI.natureza.opcoes():{"":"— sem natureza —"},t?.natureza||""),ordem=inp("number",t?.ordem??((G.tipos||[]).length+1)*10,{min:0}),ativo=check("Ativo (aparece como sugestão)",t?t.ativo!==false:true);
+  const body=el("div",{class:"form"},field("tt-nome","Tipo de tarefa",nome),field("tt-fase","Grupo na lista",fase,"Onde aparece na lista de escolha da nova tarefa."),field("tt-nat","Natureza padrão",natz,"A tarefa criada com este título já nasce com esta tarja. Trocar aqui acompanha as tarefas abertas deste tipo que estavam com a natureza antiga."),field("tt-nuc","Núcleo",nuc,"Só para organizar."),field("tt-ord","Ordem",ordem),el("div",{class:"f full"},ativo.wrap));
   const extra=t?el("button",{class:"btn danger",onclick:()=>{npConfirmar({titulo:"Excluir tipo de tarefa?",mensagem:`Excluir “${t.nome}”? As tarefas já criadas com esse título não mudam.`,confirmar:"Excluir tipo",perigo:true,onSim:async()=>{const {error}=await SB.from("tipos_tarefa").delete().eq("id",t.id);if(error){toast(error.message);throw error}$("#modalHost").replaceChildren();toast("Excluído");invalidar()}})}},"Excluir"):null;
-  modal(t?"Editar tipo de tarefa":"Novo tipo de tarefa",body,async()=>{if(!nome.value.trim())throw new Error("Informe o nome");const row={nome:nome.value.trim(),fase:fase.value||null,nucleo:nuc.value||null,ordem:+ordem.value||0,ativo:ativo.input.checked};
+  modal(t?"Editar tipo de tarefa":"Novo tipo de tarefa",body,async()=>{if(!nome.value.trim())throw new Error("Informe o nome");const row={nome:nome.value.trim(),fase:fase.value||null,nucleo:nuc.value||null,ordem:+ordem.value||0,ativo:ativo.input.checked,natureza:natz.value||null};
     const q=t?SB.from("tipos_tarefa").update(row).eq("id",t.id):SB.from("tipos_tarefa").insert(row);const {error}=await q;if(error)throw new Error(/duplicate|unique/i.test(error.message)?"Já existe um tipo com esse nome.":error.message);toast("Salvo");invalidar()},extra);
 }
 const cfgV3=()=>document.documentElement.classList.contains("np-casca-v3")&&!!window.NPUI;
@@ -100,11 +108,14 @@ function renderTelaV3(v){
   }
   if(C3.aba==="tipos"){
     v.append(el("section",{class:"np-cfg-sec"},
-      el("div",{class:"np-cfg-sh"},el("div",{},el("h2",{},"Tipos de tarefa"),el("div",{class:"desc"},"A lista de escolha do título ao criar uma tarefa, agrupada como no ADVBox. Quem cria escolhe um item da lista ou escreve outro.")),novoNaSecao),
+      el("div",{class:"np-cfg-sh"},el("div",{},el("h2",{},"Tipos de tarefa"),el("div",{class:"desc"},"A lista de escolha do título ao criar uma tarefa, agrupada como no ADVBox. Quem cria escolhe um item da lista ou escreve outro. A coluna Natureza define a tarja com que a tarefa nasce (PROC, ADM 1, ADM 2, INIC, REVI): troque direto na lista.")),novoNaSecao),
+      (()=>{const nz=(G.tipos||[]).reduce((m,t)=>{const k=t.natureza||"";m[k]=(m[k]||0)+1;return m},{});const f=C3.natF||"";
+        const b=(k,l)=>NPUI.chip({label:l,n:k===""?null:(nz[k==="sem"?"":k]||0),on:f===k,grupo:"natureza",onclick:()=>{C3.natF=k;render()}});
+        return el("div",{class:"np-cfg-nat",role:"group","aria-label":"Ver por natureza"},b("","Todos"),...NPUI.natureza.lista.map(n=>b(n[0],n[1])),b("sem","Sem natureza"))})(),
       G.tiposErro?NPUI.vazio({titulo:"Tipos de tarefa indisponíveis",texto:G.tiposErro}):
       el("div",{class:"np-ts-tbl-wrap"},el("table",{class:"np-ts-tbl"},
-        el("thead",{},el("tr",{},el("th",{},"Ordem"),el("th",{},"Tipo de tarefa"),el("th",{},"Grupo"),el("th",{},"Núcleo"),el("th",{},"Situação"),el("th",{class:"r"},""))),
-        el("tbody",{},(G.tipos||[]).length?G.tipos.map(t=>el("tr",{},el("td",{class:"np-num"},String(t.ordem)),el("td",{},el("b",{},t.nome)),el("td",{},t.fase||"—"),el("td",{},NUC_TT[t.nucleo||""]||t.nucleo||"—"),el("td",{},NPUI.marca(t.ativo?"ativo":"inativo",t.ativo?"ok":"")),el("td",{class:"r"},NPUI.btn("Editar",{variante:"ghost",onclick:()=>formTipoTarefa(t)})))):el("tr",{},el("td",{colspan:6,class:"np-ts-sub"},"Nenhum tipo cadastrado. Use “+ Tipo de tarefa”.")))))));
+        el("thead",{},el("tr",{},el("th",{},"Ordem"),el("th",{},"Tipo de tarefa"),el("th",{},"Natureza"),el("th",{},"Grupo"),el("th",{},"Núcleo"),el("th",{},"Situação"),el("th",{class:"r"},""))),
+        el("tbody",{},(G.tipos||[]).length?G.tipos.filter(t=>!C3.natF||(C3.natF==="sem"?!t.natureza:t.natureza===C3.natF)).map(t=>el("tr",{},el("td",{class:"np-num"},String(t.ordem)),el("td",{},el("b",{},t.nome)),el("td",{},natRapida(t)),el("td",{},t.fase||"—"),el("td",{},NUC_TT[t.nucleo||""]||t.nucleo||"—"),el("td",{},NPUI.marca(t.ativo?"ativo":"inativo",t.ativo?"ok":"")),el("td",{class:"r"},NPUI.btn("Editar",{variante:"ghost",onclick:()=>formTipoTarefa(t)})))):el("tr",{},el("td",{colspan:7,class:"np-ts-sub"},"Nenhum tipo cadastrado. Use “+ Tipo de tarefa”.")))))));
   }
 }
 function renderTela(){

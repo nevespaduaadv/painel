@@ -93,13 +93,20 @@ const grupo = ({ id, titulo, n, tom, aberto = true, onToggle, itens }) => {
   return g;
 };
 
+/* ---------- natureza da tarefa (04/12/2026, parecer do coordenador jurídico e da controller) ----------
+   Tarja curta entre o prazo e o título: PROC, ADM 1, ADM 2, INIC, REVI. O nome completo fica na dica e nos formulários. */
+const NATUREZAS = [["PROC", "PROC", "Prazo processual", "Prioridade máxima."], ["ADM1", "ADM 1", "Administrativo com repercussão processual direta", "Ligado a uma obrigação processual."],
+  ["ADM2", "ADM 2", "Administrativo sem repercussão processual direta", "Mais flexível na execução."], ["INIC", "INIC", "Petição inicial", "Segue a prioridade de distribuição das ações."], ["REVI", "REVI", "Revisão de peças", "Segue o prazo processual da peça revisada."]];
+const natureza = (k) => { const n = NATUREZAS.find((x) => x[0] === k); if (!n) return null; const s = el("span", { class: "np-nat n-" + k.toLowerCase(), title: n[2] + ". " + n[3] }, n[1]); s.setAttribute("aria-label", "Natureza: " + n[2]); return s; };
+natureza.lista = NATUREZAS; natureza.nome = (k) => (NATUREZAS.find((x) => x[0] === k) || [])[2] || ""; natureza.opcoes = (vazio = "— sem natureza —") => Object.fromEntries([["", vazio], ...NATUREZAS.map((n) => [n[0], n[1] + " · " + n[2]])]);
+
 /* ---------- linha ---------- */
 /* regua: "fatal" | "late" | "att" | null · check: {checked, onChange, title} (sem check, a coluna de 22 px fica vazia para a grade não deslocar) · prazo: {curta, hora, rel, exata, tom} · direita: elementos */
-const linha = ({ id, regua, check, prazo, titulo, contexto, direita = [], atual = false, riscado = false, onOpen, onTecla, titleAbrir }) => {
+const linha = ({ id, regua, check, prazo, titulo, tarja, contexto, direita = [], atual = false, riscado = false, onOpen, onTecla, titleAbrir }) => {
   const li = el("li", { class: "np-it" + (regua ? " r-" + regua : "") + (riscado ? " np-riscado" : ""), "data-id": id, "aria-current": atual ? "true" : null });
   if (check) { const c = el("input", { type: "checkbox", class: "np-check", title: check.title || "Concluir", "aria-label": (check.title || "Concluir") + ": " + titulo }); c.checked = !!check.checked; c.onchange = () => check.onChange(c); li.append(el("span", { class: "np-it-chk" }, c)); } else li.append(el("span", { class: "np-it-chk np-it-chk-vazio", "aria-hidden": "true" }));
   li.append(el("span", { class: "np-it-prazo" + (prazo?.tom ? " " + prazo.tom : ""), title: prazo?.exata || null }, prazo?.curta ? el("span", { class: "d" }, prazo.curta) : el("span", { class: "d np-sem" }, "—"), prazo?.hora ? el("span", { class: "h" }, prazo.hora) : null, prazo?.rel ? el("span", { class: "r", "aria-hidden": "true" }, prazo.rel) : null));
-  const abrir = el("button", { type: "button", class: "np-it-abrir", title: titleAbrir || "Abrir", onclick: () => onOpen?.(li) }, el("span", { class: "tx" }, titulo), contexto ? el("span", { class: "ctx" }, ...(Array.isArray(contexto) ? contexto : [contexto])) : null);
+  const abrir = el("button", { type: "button", class: "np-it-abrir", title: titleAbrir || "Abrir", onclick: () => onOpen?.(li) }, el("span", { class: "tx" }, tarja || null, titulo), contexto ? el("span", { class: "ctx" }, ...(Array.isArray(contexto) ? contexto : [contexto])) : null);
   if (onTecla) abrir.addEventListener("keydown", (e) => { if (campoAtivo()) return; onTecla(e, li); });
   li.append(abrir, el("span", { class: "np-it-dir" }, ...direita.filter(Boolean)));
   li.addEventListener("click", (e) => { if (e.target.closest("button,input,a,select,label")) return; onOpen?.(li); });
@@ -751,5 +758,5 @@ const pedirTexto = ({ titulo = "Informar texto", mensagem = "", texto = "", rotu
 };
 
 const ativo = () => doc.documentElement.classList.contains("np-casca-v3");
-window.NPUI = { fotos: { carregar: carregarFotos, de: fotoDe, doPerfil: fotoDoPerfil, pintar: pintarFoto, aplicar: aplicarFotos }, quadros, barras, fatia, paginas, ativo, form, modalV3, confirmar, pedirTexto, secaoForm, maisCampos, revelarCampo, traduzErroBD, permite, pref, chave, reduz, ms, vt, flip, svgIco, I, quem, curto, iniciais, prazoTxt, marca, chip, seg, resumo, toolbar, sepv, grupo, linha, feito, faixaErro, vazio, carregando, rodape, painel, props, passos, secao, etapa, val, ciclo, tabela, brl, pop, fecharPop, reancorarPop, popAberto: () => !!popAtual, btn, ib, campoAtivo };
+window.NPUI = { fotos: { carregar: carregarFotos, de: fotoDe, doPerfil: fotoDoPerfil, pintar: pintarFoto, aplicar: aplicarFotos }, quadros, barras, fatia, paginas, ativo, form, modalV3, confirmar, pedirTexto, secaoForm, maisCampos, revelarCampo, traduzErroBD, permite, pref, chave, reduz, ms, vt, flip, svgIco, I, quem, curto, iniciais, prazoTxt, marca, natureza, chip, seg, resumo, toolbar, sepv, grupo, linha, feito, faixaErro, vazio, carregando, rodape, painel, props, passos, secao, etapa, val, ciclo, tabela, brl, pop, fecharPop, reancorarPop, popAberto: () => !!popAtual, btn, ib, campoAtivo };
 })();

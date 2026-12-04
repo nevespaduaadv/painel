@@ -38,6 +38,9 @@ const TAREFAS = [
   Object.assign(tarefa({ t: 'Parecer antigo já entregue', c: 'c1', r: 'col-ana', dias: -90, s: 'concluida' }), { concluida_em: new Date(Date.now() - 90 * 86400000).toISOString() }),
 ];
 TAREFAS.forEach((t, i) => { t.numero = i + 1; }); // 0141: número próprio e sequencial
+// 0142: natureza (a tarja entre o prazo e o título). Uma de cada, e algumas sem natureza.
+{ const nat = { 'Protocolar embargos à execução — Banco Sigma': 'PROC', 'Analisar cabimento de agravo — decisão de 03/11': 'ADM1', 'Recolher custas do agravo': 'ADM1', 'Pedir certidões atualizadas': 'ADM2', 'Revisar modelo de contestação': 'REVI', 'Levantar contratos de capital de giro': 'INIC' }; TAREFAS.forEach(t => { t.natureza = nat[t.titulo] || null; }); }
+const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', nucleo: 'juridico', ordem: 10, ativo: true, natureza: 'PROC' }, { id: 't2', nome: 'Expedir certidões', fase: 'Administrativo', nucleo: null, ordem: 20, ativo: true, natureza: 'ADM1' }, { id: 't3', nome: 'Organizar documentos', fase: 'Geral', nucleo: null, ordem: 30, ativo: true, natureza: 'ADM2' }];
 /* ticket (só com tickets=true): a tarefa 'Montar planilha de passivos' aguarda o Financeiro */
 const TICKET = { id: '00000000-0000-4000-8000-000000000007', aguardando_area: 'financeiro', aguardando_por_nome: 'Ana Teste', aguardando_motivo: 'Preciso do extrato consolidado', aguardando_desde: new Date(Date.now() - 86400000).toISOString(), sla_dias: 3, sla_situacao: 'no_prazo' };
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico'] } };
@@ -76,6 +79,7 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (p.startsWith('/rest/v1/motivos_reagendamento')) return json([{ id: 'm1', motivo: 'Pedido do cliente', exige_complemento: false, ativo: true, ordem: 1 }, { id: 'm2', motivo: 'Outro', exige_complemento: true, ativo: true, ordem: 9 }]);
     if (p.startsWith('/rest/v1/tarefa_eventos')) { const tid = (u.searchParams.get('tarefa_id') || '').replace('eq.', ''); const tipo = u.searchParams.get('tipo'); let ev = EVENTOS(tid); if (tipo) ev = ev.filter(e => e.tipo === tipo.replace('eq.', '')); return json(ev); }
     if (p.startsWith('/rest/v1/anexos')) return json([]);
+    if (p.startsWith('/rest/v1/tipos_tarefa')) return json(TIPOS);
     return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
   });
   const pg = await ctx.newPage(); pg.on('pageerror', e => erros.push(e.message)); pg.on('console', msg => { if (msg.type() === 'error' && !/supabase\.co|net::ERR|Failed to load resource|WebSocket/.test(msg.text())) erros.push('console: ' + msg.text().slice(0, 160)); });
@@ -234,6 +238,33 @@ const idsVisiveis = (pg) => pg.evaluate(() => { const vis = (e) => { for (let x 
     await pg.click('#view-tarefas .np-painel .np-tnum-lnk'); await pg.waitForTimeout(900);
     const dest = await pg.evaluate(() => document.querySelector('#view-tarefas .np-painel .np-p-tit, #view-tarefas .np-painel h2')?.textContent || '');
     if (dest.includes(TAREFAS[1].titulo)) ok('clicar em "#2" abre a tarefa de número 2'); else falha('atalho #2: ' + dest);
+    if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
+    await ctx.close(); }
+  // ---------- 3d. natureza da tarefa (04/12, parecer do coordenador jurídico e da controller) ----------
+  rel.push('3d. natureza: tarja entre o prazo e o título, filtro, janela da tarefa e formulário');
+  { const { ctx, pg, erros, escritas } = await contexto(b, { perfil: 'admin', casca: 'v3' });
+    await pg.evaluate(() => { window.PP_TAREFAS.filtro({ status: 'abertas', resp: '' }); }); await pg.waitForTimeout(500);
+    const tj = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas li.np-it[data-id]')].map(li => { const n = li.querySelector('.np-it-abrir .tx .np-nat'); const tx = li.querySelector('.np-it-abrir .tx'); return { nat: n ? n.textContent + '|' + [...n.classList].filter(c => /^n-/.test(c)).join() + '|' + n.title : null, primeiro: n ? tx.firstElementChild === n : null, tit: tx.textContent }; }));
+    const proc = tj.find(x => /Protocolar embargos/.test(x.tit)), sem = tj.find(x => /Enviar proposta ao Banco/.test(x.tit));
+    if (proc && /^PROC\|n-proc\|Prazo processual/.test(proc.nat) && proc.primeiro && sem && sem.nat === null && tj.filter(x => x.nat).length === 6) ok(`tarja antes do título, com o nome completo na dica (${tj.filter(x => x.nat).map(x => x.nat.split('|')[0]).join(' · ')}); tarefa sem natureza fica sem tarja`); else falha('tarjas: ' + JSON.stringify(tj));
+    await pg.evaluate(() => { window.PP_TAREFAS.filtro({ status: 'abertas', resp: '', natureza: 'ADM1' }); }); await pg.waitForTimeout(500);
+    const f1 = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas li.np-it[data-id] .np-nat')].map(n => n.textContent));
+    if (f1.length === 2 && f1.every(x => x === 'ADM 1')) ok('filtro por natureza (ADM 1): só as duas tarefas dessa natureza'); else falha('filtro natureza: ' + JSON.stringify(f1));
+    await pg.click('#view-tarefas .np-chipf[aria-haspopup="dialog"]'); await pg.waitForTimeout(300);
+    const ops = await pg.evaluate(() => [...document.querySelectorAll('.np-pop select')].map(x => [...x.options].map(o => o.textContent)).find(l => l.includes('Todas as naturezas')) || null);
+    if (ops && ops.length === 7 && ops[1] === 'PROC · Prazo processual' && ops[6] === 'Sem natureza') ok('"Mais filtros" tem o seletor de natureza (5 naturezas + sem natureza)'); else falha('seletor natureza: ' + JSON.stringify(ops));
+    await pg.keyboard.press('Escape'); await pg.evaluate(() => { window.PP_TAREFAS.filtro({ status: 'abertas', resp: '' }); }); await pg.waitForTimeout(400);
+    await pg.click('#view-tarefas li.np-it[data-id] .np-it-abrir'); await pg.waitForTimeout(800);
+    const pn = await pg.evaluate(() => { const p = document.querySelector('#view-tarefas .np-painel'); const props = {}; p.querySelectorAll('.np-props dt').forEach(dt => props[dt.textContent.trim()] = dt.nextElementSibling.textContent.trim()); return props['Natureza']; });
+    if (/^PROC\s*Prazo processual$/.test(pn || '')) ok(`janela da tarefa: Natureza "${pn}"`); else falha('painel natureza: ' + pn);
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+    await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-nat', { timeout: 8000 });
+    const v0 = await pg.inputValue('#tf-nat'); await pg.fill('#tf-tit', 'Contestação complexa'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.waitForTimeout(400); const v1 = await pg.inputValue('#tf-nat');
+    await pg.selectOption('#tf-nat', 'ADM2'); await pg.fill('#tf-tit', 'Expedir certidões'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.waitForTimeout(400); const v2 = await pg.inputValue('#tf-nat');
+    if (v0 === '' && v1 === 'PROC' && v2 === 'ADM2') ok('Nova tarefa: escolher o título traz a natureza padrão do tipo (PROC); depois que a pessoa escolhe outra à mão, o título não mexe mais'); else falha('formulário natureza: ' + JSON.stringify([v0, v1, v2]));
+    const [rq] = await Promise.all([pg.waitForRequest(r => r.method() === 'POST' && /\/rest\/v1\/tarefas(\?|$)/.test(r.url()), { timeout: 8000 }), pg.click('#modalHost .modal-foot .btn.primary, #modalHost button:has-text("Criar tarefa")')]);
+    const w = rq.postData() || ''; await pg.waitForTimeout(600);
+    if (/"natureza":"ADM2"/.test(w)) ok('Criar tarefa grava a natureza escolhida (natureza: ADM2)'); else falha('gravar natureza: ' + w.slice(0, 400));
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
     await ctx.close(); }
   // ---------- 4. filtros: chips = mesmo T.f; Mais filtros tem todos os seletores ----------
