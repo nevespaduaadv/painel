@@ -232,6 +232,7 @@ function tempoReal(){const ch=SB.channel("painel-tarefas");ch.on("postgres_chang
    compromissos, resumo no topo. O que fazer hoje é a primeira coisa; a atividade recente fica por último, recolhida.
    ============================================================================================================ */
 const ctxV3=a=>a.filter(Boolean).flatMap((x,i)=>i?[" · ",x]:[x]);
+const fatalDeZ=z=>z.fatal_em||(z.prazo_fatal?z.prazo:null); // data fatal de uma linha de v_prazos (0143); banco antigo: a própria data do prazo
 const hojeV3=()=>document.documentElement.classList.contains("np-casca-v3")&&!!window.NPUI;
 const H3={obra:null,painel:null,aberta:null,atv:false};
 const fmtHoraV3=iso=>{const d=new Date(iso);return String(d.getHours()).padStart(2,"0")+"h"+String(d.getMinutes()).padStart(2,"0")};
@@ -239,9 +240,12 @@ const fmtHoraV3=iso=>{const d=new Date(iso);return String(d.getHours()).padStart
 function linhaHojeV3(i,{comDia=true}={}){
   const hoje=isoD(hojeD());
   if(i.k==="prazo"){const z=i.z;const p=NPUI.prazoTxt(z.prazo);if(!comDia){p.curta=p.rel==="hoje"?"hoje":p.curta;p.rel=""}
-    const regua=z.prazo_fatal&&["atrasada","hoje","d7"].includes(z.faixa)?"fatal":z.faixa==="atrasada"?"late":z.faixa==="hoje"?"hoje":null;
-    const dir=[z.prazo_fatal?NPUI.marca("fatal","crit"):null,z.origem==="processo"?NPUI.marca("processo"):z.origem==="negociacao"?NPUI.marca("negociação"):null,NPUI.quem(z.responsavel_nome)];
-    return NPUI.linha({id:"prazo:"+z.origem+":"+z.id,regua,prazo:{...p,tom:regua==="fatal"?"crit":regua||""},titulo:z.descricao,tarja:NPUI.natureza?.(z.natureza),contexto:ctxV3([z.numero!=null?el("span",{class:"np-tnum",title:"Número da tarefa"},"#"+z.numero):null,z.cliente_nome]),direita:dir,onOpen:()=>abrirItemDia(i),titleAbrir:z.origem==="tarefa"?"Abrir a tarefa":z.origem==="processo"?"Abrir a ficha do cliente (aba Processos)":"Abrir a ficha do cliente (aba Negociações)"})}
+    /* 04/12: prazo ideal na coluna do prazo e, ao lado, "Fatal dd/mm" (a tarja "fatal" à direita saiu). O vermelho vale pela data fatal. */
+    const fd=fatalDeZ(z),dfat=fd?Math.round((parseD(fd)-parseD(hoje))/864e5):null;const [fy,fm,fdd]=String(fd||"").split("-");
+    const fat=fd?{curta:fdd+"/"+fm,tom:dfat<=7?"crit":"",exata:"Prazo fatal: "+fdd+"/"+fm+"/"+fy}:null;
+    const regua=fd&&dfat<=7?"fatal":z.faixa==="atrasada"?"late":z.faixa==="hoje"?"hoje":null;
+    const dir=[z.origem==="processo"?NPUI.marca("processo"):z.origem==="negociacao"?NPUI.marca("negociação"):null,NPUI.quem(z.responsavel_nome)];
+    return NPUI.linha({id:"prazo:"+z.origem+":"+z.id,regua,prazo:{...p,tom:z.faixa==="atrasada"?"late":z.faixa==="hoje"?"hoje":"",fatal:fat},titulo:z.descricao,tarja:NPUI.natureza?.(z.natureza),contexto:ctxV3([z.numero!=null?el("span",{class:"np-tnum",title:"Número da tarefa"},"#"+z.numero):null,z.cliente_nome]),direita:dir,onOpen:()=>abrirItemDia(i),titleAbrir:z.origem==="tarefa"?"Abrir a tarefa":z.origem==="processo"?"Abrir a ficha do cliente (aba Processos)":"Abrir a ficha do cliente (aba Negociações)"})}
   const e=i.e;const d0=new Date(e.inicio);const p=NPUI.prazoTxt(isoD(d0),e.dia_inteiro?null:String(d0.getHours()).padStart(2,"0")+":"+String(d0.getMinutes()).padStart(2,"0"));if(!comDia){p.curta=e.dia_inteiro?"dia inteiro":p.hora||"—";p.hora="";p.rel=""}
   const regua=i.atrasada?"late":e.tipo==="prazo"?"att":null;
   const TIPO={compromisso:"compromisso",audiencia:"audiência",reuniao:"reunião",pericia:"perícia",prazo:"prazo",outro:""};
@@ -340,7 +344,7 @@ function renderPainelV3(){
   const venHoje=(porDia[hoje]||[]).filter(i=>i.k==="prazo").length;
   // faixa do dia (Figma de 18/11): o que pede ação HOJE, na ordem em que deve ser feito. "Fatais em 7 dias" e o total de abertas saíram daqui:
   // continuam em Tarefas e prazos; publicações a analisar só entram quando a classificação ADVBox (0116) estiver em uso, para não somar o acervo antigo.
-  const nFatHoje=prazos.filter(z=>z.prazo_fatal&&z.faixa==="hoje").length,paraHoje=Math.max(0,venHoje-nFatHoje),nAv=window.PP_AVISOS?.naoLidos?.()||0;
+  const nFatHoje=prazos.filter(z=>z.prazo_fatal&&fatalDeZ(z)===hoje).length,paraHoje=Math.max(0,venHoje-nFatHoje),nAv=window.PP_AVISOS?.naoLidos?.()||0;
   const itensRes=[{n:nFatHoje,label:nFatHoje===1?"prazo fatal hoje":"prazos fatais hoje",tom:"crit"},{n:atrasadas.length,label:atrasadas.length===1?"atrasada":"atrasadas",tom:atrasadas.length?"late":"zero"},{n:paraHoje,label:paraHoje===1?"tarefa para hoje":"tarefas para hoje",tom:""},{n:evHoje,label:evHoje===1?"compromisso hoje":"compromissos hoje",tom:""},{n:nAv,label:nAv===1?"aviso não lido":"avisos não lidos",tom:""}].filter(i=>i.n>0);
   const resumo=itensRes.length?NPUI.resumo(itensRes,{quadros:true}):el("div",{class:"np-resumo np-resumo-calmo",role:"status","aria-live":"polite"},D.escopo==="equipe"?"Nada pendente na equipe":"Nada pendente para você");
   // quem vê a equipe e está em "Minhas": o que a equipe tem de crítico aparece numa linha, com o caminho para ver
@@ -368,10 +372,12 @@ function renderPainelV3(){
   if(AG.cron){const t=D.tarefas.find(x=>x.id===AG.cron.tarefa_id);const rel=el("b",{class:"np-cron"},"00:00:00");const tick=()=>{const s0=Math.max(0,Math.floor((Date.now()-new Date(AG.cron.inicio).getTime())/1000));rel.textContent=`${String(Math.floor(s0/3600)).padStart(2,"0")}:${String(Math.floor(s0%3600/60)).padStart(2,"0")}:${String(s0%60).padStart(2,"0")}`};tick();clearInterval(AG.t);AG.t=setInterval(tick,1000);
     const cli=(S.clientes||[]).find(c=>c.id===AG.cron.cliente_id)?.nome;
     corpo.append(el("div",{class:"np-agora",role:"status"},NPUI.marca("trabalhando agora","ok"),rel,el("span",{class:"tx"},t?t.titulo:(AG.cron.descricao||"atividade")),cli?el("span",{class:"ctx"},cli):null,el("span",{class:"np-agora-a"},t?NPUI.btn("Abrir",{variante:"ghost",onclick:()=>window.PP_TAREFAS?.abrir(t.id)}):null,NPUI.btn("Pausar",{variante:"ghost",onclick:async()=>{try{await window.PP_TS?.pararDireto({});toast("Tempo gravado");AG.ok=false;render()}catch(err){toast(err.message)}}}))))}
-  const atrasados=Object.entries(porDia).filter(([k])=>k<hoje).flatMap(([,l])=>l.filter(i=>i.atrasada));
+  const atrasados0=Object.entries(porDia).filter(([k])=>k<hoje).flatMap(([,l])=>l.filter(i=>i.atrasada));
   // prazos fatais de hoje: TODAS as origens de v_prazos (tarefa, processo; negociação nunca é fatal na view). "Confirmar protocolo"
   // (concluirComNota, regra da controladoria) só existe para tarefa; processo abre a ficha. Esses itens saem de "Para hoje" (sem repetição).
-  const fataisHoje=prazos.filter(z=>z.prazo_fatal&&z.faixa==="hoje");const fatalIds=new Set(fataisHoje.map(z=>"prazo:"+z.origem+":"+z.id));
+  const fataisHoje=prazos.filter(z=>z.prazo_fatal&&fatalDeZ(z)===hoje);const fatalIds=new Set(fataisHoje.map(z=>"prazo:"+z.origem+":"+z.id));
+  /* tarefa cujo fatal é hoje e o ideal já passou aparece só em "Prazos fatais de hoje", não também em "Atrasados" */
+  const atrasados=atrasados0.filter(i=>!(i.k==="prazo"&&fatalIds.has("prazo:"+i.z.origem+":"+i.z.id)));
   const G=[];
   if(f.modo==="dia"){
     if(f.dia===hoje){
@@ -416,7 +422,8 @@ function renderPainelV3(){
     return NPUI.linha({id:"atv:"+e.id,prazo:p,titulo:[el("b",{},e.autor_nome||"Sistema")," ",oque.trim()," ",el("span",{class:"np-atv-t"+(t?"":" np-atv-s")},t?t.titulo:"uma tarefa fora da sua lista")],contexto:e.nota?["“"+String(e.nota).slice(0,120)+"”"]:null,direita:[],onOpen:()=>{if(t)window.PP_TAREFAS?.abrir(t.id)},titleAbrir:t?"Abrir a tarefa":"Tarefa fora da sua lista"})});
   const atvHead=escAtv.tudo&&!soMinhas?el("div",{class:"np-atv-f"},Object.entries(SETORES).map(([k,l])=>NPUI.chip({label:l,on:D.atvSetor===k,grupo:"setor",onclick:()=>{D.atvSetor=k;try{localStorage.setItem("pp-painel-atv",k)}catch(_){}render()}}))):null;
   const gAtv=NPUI.grupo({id:"atividade",titulo:"Atividade recente"+(soMinhas?" · só as suas":escAtv.tudo?"":escAtv.nucleos?" · suas e do jurídico":" · só as suas"),n:eventosVis.length,aberto:NPUI.pref.get("np-hoje-g-atividade","0")==="1",onToggle:ab=>NPUI.pref.set("np-hoje-g-atividade",ab?"1":"0"),itens:itensAtv.length?itensAtv:[el("li",{class:"np-it np-it-vazia"},el("span",{class:"np-it-chk np-it-chk-vazio","aria-hidden":"true"}),el("span",{class:"np-it-prazo"}),el("span",{class:"np-it-abrir np-sem"},"Sem movimentação ainda."))]});
-  if(atvHead)gAtv.querySelector(".np-grp-c>ul").prepend(el("li",{class:"np-atv-fl"},atvHead));corpo.append(gAtv);
+  // "Minhas" (04/12, sócia): sem o bloco de atividade recente — ele só aparece na visão da equipe
+  if(atvHead)gAtv.querySelector(".np-grp-c>ul").prepend(el("li",{class:"np-atv-fl"},atvHead));if(!soMinhas)corpo.append(gAtv);
   corpo.append(NPUI.rodape("",[["crit","fatal"],["late","atrasado"],["hoje","hoje"]]));
   { const W=widgetsHojeV3(porDia,hoje);corpo.prepend(W.principal);obra.append(corpo,W.lado) } v.append(obra);
   H3.painel=NPUI.painel({obra,label:"Compromisso",onClose:()=>{H3.aberta=null}});

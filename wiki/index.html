@@ -393,6 +393,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Prazo ideal e prazo fatal</b> (04/12): a tarefa passa a ter duas datas. O prazo ideal é a meta interna e ordena a lista; o prazo fatal aparece ao lado, com a palavra “Fatal”. A tarja “fatal” à direita saiu. O prazo fatal não se reagenda: quem tem acesso a Publicações corrige, com motivo. Ver ${ir('tarefas','Tarefas e prazos')}.</li>
 <li><b>Publicações repetidas</b> (04/12): quando a mesma intimação chega pelo portal do tribunal e pelo Diário, as duas ganham a marca “possível repetição”. Ao tratar, o sistema mostra a outra publicação do processo e oferece o atalho “É a mesma intimação”. Ver ${ir('publicacoes','Publicações')}.</li>
 <li><b>Natureza da tarefa</b> (04/12): cada tarefa mostra uma tarja antes do título — PROC, ADM 1, ADM 2, INIC ou REVI. A tarefa já nasce com a natureza do tipo escolhido e dá para trocar. Ver ${ir('tarefas','Tarefas e prazos')}.</li>
 <li><b>Análise de cabimento: quem faz a peça</b> (04/12): ao concluir a análise, quem analisou escolhe a pessoa que fica com a cadeia (fazer, ajustar, protocolar, preparo e aviso ao cliente). Revisão e conferência do protocolo seguem com quem o escritório definiu.</li>
@@ -582,6 +583,14 @@ ${tabela(['O que digitar em '+ui('Buscar nº ou título…'),'O que acontece'],[
  ['O número do ADVBox','Acha a tarefa migrada.'],
  ['Parte do título, do cliente ou do processo','Filtra o que está na tela, sem ligar para acentos.']])}
 ${nota('Para citar outra tarefa num comentário ou na descrição, escreva o número com #, como #1234. Vira um atalho: quem lê clica e abre a tarefa.')}
+<h2>Prazo ideal e prazo fatal</h2>
+<p>Cada tarefa pode ter duas datas. O <b>prazo ideal</b> é a meta interna: é ele que aparece em destaque, ordena a lista e conta o atraso. O <b>prazo fatal</b> é a data-limite e aparece logo abaixo, como “Fatal 10/12”. Quando o fatal está a 7 dias ou menos, ou já venceu, ele fica em vermelho.</p>
+${tabela(['Situação','O que fazer'],[
+ ['Mudar o prazo ideal',ui('Mais ações')+' › '+ui('Editar / reagendar…')+', com o motivo. O ideal nunca pode ficar depois do fatal.'],
+ ['O prazo fatal foi lançado errado',ui('Mais ações')+' › '+ui('Corrigir prazo fatal…')+'. Pede a data certa e o motivo; a correção fica no histórico e quem abriu a tarefa é avisado.'],
+ ['Quem pode corrigir o fatal','Em PROC, ADM 1 e REVI, só quem tem acesso a Publicações (Jurídico) ou a administração. Nas demais naturezas, quem edita a tarefa.']])}
+${regra('Regra do escritório para o prazo ideal, em dias úteis: 5 dias antes do fatal em prazos de 15 dias ou mais; 3 dias antes em prazos de 8 a 14; 2 dias antes em prazos de até 7; véspera em prazos de 2 dias. Ao tratar uma publicação, o sistema sugere o ideal por essa regra e você pode trocar. Na tarefa criada à mão, as duas datas são preenchidas por quem cria.')}
+${nota('Nas tarefas antigas marcadas como fatais, o ideal e o fatal começam iguais. Ajuste o ideal quando fizer sentido.')}
 <h2>Natureza da tarefa</h2>
 <p>A tarja antes do título diz a natureza da tarefa. Ela ajuda a decidir o que fazer primeiro nos dias cheios.</p>
 ${tabela(['Tarja','Natureza','O que significa'],[
@@ -607,7 +616,7 @@ ${dupla(shot('tarefa-mais-acoes',[],'Menu Mais ações'),`<div><ul><li>${ui('Edi
 P.push({id:'nova-tarefa',g:'Meu dia',t:'Criar e reagendar tarefas',m:'Criar e reagendar',lead:'Como abrir uma tarefa ou prazo, calcular a data a partir de uma intimação e mudar um prazo com motivo.',cam:'Botão principal > Nova tarefa',sys:'tarefas',quem:'toda a equipe',kw:'nova tarefa criar prazo calcular prazo dias úteis cpc intimação reagendar motivo complemento prioridade responsável anexar núcleo horas',rel:['tarefas','tratar','motivos'],h:`
 <h2>Nova tarefa</h2>
 ${shot('nova-tarefa',['O que precisa ser feito.','Responsável — uma pessoa.','Prazo.','Horário (opcional).','Cliente.','Prioridade.','Descrição (opcional).','Prazo fatal — marque quando a data é o prazo legal.','Anexar arquivo.','Mais opções.','Criar tarefa.'],'Janela Nova tarefa','estreita')}
-${passos(['Clique no botão principal '+ui('+ Nova tarefa')+'.','Escreva o que precisa ser feito, escolha o responsável e o prazo.','Vincule o cliente (e, se houver, processo e contrato).','Marque '+ui('Prazo fatal')+' só quando a data for o prazo legal.','Clique em '+ui('Criar tarefa')+'. O responsável recebe no sino.'])}
+${passos(['Clique no botão principal '+ui('+ Nova tarefa')+'.','Escreva o que precisa ser feito, escolha o responsável e o prazo.','Vincule o cliente (e, se houver, processo e contrato).','Preencha '+ui('Prazo ideal')+' (a meta interna) e, se houver data-limite, '+ui('Prazo fatal')+'.','Clique em '+ui('Criar tarefa')+'. O responsável recebe no sino.'])}
 ${dupla(shot('nova-tarefa-cliente',['Cliente.','Processo do cliente.','Contrato do cliente.'],'Vínculos da tarefa'),shot('nova-tarefa-mais',['Mais opções.','Núcleo.','Horas já gastas.','Calcular prazo a partir de uma publicação.'],'Mais opções'))}
 <h2>Calcular o prazo</h2>
 ${shot('nova-tarefa-calculo',['Abrir o cálculo a partir da intimação.','Contagem do prazo.','Dias úteis (CPC) ou corridos.','Calcular.','Data de vencimento calculada.'],'Cálculo do prazo','estreita')}

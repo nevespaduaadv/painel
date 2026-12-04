@@ -2107,3 +2107,11 @@ html.np-casca-v3 .np-pub-vz li b,html.np-casca-v3 .np-pub-vz li .lnk{font-varian
 .np-tp-dup p{margin:0;font-size:13.5px;line-height:1.45;color:var(--np-text-2,#444)}.np-tp-dup p b{color:var(--np-text,#222)}
 .np-tp-dup-b{align-self:flex-start}.np-tp-dup-d summary{cursor:pointer;font-size:13px;color:var(--np-text-2,#444);min-height:28px}.np-tp-dup-d[open] summary{margin-bottom:6px}
 @media (pointer:coarse){.np-tp-dup-d summary{min-height:44px;display:flex;align-items:center}.np-tp-dup-b{min-height:44px}}
+
+/* ---------- 04/12/2026 · prazo ideal e prazo fatal: a data fatal ao lado do prazo, com a palavra "Fatal" ---------- */
+html.np-casca-v3 .np-it-prazo .f{font:500 var(--np-fs-1)/1.25 var(--np-ui);color:var(--np-text-2);white-space:nowrap;margin-top:2px}
+html.np-casca-v3 .np-it-prazo .f.crit{color:var(--np-crit)}
+html.np-casca-v3 .np-riscado .np-it-prazo .f{color:var(--np-text-3)}
+html.np-casca-v3 .np-tf-l.c4{grid-template-columns:1.25fr 1fr 1fr .8fr}html.np-casca-v3 .np-tf-l.c4>:nth-child(n+5){grid-column:1/-1}
+@media (max-width:760px){html.np-casca-v3 .np-tf-l.c4{grid-template-columns:1fr 1fr}}
+.np-tp-ideal{max-width:340px}.np-tp-ideal label span{font-weight:400;color:var(--np-text-3,#5F666E)}
