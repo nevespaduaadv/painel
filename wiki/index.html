@@ -42,7 +42,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .marca{padding:20px 20px 10px;display:flex;flex-direction:column;align-items:center;text-decoration:none;gap:2px}
 .marca .lg{font-weight:600;font-size:21px;letter-spacing:.06em;color:var(--grafite)}
 .marca .sb{font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--tinta2)}
-.marca .vs{margin-top:6px;font-size:11.5px;font-weight:600;color:var(--tinta2);border:1px solid var(--fio2);border-radius:999px;padding:1px 9px}
 .busca{margin:8px 14px 8px;display:flex;align-items:center;gap:8px;background:var(--folha);border:1px solid var(--fio);border-radius:9px;padding:8px 10px;color:var(--tinta2);width:calc(100% - 28px);text-align:left}
 .busca svg{flex:none}
 .busca kbd{margin-left:auto;font:inherit;font-size:11.5px;border:1px solid var(--fio);border-radius:5px;padding:0 6px;color:var(--tinta3)}
@@ -199,7 +198,6 @@ dl.glos dt:first-of-type,dl.glos dt:first-of-type + dd{border-top:0}
 .pn small{display:block;color:var(--tinta2);font-size:12.5px}
 .pn b{font-weight:700;font-size:16px}
 .pn.r{text-align:right}
-.rod{margin-top:26px;font-size:12.8px;color:var(--tinta3);display:flex;flex-wrap:wrap;gap:6px 16px}
 /* nesta página */
 .np{position:sticky;top:70px;align-self:start;font-size:13.5px}
 .np>b{display:block;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta2);margin-bottom:8px}
@@ -260,7 +258,7 @@ dl.glos dt:first-of-type,dl.glos dt:first-of-type + dd{border-top:0}
 <div class="app">
   <aside class="lat" aria-label="Menu do wiki">
     <a class="marca" href="#/inicio" aria-label="Início do wiki">
-      <span class="lg">NEVES PÁDUA</span><span class="sb">wiki interno</span><span class="vs">versão 2 · atualizada em 04/12/2026</span>
+      <span class="lg">NEVES PÁDUA</span><span class="sb">wiki interno</span>
     </a>
     <button class="busca" id="abrirBusca" aria-label="Buscar no wiki">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -1366,7 +1364,7 @@ function render(){
   if(p.cam)meta.push(`<span class="cam">${p.cam.split('>').map(x=>x.trim()).map((x,i,a)=>i===a.length-1?`<b>${x}</b>`:x).join(' › ')}</span>`);
   if(p.sys)meta.push(abrir(p.sys));
   if(p.quem)meta.push(`<span class="cam">Quem usa: <b>${p.quem}</b></span>`);
-  art.innerHTML=(p.sem_titulo?'':`<h1>${p.t}</h1>${p.lead?`<p class="lead">${p.lead}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}`)+html+navPN(p)+`<div class="rod"><span>Wiki Neves Pádua Interno · versão 2</span><span>Prints de 26 e 27/11/2026 com nomes de clientes fictícios; documentos, valores e códigos borrados.</span></div>`;
+  art.innerHTML=(p.sem_titulo?'':`<h1>${p.t}</h1>${p.lead?`<p class="lead">${p.lead}</p>`:''}${meta.length?`<div class="meta">${meta.join('')}</div>`:''}`)+html+navPN(p);
   art.querySelectorAll('h2').forEach(h=>{if(!h.id)h.id=slug(h.textContent)});
   $('#cami').innerHTML=p.g==='Início'?`<b>${p.t}</b>`:`${p.g} / <b>${p.m||p.t}</b>`;
   $('#topoDir').innerHTML=p.sys?abrir(p.sys):'';
