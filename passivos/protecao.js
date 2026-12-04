@@ -12,7 +12,9 @@ const INSTR={gestora:"Empresa gestora / holding",integralizacao:"Integralizaçã
 const fmtD=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"";
 const hoje=()=>new Date(Date.now()-3*3600e3).toISOString().slice(0,10);
 const meuColab=()=>P.colab?.find(c=>c.perfil_id===PP.perfil?.id);
-const podeEditar=()=>{if(PP.perfil?.papel==="admin")return true;const m=meuColab();return !!m&&(m.frente==="estrategico"||["acompanhamento_pj","pos_vendas","socios"].includes(m.nucleo))};
+/* 04/12: quem tem o acesso "protecao" edita, como já vale no banco (edita_protecao) e no Acompanhamento PJ. Sem isso, quem muda de setor
+   e mantém o acesso (Lucas, agora no Comercial) via a tela só para leitura, embora o banco aceitasse a gravação. */
+const podeEditar=()=>{if(PP.perfil?.papel==="admin")return true;if((PP.perfil?.acessos||[]).includes("protecao"))return true;const m=meuColab();return !!m&&(m.frente==="estrategico"||["acompanhamento_pj","pos_vendas","socios"].includes(m.nucleo))};
 async function carregar(cid,force){
   if(P.cache[cid]?.carregando)return;if(P.cache[cid]?.ok&&!force)return;P.cache[cid]={carregando:true};
   try{const [b,m,cm,r,co]=await Promise.all([SB.from("bens").select("*").eq("cliente_id",cid).order("created_at"),P.medidas?{data:P.medidas}:SB.from("medidas_operacionais").select("*").eq("ativo",true).order("ordem"),SB.from("cliente_medidas").select("*").eq("cliente_id",cid),SB.from("v_protecao_cliente").select("*").eq("cliente_id",cid).maybeSingle(),P.colab?{data:P.colab}:SB.from("colaboradores").select("id,nome,perfil_id,nucleo,frente,ativo").order("nome")]);
