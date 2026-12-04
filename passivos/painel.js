@@ -274,6 +274,47 @@ function disposicaoHoje(uid){let d=null;try{d=JSON.parse(NPUI.pref.get("np-hoje-
   const ids=Object.keys(WID_NOME);const p=Array.isArray(d?.principal)?d.principal.filter(x=>ids.includes(x)):[...WID_PADRAO.principal];const l=Array.isArray(d?.lado)?d.lado.filter(x=>ids.includes(x)&&!p.includes(x)):WID_PADRAO.lado.filter(x=>!p.includes(x));
   for(const id of ids)if(!p.includes(id)&&!l.includes(id))(WID_PADRAO.principal.includes(id)?p:l).push(id); // widget novo entra na área padrão dele
   return {principal:[...new Set(p)],lado:[...new Set(l)]}}
+/* Lembretes pessoais em mural de post-its (04/12, sócia; migração 0144). Cada lembrete é um post-it; a bolinha conclui e ele sai do mural.
+   Ficam no banco (só o dono enxerga) para acompanhar a pessoa em qualquer computador. O texto do bloco antigo, que ficava no navegador,
+   vira post-its na primeira carga (uma linha = um post-it). O estado fica aqui fora porque a tela Hoje se redesenha inteira. */
+const LEM={itens:null,carregando:false,erro:false,novo:false,rascunho:"",desfeito:null,tD:null,focar:null};
+const lemSemMov=()=>{try{return matchMedia("(prefers-reduced-motion: reduce)").matches}catch(_){return false}};
+function lemPintar(){document.querySelectorAll(".np-wid-lembretes .np-pi-host").forEach(h=>h.replaceChildren(...lemCorpo()));
+  if(LEM.focar){const q=LEM.focar==="novo"?".np-wid-lembretes .np-pi-novo textarea":".np-wid-lembretes .np-pi-criar";LEM.focar=null;const a=document.querySelector(q);if(a)setTimeout(()=>a.focus(),0)}}
+async function lemCarregar(){if(LEM.carregando)return;LEM.carregando=true;LEM.erro=false;
+  try{const {data,error}=await SB.from("lembretes").select("id,texto,criado_em").is("concluido_em",null).order("criado_em",{ascending:false}).limit(200);if(error)throw error;LEM.itens=data||[];
+    const chL="np-hoje-lembretes-"+(PP.perfil?.id||"eu");const antigo=String(NPUI.pref.get(chL,"")||"").split(/\n+/).map(x=>x.trim()).filter(Boolean).slice(0,40);
+    if(antigo.length){const t0=Date.now();const novas=antigo.map((t,i)=>({id:crypto.randomUUID(),texto:t.slice(0,280),criado_em:new Date(t0-i*1000).toISOString()}));
+      const r=await SB.from("lembretes").insert(novas);if(!r.error){LEM.itens=[...novas,...LEM.itens];NPUI.pref.set(chL,"")}}
+  }catch(e){console.warn("lembretes",e);LEM.erro=true}
+  finally{LEM.carregando=false}
+  lemPintar()}
+async function lemCriar(){const t=String(LEM.rascunho||"").trim().slice(0,280);if(!t)return;const it={id:crypto.randomUUID(),texto:t,criado_em:new Date().toISOString()};
+  LEM.itens=[it,...(LEM.itens||[])];LEM.novo=false;LEM.rascunho="";LEM.focar="criar";lemPintar();
+  const {error}=await SB.from("lembretes").insert({id:it.id,texto:it.texto});
+  if(error){LEM.itens=LEM.itens.filter(x=>x.id!==it.id);LEM.novo=true;LEM.rascunho=t;LEM.focar="novo";lemPintar();toast("Não foi possível guardar o lembrete. Tente de novo.")}}
+function lemConcluir(it,li,bola){if(bola.classList.contains("ok"))return;bola.classList.add("ok");bola.setAttribute("aria-checked","true");li.classList.add("saindo");
+  setTimeout(async()=>{LEM.itens=(LEM.itens||[]).filter(x=>x.id!==it.id);LEM.desfeito=it;clearTimeout(LEM.tD);LEM.tD=setTimeout(()=>{LEM.desfeito=null;lemPintar()},8000);lemPintar();
+    const {error}=await SB.from("lembretes").update({concluido_em:new Date().toISOString()}).eq("id",it.id);
+    if(error){LEM.itens=[it,...LEM.itens].sort((a,b)=>a.criado_em<b.criado_em?1:-1);LEM.desfeito=null;lemPintar();toast("Não foi possível concluir o lembrete. Tente de novo.")}},lemSemMov()?0:420)}
+async function lemDesfazer(){const it=LEM.desfeito;if(!it)return;clearTimeout(LEM.tD);LEM.desfeito=null;LEM.itens=[it,...(LEM.itens||[])].sort((a,b)=>a.criado_em<b.criado_em?1:-1);lemPintar();
+  const {error}=await SB.from("lembretes").update({concluido_em:null}).eq("id",it.id);if(error){LEM.itens=LEM.itens.filter(x=>x.id!==it.id);lemPintar();toast("Não foi possível trazer o lembrete de volta")}}
+function lemAbrirNovo(){LEM.novo=true;LEM.focar="novo";lemPintar()}
+function lemCorpo(){
+  if(LEM.itens===null){if(LEM.erro)return [el("p",{class:"np-wid-nota",role:"alert"},"Não foi possível carregar os lembretes. ",el("button",{type:"button",class:"lnk",onclick:()=>{LEM.erro=false;lemPintar();lemCarregar()}},"Tentar de novo"))];
+    lemCarregar();return [el("p",{class:"np-wid-nota","aria-busy":"true"},"Carregando os lembretes…")]}
+  const hojeI=isoD(new Date());const nos=[];
+  if(LEM.novo){const ta=el("textarea",{rows:"3",maxlength:"280",placeholder:"Ex.: Ligar para o cartório","aria-label":"Novo lembrete"},LEM.rascunho||"");
+    const cancelar=()=>{LEM.novo=false;LEM.rascunho="";LEM.focar="criar";lemPintar()};
+    ta.oninput=()=>{LEM.rascunho=ta.value};ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();LEM.rascunho=ta.value;lemCriar()}else if(e.key==="Escape"){e.preventDefault();cancelar()}};
+    nos.push(el("div",{class:"np-pi-n np-pi-novo"},ta,el("div",{class:"np-pi-ac"},NPUI.btn("Salvar",{variante:"pri",onclick:()=>{LEM.rascunho=ta.value;if(!ta.value.trim()){ta.focus();return}lemCriar()}}),NPUI.btn("Cancelar",{variante:"ghost",onclick:cancelar}))))}
+  if(LEM.itens.length)nos.push(el("ul",{class:"np-pi","aria-label":"Lembretes pendentes"},...LEM.itens.map(it=>{const dia=String(it.criado_em||"").slice(0,10)&&isoD(new Date(it.criado_em));
+      const li=el("li",{class:"np-pi-n","data-id":it.id});
+      const bola=el("button",{type:"button",class:"np-pi-bola",role:"checkbox","aria-checked":"false","aria-label":"Concluir o lembrete: "+it.texto.slice(0,80),title:"Concluir (o post-it sai do mural)",onclick:()=>lemConcluir(it,li,bola)});
+      li.append(bola,el("p",{class:"np-pi-t"},it.texto));if(dia&&dia!==hojeI)li.append(el("span",{class:"np-pi-d",title:"Criado em "+fmtD(parseD(dia))},fmtD(parseD(dia)).slice(0,5)));return li})));
+  else if(!LEM.novo)nos.push(el("p",{class:"np-pi-vazio"},"Nenhum lembrete pendente. ",el("button",{type:"button",class:"lnk",onclick:lemAbrirNovo},"Criar o primeiro")));
+  nos.push(LEM.desfeito?el("p",{class:"np-wid-nota",role:"status"},"Lembrete concluído. ",el("button",{type:"button",class:"lnk",onclick:lemDesfazer},"Desfazer")):el("p",{class:"np-wid-nota"},"Só você vê. Clique na bolinha quando resolver: o post-it sai do mural."));
+  return nos}
 function widgetsHojeV3(porDia,hoje){
   const f=D.foco;const uid=PP.perfil?.id||"eu";const disp=disposicaoHoje(uid);
   const gravar=()=>{NPUI.pref.set("np-hoje-widgets-"+uid,JSON.stringify(disp));render()};
@@ -297,9 +338,8 @@ function widgetsHojeV3(porDia,hoje){
         const tom=l.some(x=>x.fatal)?" fatal":l.some(x=>x.atrasada)?" late":l.length?" tem":"";
         grade.append(el("button",{type:"button",class:"np-cal-d"+(fora?" fora":"")+(k===hoje?" hoje":"")+(k===f.dia&&f.modo==="dia"?" sel":"")+tom,title:d.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})+(l.length?` · ${l.length} ${l.length===1?"item":"itens"}`:""),"aria-label":d.toLocaleDateString("pt-BR",{day:"numeric",month:"long"})+(l.length?`, ${l.length} ${l.length===1?"item":"itens"}`:""),onclick:()=>{const jaSo=f.modo==="dia"&&f.dia===k&&f.so;f.modo="dia";f.dia=k;f.so=!jaSo;render()}},String(d.getDate())))}
       return {titulo:prim.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}).replace(/^./,c=>c.toUpperCase()),extra:navCal,corpo:[grade,el("p",{class:"np-wid-nota"},"Clique num dia para ver só o que há nele. Clique de novo para voltar.")]}},
-    lembretes(){const chL="np-hoje-lembretes-"+uid;const ta=el("textarea",{class:"np-wid-ta",rows:"5",placeholder:"Anote aqui o que não pode esquecer…","aria-label":"Lembretes pessoais"},NPUI.pref.get(chL,"")||"");let tl=null;const est=el("span",{class:"np-wid-est","aria-live":"polite"});
-      ta.oninput=()=>{clearTimeout(tl);tl=setTimeout(()=>{NPUI.pref.set(chL,ta.value);est.textContent="salvo";setTimeout(()=>{est.textContent=""},1500)},500)};
-      return {extra:est,corpo:[ta,el("p",{class:"np-wid-nota"},"Só você vê. Ficam guardados neste navegador.")]}},
+    lembretes(){const criar=NPUI.btn("Criar lembrete",{icone:"mais",variante:"ghost",cls:"np-pi-criar",onclick:lemAbrirNovo});
+      return {extra:criar,corpo:[el("div",{class:"np-pi-host"},...lemCorpo())]}},
   };
   const montarW=(id,zona)=>{const w=CORPO[id](zona);const lista=disp[zona];const i=lista.indexOf(id);const outra=zona==="principal"?"lado":"principal";
     const menu=NPUI.ib("pontos","Mover o widget "+WID_NOME[id],e=>NPUI.pop(e.currentTarget,[{label:zona==="principal"?"Mover para a lateral":"Mover para a área principal",onclick:()=>moverW(id,outra)},i>0?{label:zona==="principal"?"Mover para antes":"Subir",onclick:()=>{lista.splice(i,1);lista.splice(i-1,0,id);gravar()}}:null,i<lista.length-1?{label:zona==="principal"?"Mover para depois":"Descer",onclick:()=>{lista.splice(i,1);lista.splice(i+1,0,id);gravar()}}:null].filter(Boolean),{label:"Mover widget",alinhar:"dir"}));menu.classList.add("np-wid-menu");menu.setAttribute("aria-haspopup","menu");menu.setAttribute("aria-expanded","false");

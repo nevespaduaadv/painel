@@ -27,6 +27,9 @@ const COLAB = [{ id: 'col-ana', perfil_id: 'u-admin', nome: 'Ana Teste', nucleo:
 const CLIENTES = [{ id: 'c1', nome: 'Empresa Alfa Ltda', cnpj: '00.000.000/0001-01', cidade: 'Franca/SP', status: 'ativo' }, { id: 'c2', nome: 'Beta Comércio ME', cnpj: '00.000.000/0001-02', cidade: 'Ribeirão Preto/SP', status: 'ativo' }];
 const faixa = (n) => n < 0 ? 'atrasada' : n === 0 ? 'hoje' : n <= 7 ? 'd7' : 'depois';
 const prazo = (id, titulo, n, o = {}) => ({ id, origem: o.origem || 'tarefa', descricao: titulo, prazo: dia(n), prazo_fatal: !!o.fatal, faixa: faixa(n), dias_para_prazo: n, cliente_id: o.c || 'c1', cliente_nome: CLIENTES.find(x => x.id === (o.c || 'c1')).nome, responsavel_id: o.r || 'col-ana', responsavel_nome: COLAB.find(x => x.id === (o.r || 'col-ana')).nome, nucleo: o.nucleo || 'juridico', processo_id: o.p || null });
+// lembretes pessoais (mural de post-its, 0144): dois pendentes, um de hoje e um de três dias atrás
+const LEMBRETES = [{ id: 'l1', texto: 'Pedir a certidão atualizada', criado_em: ts(0, 8) }, { id: 'l2', texto: 'Retornar a ligação do contador', criado_em: ts(-3, 16) }];
+let lemFalha = false, lemLista = LEMBRETES;
 const PRAZOS = [
   prazo('t1', 'Embargos à execução — Santander', -3, { fatal: true }),            // atrasada fatal (minha)
   prazo('t2', 'Juntar procuração', -1),                                            // atrasada (minha)
@@ -78,6 +81,7 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (p.startsWith('/rest/v1/perfis')) return json(unico ? P : [P]);
     if (p.startsWith('/rest/v1/clientes')) return json(CLIENTES, 200, { 'content-range': `0-${CLIENTES.length - 1}/${CLIENTES.length}` });
     if (p.startsWith('/rest/v1/colaboradores')) { const pid = (u.searchParams.get('perfil_id') || '').replace('eq.', ''); const l = pid ? COLAB.filter(x => x.perfil_id === pid) : COLAB; if (unico) return l[0] ? json(l[0]) : json({ message: 'nenhum', code: 'PGRST116' }, 406); return json(l); }
+    if (p.startsWith('/rest/v1/lembretes')) { if (m === 'GET') return json(lemFalha ? { message: 'falhou' } : lemLista, lemFalha ? 500 : 200); return json([], 201); }
     if (p.startsWith('/rest/v1/v_prazos')) return json(PRAZOS);
     if (p.startsWith('/rest/v1/v_tarefas')) { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const l = id ? TAREFAS.filter(t => t.id === id) : TAREFAS; return unico ? (l[0] ? json(l[0]) : json(null)) : json(l); }
     if (p.startsWith('/rest/v1/v_agenda')) return json(AGENDA.filter(e => !e.cancelado));
@@ -211,6 +215,45 @@ const ir = async (pg, tab) => { await pg.evaluate((t) => { location.hash = '#' +
     if (g4.g[g4.g.length - 1] === 'atividade' && !/só as suas/.test(g4.atv) && g4.chipsAtv >= 2) ok('em "Equipe" a atividade recente aparece por último, com a equipe e os filtros de setor'); else falha('equipe atividade: ' + JSON.stringify(g4));
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
     await ctx.close(); }
+  // ========== 2d. Lembretes em mural de post-its (pedido da sócia, 04/12) ==========
+  rel.push('2d. Hoje: lembretes em mural de post-its (criar, concluir pela bolinha, desfazer, vazio e erro)');
+  { const chAnt = 'np-hoje-lembretes-' + PERFIS.admin.id;
+    const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#painel', extraLS: { [chAnt]: 'Levar o contrato ao cartório\n\nConferir o boleto do cliente' } });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-painel .np-wid-lembretes .np-pi > .np-pi-n').length >= 4, null, { timeout: 10000 }).catch(() => {});
+    const mural = () => pg.evaluate(() => { const w = document.querySelector('#view-painel .np-wid-lembretes'); const ns = [...w.querySelectorAll('.np-pi > .np-pi-n')]; return { n: ns.length, textos: ns.map(x => x.querySelector('.np-pi-t').textContent), datas: ns.map(x => x.querySelector('.np-pi-d')?.textContent || ''), bolas: ns.filter(x => x.querySelector('button.np-pi-bola[role="checkbox"][aria-label^="Concluir o lembrete"]')).length, novo: !!w.querySelector('.np-pi-novo'), nota: w.querySelector('.np-wid-nota')?.textContent || '', foco: document.activeElement?.className || '', criar: w.querySelector('.np-wid-h .np-pi-criar')?.textContent || '', ta: !!w.querySelector('textarea.np-wid-ta'), lateral: document.documentElement.scrollWidth > innerWidth }; });
+    const m0 = await mural(); const antigo = await pg.evaluate((k) => localStorage.getItem(k), chAnt);
+    if (m0.n === 4 && m0.bolas === 4 && m0.criar === 'Criar lembrete' && !m0.ta && !m0.lateral) ok('mural com 4 post-its (2 do banco + 2 do texto antigo), cada um com a sua bolinha; botão "Criar lembrete"; sem o campo de texto antigo'); else falha('mural: ' + JSON.stringify(m0));
+    if (m0.textos[0] === 'Levar o contrato ao cartório' && m0.textos[1] === 'Conferir o boleto do cliente' && antigo === '' && escritas.some(x => /^POST \/rest\/v1\/lembretes/.test(x) && /Levar o contrato/.test(x) && /Conferir o boleto/.test(x))) ok('o texto que estava no navegador virou post-its (uma linha cada), foi gravado no banco e saiu do navegador'); else falha('migração do texto antigo: ' + JSON.stringify([m0.textos, antigo, escritas.filter(x => /lembretes/.test(x))]));
+    if (m0.datas.filter(Boolean).length === 1 && /^\d{2}\/\d{2}$/.test(m0.datas.find(Boolean))) ok(`post-it antigo mostra o dia em que foi criado (${m0.datas.find(Boolean)}); os de hoje, não`); else falha('datas: ' + JSON.stringify(m0.datas));
+    await pg.locator('#view-painel .np-wid-lembretes').screenshot({ path: path.join(OUT, 'lembretes-mural-1440-light.png') }).catch(() => {});
+    await pg.click('#view-painel .np-pi-criar'); await pg.waitForTimeout(250); const m1 = await mural();
+    const focoTa = await pg.evaluate(() => document.activeElement?.tagName === 'TEXTAREA' && !!document.activeElement.closest('.np-pi-novo'));
+    if (m1.novo && focoTa) ok('"Criar lembrete" abre um post-it em branco, já com o cursor nele'); else falha('criar: ' + JSON.stringify([m1, focoTa]));
+    await pg.keyboard.type('Ligar para o cartório'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(400); const m2 = await mural();
+    if (m2.n === 5 && m2.textos[0] === 'Ligar para o cartório' && !m2.novo && /np-pi-criar/.test(m2.foco) && escritas.some(x => /^POST \/rest\/v1\/lembretes/.test(x) && /Ligar para o cart/.test(x))) ok('Enter salva: o post-it novo entra no começo do mural, o foco volta para "Criar lembrete" e o lembrete é gravado'); else falha('salvar: ' + JSON.stringify([m2, escritas.slice(-2)]));
+    await pg.click('#view-painel .np-pi-criar'); await pg.waitForTimeout(200); await pg.keyboard.type('rascunho'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); const m2b = await mural();
+    if (m2b.n === 5 && !m2b.novo) ok('Esc cancela sem criar nada'); else falha('cancelar: ' + JSON.stringify(m2b));
+    const antesW = escritas.length; await pg.click('#view-painel .np-pi > .np-pi-n:first-child .np-pi-bola'); await pg.waitForTimeout(900); const m3 = await mural();
+    if (m3.n === 4 && !m3.textos.includes('Ligar para o cartório') && /Lembrete concluído/.test(m3.nota) && escritas.slice(antesW).some(x => /^PATCH \/rest\/v1\/lembretes/.test(x) && /concluido_em":"20/.test(x))) ok('um clique na bolinha conclui: o post-it sai do mural e a conclusão é gravada'); else falha('concluir: ' + JSON.stringify([m3, escritas.slice(antesW)]));
+    await pg.click('#view-painel .np-wid-lembretes .np-wid-nota .lnk'); await pg.waitForTimeout(400); const m4 = await mural();
+    if (m4.n === 5 && m4.textos[0] === 'Ligar para o cartório' && escritas.some(x => /^PATCH \/rest\/v1\/lembretes/.test(x) && /concluido_em":null/.test(x))) ok('"Desfazer" traz o post-it de volta'); else falha('desfazer: ' + JSON.stringify([m4, escritas.slice(-2)]));
+    if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
+    await ctx.close();
+    lemLista = []; { const { ctx, pg } = await contexto(b, { casca: 'v3', hash: '#painel', tema: 'dark', w: 375, h: 800 }); await pg.waitForTimeout(600);
+      const v = await pg.evaluate(() => { const w = document.querySelector('#view-painel .np-wid-lembretes'); return { vazio: w.querySelector('.np-pi-vazio')?.textContent || '', lateral: document.documentElement.scrollWidth > innerWidth }; });
+      if (/Nenhum lembrete pendente/.test(v.vazio) && /Criar o primeiro/.test(v.vazio) && !v.lateral) ok('sem lembretes (375 px, escuro): "Nenhum lembrete pendente", com o atalho para criar; sem rolagem lateral'); else falha('vazio: ' + JSON.stringify(v));
+      await pg.click('#view-painel .np-pi-vazio .lnk'); await pg.waitForTimeout(250); await pg.keyboard.type('Assinar a procuração'); await pg.click('#view-painel .np-pi-novo .np-btn.pri'); await pg.waitForTimeout(400);
+      const v2 = await pg.evaluate(() => { const b = document.querySelector('#view-painel .np-pi .np-pi-bola'); const r = b?.getBoundingClientRect(); return { n: document.querySelectorAll('#view-painel .np-pi > .np-pi-n').length, alvo: r ? Math.round(Math.min(r.width, r.height)) : 0, lateral: document.documentElement.scrollWidth > innerWidth }; });
+      if (v2.n === 1 && v2.alvo >= 44 && !v2.lateral) ok(`no celular, "Salvar" cria o post-it; a bolinha tem área de toque de ${v2.alvo}px`); else falha('celular: ' + JSON.stringify(v2));
+      await pg.locator('#view-painel .np-wid-lembretes').screenshot({ path: path.join(OUT, 'lembretes-mural-375-dark.png') }).catch(() => {});
+      await ctx.close(); }
+    lemLista = LEMBRETES; lemFalha = true; { const { ctx, pg } = await contexto(b, { casca: 'v3', hash: '#painel' }); await pg.waitForTimeout(600);
+      const e1 = await pg.evaluate(() => document.querySelector('#view-painel .np-wid-lembretes [role="alert"]')?.textContent || '');
+      lemFalha = false; await pg.click('#view-painel .np-wid-lembretes [role="alert"] .lnk').catch(() => {}); await pg.waitForTimeout(700);
+      const e2 = await pg.evaluate(() => document.querySelectorAll('#view-painel .np-pi > .np-pi-n').length);
+      if (/Não foi possível carregar os lembretes/.test(e1) && e2 === 2) ok('falha ao carregar: aviso com "Tentar de novo", que recupera o mural'); else falha('erro de carga: ' + JSON.stringify([e1, e2]));
+      await ctx.close(); }
+    lemFalha = false; lemLista = LEMBRETES; }
   // ========== 3. Agenda V3.1 ==========
   rel.push('3. Agenda em V3.1');
   { const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#agenda', extraLS: { 'pp-agenda-modo': 'semana', 'pp-agenda-quem': 'equipe' } });
