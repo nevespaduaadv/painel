@@ -3,7 +3,7 @@
 (()=>{
 "use strict";
 const U={lista:[],resumo:null,procs:[],colab:[],ok:false,carregando:false,periodo:"7",soNaoLidas:false,soSemVinculo:false,fCli:"",q:"",erro:null,aba:"lista",f:{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,origem:""},
-  sync:{instalada:false,ativo:false,estado:{},revisor:false,fontes:new Map(),prazos:new Map()}};
+  sync:{instalada:false,ativo:false,estado:{},revisor:false,fontes:new Map(),prazos:new Map(),achados:new Set()}};
 const hojeISO=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const nomeCli=id=>(S.clientes.find(c=>c.id===id)||{}).nome||id||"—";
 
@@ -36,6 +36,8 @@ async function carregarSync(){
       SB.from("publicacao_prazos").select("id,publicacao_id,origem,rotulo,data_sugerida,estado,data_conferida,fatal,conferido_por,conferido_por_nome,conferido_em,observacao,tarefa_id,revisao_pendente,revisao_motivo,revisado_por_nome,revisado_em").in("publicacao_id",ids).order("data_sugerida")]);
     for(const r of f.data||[]){if(!y.fontes.has(r.publicacao_id))y.fontes.set(r.publicacao_id,[]);y.fontes.get(r.publicacao_id).push(r)}
     for(const r of z.data||[]){if(!y.prazos.has(r.publicacao_id))y.prazos.set(r.publicacao_id,[]);y.prazos.get(r.publicacao_id).push(r)}
+    /* 04/12: processos achados pelo monitoramento do CPF/CNPJ dos clientes — a captura neles ganha a marca laranja. Sem a tabela, fica tudo azul. */
+    try{const a=await npTodas(()=>SB.from("sync_encontrados").select("numero").order("numero"));y.achados=new Set((a.data||[]).map(r=>String(r.numero||"").replace(/\D/g,"")).filter(Boolean))}catch(e){y.achados=new Set()}
   }catch(e){y.instalada=false}
 }
 const garantir=()=>{if(!U.ok&&!U.carregando&&!U.erro)carregar();return U.ok};
@@ -142,6 +144,12 @@ const dBR=iso=>iso?String(iso).slice(0,10).split("-").reverse().join("/"):"—";
 const dhBR=iso=>iso?new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
 const fontesDe=p=>{const fs=new Set((U.sync.fontes.get(p.id)||[]).map(f=>f.fonte));fs.add(p.id>0?"djen":"sync");return fs};   /* publicação nascida no Sync tem id negativo (0114) */
 const origemTxt=p=>["djen","sync","datajud"].filter(k=>fontesDe(p).has(k)).map(k=>ROT[k]).join(" + ");
+/* 04/12 (sócia; parecer do coordenador jurídico e da controller): a origem volta à lista, em três cores.
+   Verde = Diário de Justiça (DJEN), pela OAB · azul = portal do tribunal, pela OAB · laranja = processo achado pelo monitoramento do CPF/CNPJ do cliente.
+   A mesma comunicação vinda das duas fontes mostra as duas marcas. A cor nunca vai sozinha: a marca traz o nome da origem. */
+const ORIG={djen:["DJEN","o-djen","Diário de Justiça Eletrônico Nacional, pela OAB"],portal:["Portal","o-portal","Capturada no portal do tribunal, pela OAB"],cpf:["CPF/CNPJ","o-cpf","Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente"]};
+const origensDe=p=>{const fs=fontesDe(p),o=[];if(fs.has("djen"))o.push("djen");if(fs.has("sync"))o.push(U.sync.achados?.has(String(p.numero_processo||"").replace(/\D/g,""))?"cpf":"portal");return o};
+const marcaOrigem=k=>{const [t,c,ti]=ORIG[k];const m=NPUI.marca(t);m.classList.add("np-orig",c);m.title=ti;return m};
 const prazosDe=p=>U.sync.prazos.get(p.id)||[];
 const aConferir=p=>prazosDe(p).filter(z=>z.estado==="sugerido").length;
 const emRevisao=p=>prazosDe(p).filter(z=>z.revisao_pendente).length;
@@ -152,7 +160,7 @@ const GRUPOS_PUB=[["vencida","Análise fora do prazo","crit"],["pendente","A ana
 const podeJur=()=>PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("juridico");
 const limparPub=()=>{Object.assign(U.f,{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,origem:""});U.q="";U.fCli=""};
 function filtrarPub(){const f=U.f,ql=U.q.trim().toLowerCase();
-  return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.origem||fontesDe(p).has(f.origem))
+  return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.origem||origensDe(p).includes(f.origem))
     &&(!ql||[p.texto,p.numero_processo,p.orgao,p.cliente_nome,JSON.stringify(p.destinatarios)].join(" ").toLowerCase().includes(ql)))}
 /* 26/11 (sócia): publicação pendente abre direto numa tela só — o conteúdo e as opções de tratamento juntos (era: pop-up de leitura → “Tratar” → segunda tela).
    Ao registrar, a tela fecha, a lista é atualizada e o foco vai para a próxima publicação pendente. Publicação já tratada (ou quem só consulta) segue abrindo o detalhe. */
@@ -163,13 +171,12 @@ function abrirPubOuTratar(p,origem){
   TR().modalTratar(p,{aoRegistrar:()=>{V3.aberta=null;V3.focar=prox?prox.id:null;V3.tratada=p.id},detalhes:()=>abrirPainelPub(p,{origem})});
 }
 function linhaPub(p){
-  const st=sitP(p),d=p.dias_para_tratar,m=[];
+  const st=sitP(p),d=p.dias_para_tratar,m=origensDe(p).map(marcaOrigem);
   if(p.sem_vinculo&&!p.ignorada)m.push(NPUI.marca("sem processo","att"));
   if(!p.providencia&&!p.ignorada&&p.processo_id&&U.planejados?.has(p.processo_id)){const k=NPUI.marca("recurso planejado","att");k.title="Neste processo ficou decidido interpor "+String(U.planejados.get(p.processo_id)).toLowerCase()+" depois do julgamento dos embargos. Veja se esta intimação é esse julgamento.";m.push(k)}
   const nz=aConferir(p);if(nz){const k=NPUI.marca(nz===1?"prazo a conferir":nz+" prazos a conferir","att");k.title="Prazo sugerido automaticamente. Só vale depois da conferência do Jurídico.";m.push(k)}
   if(emRevisao(p)){const k=NPUI.marca("prazo em revisão","att");k.title="Conferido, aguardando a revisão de quem responde pelo Jurídico";m.push(k)}
   if(divergDe(p).length){const k=NPUI.marca("fontes divergentes","att");k.title="As fontes trazem informações diferentes. Abra para conciliar.";m.push(k)}
-  /* 26/11: a marca de origem (DJEN, Sync) saiu da lista — quem trata não precisa saber de onde veio; a origem segue em “Ver integrações” e no histórico */
   if(p.providencia){m.push(NPUI.marca(PROVL[p.providencia]||p.providencia,p.providencia==="gerou_prazo"?"ok":""));if(p.tempestiva===false){const k=NPUI.marca("fora do prazo","crit");k.classList.add("np-so-largo");m.push(k)}}
   const rel=st==="vencida"?`análise vencida há ${-d} d`:st==="pendente"?(d===0?"analisar hoje":p.prazo_tratamento?"analisar até "+dBR(p.prazo_tratamento).slice(0,5):""):"";
   const ctx=[p.cliente_nome||(p.cliente_sugerido_nome?"parece ser de "+p.cliente_sugerido_nome:null),p.tipo_documento||p.tipo_comunicacao,[p.tribunal,p.orgao].filter(Boolean).join(" ")||null,(p.resumo||"").slice(0,140)||null].filter(Boolean).join(" · ");
@@ -227,9 +234,9 @@ function filtrosPub(){
     let t=null;const q=el("input",{type:"search",placeholder:"Texto, nº do processo ou parte…",value:U.q,"aria-label":"Buscar publicação",oninput:ev=>{U.q=ev.target.value;clearTimeout(t);t=setTimeout(()=>{V3.manterPop=true;render()},300)}});
     const per=sel({"7":"Últimos 7 dias","30":"Últimos 30 dias","90":"Últimos 90 dias","todos":"Tudo"},U.periodo);per.onchange=()=>{U.periodo=per.value;NPUI.fecharPop();recarregar();render()};
     const fc=sel({"":"Todos os clientes",...Object.fromEntries([...new Set(U.lista.map(p=>p.cliente_id).filter(Boolean))].map(id=>[id,nomeCli(id)]).sort((a,b)=>a[1].localeCompare(b[1])))},U.fCli);fc.onchange=()=>{U.fCli=fc.value;render()};
-    const fo=sel({"":"Todas as origens",djen:"Diário de Justiça",sync:"Captura nos tribunais"},f.origem);fo.onchange=()=>{f.origem=fo.value;render()};
+    const fo=sel({"":"Todas as origens",djen:"Diário de Justiça (DJEN)",portal:"Portal do tribunal",cpf:"CPF/CNPJ do cliente"},f.origem);fo.onchange=()=>{f.origem=fo.value;render()};
     const L=(l,c)=>el("div",{},el("label",{},l),c);
-    return [el("div",{class:"np-pop-form"},L("Buscar",q),L("Período",per),L("Cliente",fc),
+    return [el("div",{class:"np-pop-form"},L("Buscar",q),L("Período",per),L("Cliente",fc),L("Origem",fo),
       el("div",{style:"display:flex;justify-content:space-between;gap:8px"},NPUI.btn("Limpar",{variante:"ghost",onclick:()=>{limparPub();NPUI.fecharPop();render()}}),NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Mais filtros",alinhar:"dir",refoco:()=>$('#view-publicacoes .np-chipf[aria-haspopup="dialog"]')})});
   mais.setAttribute("aria-haspopup","dialog");mais.setAttribute("aria-expanded","false");
   return {chips,fixos:[mais]};
@@ -257,7 +264,8 @@ function renderPubV3(v){
     for(const [k,l,tom] of GRUPOS_PUB){const its=lista.filter(p=>sitP(p)===k);if(!its.length)continue;
       corpo.append(NPUI.grupo({id:"pub-"+k,titulo:l,n:its.length,tom,aberto:ab[k]!=null?ab[k]!==false:(k==="vencida"||k==="pendente"),onToggle:x=>{ab[k]=x;NPUI.pref.set("np-pub-grupos",JSON.stringify(ab))},itens:its.map(linhaPub)}))}
     const fora=U.lista.length-lista.length;
-    corpo.append(NPUI.rodape(`${lista.length} ${lista.length===1?"publicação":"publicações"} na lista`+(fora?` · ${fora} fora dos filtros aplicados`:"")+` · ${U.periodo==="todos"?"todo o período":"últimos "+U.periodo+" dias"}`,[["late","análise fora do prazo"],["att","analisar hoje"]]));
+    corpo.append(NPUI.rodape(`${lista.length} ${lista.length===1?"publicação":"publicações"} na lista`+(fora?` · ${fora} fora dos filtros aplicados`:"")+` · ${U.periodo==="todos"?"todo o período":"últimos "+U.periodo+" dias"}`,[["late","análise fora do prazo"],["att","analisar hoje"]]),
+      el("p",{class:"np-orig-leg"},"Origem: ",marcaOrigem("djen")," Diário de Justiça, pela OAB · ",marcaOrigem("portal")," portal do tribunal, pela OAB · ",marcaOrigem("cpf")," processo achado pelo CPF/CNPJ do cliente"));
   }
   obra.append(corpo);v.append(obra);
   V3.painel=NPUI.painel({obra,label:"Detalhe da publicação",onClose:()=>{V3.aberta=null}});
@@ -298,6 +306,7 @@ function abrirPainelPub(p,{origem}={}){
     ["Situação",[NPUI.marca(sitTxt(p),p.providencia?"ok":sitP(p)==="vencida"?"crit":"att"),p.providencia?el("span",{class:"np-sem"}," · "+(PROVL[p.providencia]||p.providencia)+(p.tratada_por_nome?" · por "+p.tratada_por_nome+" em "+dhBR(p.tratada_em):"")):null,p.tempestiva===false?[" ",NPUI.marca("fora do prazo","crit")]:null]],
     !p.providencia&&p.prazo_tratamento?["Analisar até",dBR(p.prazo_tratamento),"serif"]:null,
     ["Disponibilizada",dBR(p.data_disponibilizacao),"serif"],
+    ["Origem",origensDe(p).flatMap((k,i)=>[i?" ":null,marcaOrigem(k)])],
     ["Processo",p.processo_id?el("a",{href:"#processos",title:"Abrir a ficha do processo",onclick:e=>{e.preventDefault();window.PP_PROCESSOS?.abrir?.(p.processo_id)}},p.numero_processo||(proc&&proc.numero_cnj)||"abrir"):[p.numero_processo||"—"," ",NPUI.marca("sem processo","att")]],
     ["Cliente",p.cliente_nome||(p.cliente_sugerido_nome?"parece ser de "+p.cliente_sugerido_nome:null)],
     ["Tribunal / órgão",[p.tribunal,p.orgao].filter(Boolean).join(" · ")||null],["Tipo",[p.tipo_comunicacao,p.tipo_documento,p.classe].filter(Boolean).join(" · ")||null],

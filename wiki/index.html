@@ -393,6 +393,8 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Número da tarefa</b> (04/12): toda tarefa tem um número curto (#1234), que aparece na linha e na janela da tarefa. Em ${ir('tarefas','Tarefas e prazos')}, o campo de busca acha pelo número (também pelo número do ADVBox), pelo título, pelo cliente ou pelo processo. Escrever #1234 num comentário vira atalho para a tarefa.</li>
+<li><b>Origem da publicação em cores</b> (04/12): verde é o Diário de Justiça, azul é o portal do tribunal e laranja é processo achado pelo CPF/CNPJ do cliente. Ver ${ir('publicacoes','Publicações')}.</li>
 <li><b>Hoje sem prazo repetido</b> (04/12): o prazo aparecia duas vezes, como tarefa e como linha do processo (marca “processo”). Agora aparece uma vez, na tarefa. A tarefa com prazo fatal também aparece como tarefa, e não mais como o compromisso “PRAZO FATAL: …” da Agenda. O resumo das 8h segue a mesma regra.</li>
 <li><b>Pessoas e acessos</b> (29/11): Colaboradores e Usuários e acessos viraram uma tela só, em Equipe e gestão. Cada pessoa aparece uma vez, separada por situação (com acesso, sem login, aguardando liberação, inativos). Clique para ver o resumo, ajustar o perfil e as áreas (com explicação de cada uma), deixar o acesso pronto para quem ainda não entrou e transferir o que está em aberto.</li>
 <li><b>Transferir responsabilidades</b> (29/11): em ${ir('usuarios','Usuários e acessos')}, as administradoras passam tarefas abertas, processos, negociações, monitoramentos e providências de uma pessoa para outra, de uma vez. O que já foi feito continua no nome de quem fez.</li>
@@ -569,6 +571,13 @@ P.push({id:'tarefas',g:'Meu dia',t:'Tarefas e prazos',lead:'Todas as suas tarefa
 ${shot('tarefas',['Quadros: atrasadas, fatais hoje, para hoje, em até 7 dias e abertas. Clique para filtrar.','Filtros rápidos: Abertas, Feitas, Todas, Fatais, Atrasadas, Cadeias, por núcleo.','Ver tarefas de: escolha um colaborador ou um cargo.','Mais filtros: status, núcleo e cliente.','Lista ou Quadro.','Exportar a lista em CSV.','Marcar a tarefa.','Linha da tarefa: título, cliente, núcleo e processo.'],'Tarefas e prazos em lista')}
 ${regra('A tela abre só com as <b>suas</b> tarefas. Quem pode ver as dos colegas escolhe a pessoa em '+ui('Ver tarefas de')+'. A visão de toda a equipe fica em '+ir('gestao-visao','Gestão › Visão geral')+'.')}
 ${nota('Para o sistema ficar leve, a lista carrega os últimos 30 dias. Precisa de algo mais antigo? Peça à gestão.')}
+<h2>Número da tarefa e busca</h2>
+<p>Cada tarefa tem um número próprio, como <b>#1234</b>. Ele aparece no começo da segunda linha da tarefa e na janela dela, em ${ui('Número')}. Tarefas que vieram do ADVBox mostram também o número de lá.</p>
+${tabela(['O que digitar em '+ui('Buscar nº ou título…'),'O que acontece'],[
+ ['#1234 ou 1234','Mostra a tarefa com esse número, mesmo que ela esteja fora dos filtros (de outra pessoa, já feita).'],
+ ['O número do ADVBox','Acha a tarefa migrada.'],
+ ['Parte do título, do cliente ou do processo','Filtra o que está na tela, sem ligar para acentos.']])}
+${nota('Para citar outra tarefa num comentário ou na descrição, escreva o número com #, como #1234. Vira um atalho: quem lê clica e abre a tarefa.')}
 <h2>Mais filtros</h2>
 ${dupla(shot('tarefas-filtros',[],'Painel Mais filtros'),`<div><p>Filtre por <b>status</b>, <b>núcleo</b> e <b>cliente</b>. Os filtros somam com os quadros e os filtros rápidos do alto.</p></div>`)}
 <h2>O quadro</h2>
@@ -752,6 +761,13 @@ ${tabela(['Marca','O que fazer'],[
  [tag('sem processo','n'),'Vincular ao processo certo (ou cadastrar) antes de tratar.'],
  [tag('prazo a conferir','i'),'O sistema sugeriu um prazo: conferir antes de confirmar.'],
  [tag('fontes divergentes','a'),'As fontes trouxeram dados diferentes: conferir no tribunal.']])}
+<h2>De onde veio a publicação</h2>
+<p>A primeira marca de cada linha diz a origem, com cor e nome. A mesma comunicação vinda de duas fontes mostra as duas marcas.</p>
+${tabela(['Marca','De onde veio'],[
+ [tag('DJEN','ok'),'Verde. Diário de Justiça Eletrônico Nacional, pelo monitoramento da OAB.'],
+ [tag('Portal','i'),'Azul. Capturada direto no portal do tribunal, pelo monitoramento da OAB.'],
+ [tag('CPF/CNPJ','a'),'Laranja. Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente.']])}
+${nota('Em '+ui('Mais filtros')+' dá para ver só uma origem.')}
 <h2>Mais ações</h2>
 ${dupla(shot('publicacoes-acoes',[],'Menu ⋮ das Publicações'),`<div><ul><li>${ui('Ver integrações')} — situação das buscas.</li><li>${ui('Exportar CSV (lista filtrada)')}.</li><li>${ui('Dar ciência em lote…')} — para publicações que não exigem providência.</li></ul></div>`)}
 <h2>Tempestividade</h2>

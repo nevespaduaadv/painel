@@ -32,11 +32,12 @@ const TAREFAS = [
   tarefa({ t: 'Pedir certidões atualizadas', c: 'c1', r: 'col-ana', n: 'administrativo', dias: 12 }),
   tarefa({ t: 'Preparar relatório mensal ao cliente', c: 'c2', r: 'col-ana', n: 'acompanhamento_pj', dias: 20 }),
   tarefa({ t: 'Revisar modelo de contestação', r: 'col-caio', dias: 40 }),
-  tarefa({ t: 'Organizar pasta de modelos', r: 'col-ana', n: 'administrativo', dias: null }),
+  tarefa({ t: 'Organizar pasta de modelos', r: 'col-ana', n: 'administrativo', dias: null, d: 'Depende da tarefa #2. (ADVBox #241797171)' }),
   tarefa({ t: 'Enviar boleto de novembro', c: 'c1', r: 'col-ana', n: 'administrativo', dias: -2, s: 'concluida' }),
   tarefa({ t: 'Agendar reunião com o Banco Delta', c: 'c2', r: 'col-maria', n: 'acordos', dias: 5, s: 'cancelada' }),
   Object.assign(tarefa({ t: 'Parecer antigo já entregue', c: 'c1', r: 'col-ana', dias: -90, s: 'concluida' }), { concluida_em: new Date(Date.now() - 90 * 86400000).toISOString() }),
 ];
+TAREFAS.forEach((t, i) => { t.numero = i + 1; }); // 0141: número próprio e sequencial
 /* ticket (só com tickets=true): a tarefa 'Montar planilha de passivos' aguarda o Financeiro */
 const TICKET = { id: '00000000-0000-4000-8000-000000000007', aguardando_area: 'financeiro', aguardando_por_nome: 'Ana Teste', aguardando_motivo: 'Preciso do extrato consolidado', aguardando_desde: new Date(Date.now() - 86400000).toISOString(), sla_dias: 3, sla_situacao: 'no_prazo' };
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico'] } };
@@ -66,6 +67,7 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
       const or = q.get('or'); if (or) { const fech = (t) => t.status === 'concluida' || t.status === 'cancelada'; const antiga = (t) => !!t.concluida_em && Date.now() - new Date(t.concluida_em) > 30 * 86400000; lista = lista.filter(t => fech(t) && (/concluida_em\.lt/.test(or) ? antiga(t) : !antiga(t))); }
       const ids = q.get('id'); if (ids && /^in\./.test(ids)) { const vs = ids.replace(/^in\.\(|\)$/g, '').split(',').map(x => x.replace(/"/g, '')); lista = lista.filter(t => vs.includes(t.id)); } else if (ids && /^eq\./.test(ids)) lista = lista.filter(t => t.id === ids.slice(3));
       const cli = q.get('cliente_id'); if (cli) lista = lista.filter(t => t.cliente_id === cli.replace('eq.', ''));
+      const nm = q.get('numero'); if (nm) lista = lista.filter(t => String(t.numero) === nm.replace('eq.', ''));
       const rp = q.get('responsavel_id'); if (rp) lista = lista.filter(t => rp === 'is.null' ? !t.responsavel_id : t.responsavel_id === rp.replace('eq.', ''));
       return json(unico ? (lista[0] || null) : lista); }
     if (p.startsWith('/rest/v1/colaboradores')) { const pid = (u.searchParams.get('perfil_id') || '').replace('eq.', ''); const lista = pid ? COLAB.filter(x => x.perfil_id === pid) : COLAB; if (unico) return lista[0] ? json(lista[0]) : json({ message: 'nenhum', code: 'PGRST116' }, 406); return json(lista); }
@@ -204,6 +206,34 @@ const idsVisiveis = (pg) => pg.evaluate(() => { const vis = (e) => { for (let x 
     await pg.waitForTimeout(600); await pg.click(`.np-it[data-id="${ids.prot}"] .np-it-abrir`); await pg.waitForTimeout(700);
     const c2 = await pg.evaluate(() => [...document.querySelectorAll('.np-painel .np-passos li')].map(li => li.className + ':' + li.textContent.trim().slice(0, 18)));
     if (c2.some(x => /^on:Protocolar/.test(x)) && c2.some(x => /^ok:Conferir/.test(x))) ok(`voltar à etapa anterior: cadeia atualizada (${c2.join(' | ')})`); else falha('cadeia 2: ' + JSON.stringify(c2));
+    if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
+    await ctx.close(); }
+  // ---------- 3c. número da tarefa e busca (04/12, parecer do coordenador jurídico e da controller) ----------
+  rel.push('3c. número da tarefa: na linha, no painel, na busca e como atalho em comentário');
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3' });
+    await pg.evaluate(() => { window.PP_TAREFAS.filtro({ status: 'abertas', resp: '' }); }); await pg.waitForTimeout(500);
+    const nums = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas li.np-it .np-tnum')].map(x => x.textContent));
+    if (nums.length >= 10 && nums.every(x => /^#\d+$/.test(x))) ok(`cada linha traz o número da tarefa no contexto (${nums.slice(0, 4).join(' ')} …)`); else falha('números na lista: ' + JSON.stringify(nums));
+    const alvo = TAREFAS.find(t => /Recolher custas/.test(t.titulo));
+    await pg.fill('#view-tarefas .np-tar-busca', '#' + alvo.numero); await pg.waitForTimeout(900);
+    const b1 = await pg.evaluate(() => ({ tit: [...document.querySelectorAll('#view-tarefas li.np-it .np-it-tit, #view-tarefas li.np-it .np-it-t')].map(x => x.textContent.trim()), linhas: document.querySelectorAll('#view-tarefas li.np-it[data-id]').length, nota: document.querySelector('#view-tarefas .np-tar-busca-nota')?.textContent || '', foco: document.activeElement?.classList.contains('np-tar-busca') }));
+    if (b1.linhas === 1 && /fora dos filtros/.test(b1.nota) && b1.foco) ok(`busca "#${alvo.numero}": uma linha, aviso de que o número ignora os filtros, foco continua no campo`); else falha('busca por número: ' + JSON.stringify(b1));
+    await pg.fill('#view-tarefas .np-tar-busca', '241797171'); await pg.waitForTimeout(900);
+    const b2 = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas li.np-it[data-id]')].map(l => l.textContent));
+    if (b2.length === 1 && /Organizar pasta de modelos/.test(b2[0])) ok('busca pelo número do ADVBox acha a tarefa migrada'); else falha('busca ADVBox: ' + JSON.stringify(b2));
+    await pg.fill('#view-tarefas .np-tar-busca', 'certidoes'); await pg.waitForTimeout(900);
+    const b3 = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas li.np-it[data-id]')].map(l => l.textContent));
+    if (b3.length === 1 && /Pedir certidões atualizadas/.test(b3[0])) ok('busca por texto ignora acento e filtra o que está em tela ("certidoes" → Pedir certidões atualizadas)'); else falha('busca texto: ' + JSON.stringify(b3));
+    await pg.fill('#view-tarefas .np-tar-busca', '99999'); await pg.waitForTimeout(1200);
+    const b4 = await pg.evaluate(() => document.querySelector('#view-tarefas .np-tar-busca-nota')?.textContent || '');
+    if (/Nenhuma tarefa com o número 99999/.test(b4)) ok('número que não existe: "Nenhuma tarefa com o número 99999."'); else falha('número inexistente: ' + b4);
+    await pg.fill('#view-tarefas .np-tar-busca', '241797171'); await pg.waitForTimeout(900);
+    await pg.click('#view-tarefas li.np-it[data-id] .np-it-abrir'); await pg.waitForTimeout(900);
+    const pn = await pg.evaluate(() => { const p = document.querySelector('#view-tarefas .np-painel'); const props = {}; p.querySelectorAll('.np-props dt').forEach(dt => props[dt.textContent.trim()] = dt.nextElementSibling.textContent.trim()); return { num: props['Número'], lnk: [...p.querySelectorAll('.np-tnum-lnk')].map(x => x.textContent) }; });
+    if (/^#\d+ · no ADVBox: #241797171$/.test(pn.num || '') && pn.lnk.join() === '#2') ok(`painel: "${pn.num}"; "#2" na descrição vira atalho (o número do ADVBox, não)`); else falha('painel número: ' + JSON.stringify(pn));
+    await pg.click('#view-tarefas .np-painel .np-tnum-lnk'); await pg.waitForTimeout(900);
+    const dest = await pg.evaluate(() => document.querySelector('#view-tarefas .np-painel .np-p-tit, #view-tarefas .np-painel h2')?.textContent || '');
+    if (dest.includes(TAREFAS[1].titulo)) ok('clicar em "#2" abre a tarefa de número 2'); else falha('atalho #2: ' + dest);
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
     await ctx.close(); }
   // ---------- 4. filtros: chips = mesmo T.f; Mais filtros tem todos os seletores ----------

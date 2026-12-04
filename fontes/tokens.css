@@ -45,6 +45,9 @@
   --np-att-bg:rgba(183,121,31,.14);
   --np-crit-bg:rgba(163,48,46,.12);
   --np-info-bg:rgba(47,92,143,.12);
+  /* origem da publicação (04/12): laranja = captura pelo CPF/CNPJ do cliente (5,0:1 sobre a folha) */
+  --np-orig-cpf:#B4530A;
+  --np-orig-cpf-bg:rgba(180,83,10,.12);
   /* elevação e véus */
   --np-shadow:0 1px 2px rgba(20,22,24,.06),0 12px 32px -12px rgba(20,22,24,.22);
   --np-sh-ctrl:0 1px 2px rgba(20,22,24,.08);
@@ -84,7 +87,7 @@
     --np-ink:#E8EAEC; --np-ink-2:#D0D4D8;
     --np-sel:rgba(255,255,255,.08); --np-sel-2:rgba(255,255,255,.14); --np-hover:rgba(255,255,255,.05);
     --np-ok:#6CC391; --np-att:#E0B35A; --np-att-s:#E0B35A; --np-crit:#E57F7B; --np-late:#E0B35A; --np-info:#86ADE0; --np-accent:var(--np-ink);
-    --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14);
+    --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14); --np-orig-cpf:#F0A060; --np-orig-cpf-bg:rgba(240,160,96,.14);
     --np-shadow:0 1px 2px rgba(0,0,0,.4),0 16px 40px -16px rgba(0,0,0,.7);
     --np-sh-ctrl:0 1px 2px rgba(0,0,0,.35);
     --np-scrim:rgba(0,0,0,.56);
@@ -98,7 +101,7 @@
   --np-ink:#E8EAEC; --np-ink-2:#D0D4D8;
   --np-sel:rgba(255,255,255,.08); --np-sel-2:rgba(255,255,255,.14); --np-hover:rgba(255,255,255,.05);
   --np-ok:#6CC391; --np-att:#E0B35A; --np-att-s:#E0B35A; --np-crit:#E57F7B; --np-late:#E0B35A; --np-info:#86ADE0; --np-accent:var(--np-ink);
-  --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14);
+  --np-ok-bg:rgba(108,195,145,.14); --np-att-bg:rgba(224,179,90,.14); --np-crit-bg:rgba(229,127,123,.14); --np-info-bg:rgba(134,173,224,.14); --np-orig-cpf:#F0A060; --np-orig-cpf-bg:rgba(240,160,96,.14);
   --np-shadow:0 1px 2px rgba(0,0,0,.4),0 16px 40px -16px rgba(0,0,0,.7);
   --np-sh-ctrl:0 1px 2px rgba(0,0,0,.35);
   --np-scrim:rgba(0,0,0,.56);
