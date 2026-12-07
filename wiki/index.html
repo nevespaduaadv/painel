@@ -878,11 +878,12 @@ ${regra('Acordos alimenta a Base de acordos com cada acordo fechado. A consulta 
 `});
 
 P.push({id:'monitoramento',g:'Jurídico',t:'Monitoramento',novo:true,lead:'Os processos encontrados para os CPFs e CNPJs monitorados que ainda não estão cadastrados no sistema.',cam:'Jurídico > Monitoramento',sys:'monitoramento',quem:'controladoria e Jurídico',kw:'monitoramento sync cpf cnpj processo novo cadastrar dispensar oab escritório monitorados',rel:['processos','publicacoes','ficha-negocial'],h:`
-${shot('monitoramento',['Processos encontrados pelo monitoramento — e como funciona.','Total a decidir.','Processos da OAB do escritório sem cliente identificado.','Cliente monitorado.','Quantidade de processos — clique para abrir o grupo.'],'Monitoramento')}
+${shot('monitoramento',['Processos encontrados pelo monitoramento — e como funciona.','Total a decidir.','Processos sem cliente identificado: vieram pela OAB do escritório ou pelo CPF de um sócio.','Cliente monitorado.','Quantidade de processos — clique para abrir o grupo.'],'Monitoramento')}
 <h2>Decidir os processos de um cliente</h2>
 ${shot('monitoramento-grupo',['Grupo do cliente, aberto.','Cadastrar todos ou dispensar todos.','Processo: número, tribunal, partes, classe e datas.','Cadastrar ou dispensar um a um.'],'Processos de um cliente')}
 ${passos(['Abra o grupo do cliente.','Confira cada processo: número, tribunal, partes e classe.','Clique em '+ui('Cadastrar')+' para criar o processo no cliente — ele passa a aparecer em Processos e pastas.','Clique em '+ui('Dispensar')+' quando o processo não interessa: ele só sai da lista.'])}
 ${nota('Os grupos mostram os CPFs e CNPJs cadastrados para monitoramento — inclusive os sócios ligados ao CNPJ do cliente. Processos novos chegam com aviso, e audiências novas entram na agenda.')}
+${nota('O processo sai da lista sozinho quando é cadastrado no sistema por qualquer caminho. Quando uma das partes é exatamente o nome de um cliente ativo, o processo já aparece no grupo desse cliente.')}
 `});
 
 /* ───────── FINANCEIRO ───────── */
