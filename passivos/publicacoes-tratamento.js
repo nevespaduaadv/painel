@@ -304,7 +304,7 @@
           const cadeia = crypto.randomUUID(); const et = etapasDe(w, prazo.value); const base = { descricao, cliente_id: cliente_id || null, processo_id: processo_id || null, nucleo: "juridico", prioridade: +pri.value, status: "aberta", publicacao_id: p.id, cadeia_id: cadeia, workflow_codigo: w.codigo };
           const rows = [];
           if (w.decisao_inicial) rows.push({ ...base, titulo: w.decisao_inicial + " — " + (p.numero_processo || "publicação"), responsavel_id: resp.value, prazo: addUteis(p.data_disponibilizacao || prazo.value, 2) || prazo.value, prazo_fatal: false, etapa_codigo: "analisar", descricao: (base.descricao || "") + "\n\nAo concluir, diga no andamento se cabe ou não. A cadeia (confeccionar → protocolar → conferir) já está aberta; se não couber, cancele as demais." });
-          { const { cadeia_id: _c, workflow_codigo: _w, descricao: _d, ...comum } = base; rows.push(...window.PP_CADEIAS.linhas(w, prazo.value, sUf.value || uf || null, { base: dBase.value, comum, respId: resp.value, confereId, revisorId: T.revisorId || null, desc: base.descricao || "" })); }
+          { const { cadeia_id: _c, workflow_codigo: _w, descricao: _d, ...comum } = base; rows.push(...window.PP_CADEIAS.linhas(w, prazo.value, sUf.value || uf || null, { base: dBase.value, comum, respId: resp.value, confereId, revisorId: T.revisorId || null, revisorSubId: T.revisorSubId || null, desc: base.descricao || "" })); }
           const { error } = await SB.from("tarefas").insert([...rows, ...exRows]); if (error) throw new Error("Não foi possível abrir a cadeia: " + error.message);
           toast(`Cadeia aberta: ${rows.length} tarefas` + maisTxt);
           /* recurso planejado: esta era a intimação do julgamento dos embargos — a tarefa de espera se encerra */
@@ -407,5 +407,5 @@
   window.PP_PUB_TRAT = { modalTratar, modalHistorico, pillStatus, secaoProcesso, renderRelatorio, reabrir, limparAntigas };
   window.__PP_LOGIN?.then(() => { SB.from("colaboradores").select("id,perfil_id,nome,ativo").order("nome").then(({ data }) => { T.colab = data || []; });
     SB.from("workflows_prazo").select("*").eq("ativo", true).order("ordem").then(({ data }) => { T.workflows = data || []; });
-    SB.from("escritorio").select("dados").eq("id", "juridico").maybeSingle().then(({ data }) => { T.confereId = data?.dados?.conferencia_protocolo_id || null; T.revisorId = data?.dados?.revisao_pecas_id || null; }); });
+    SB.from("escritorio").select("dados").eq("id", "juridico").maybeSingle().then(({ data }) => { T.confereId = data?.dados?.conferencia_protocolo_id || null; T.revisorId = data?.dados?.revisao_pecas_id || null; T.revisorSubId = data?.dados?.revisao_pecas_substituto_id || null; }); });
 })();

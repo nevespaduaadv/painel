@@ -387,9 +387,12 @@ const CAD={
         {codigo:"preparo_acompanhar",grupo:"preparo",titulo:"Preparo: acompanhar com o cliente — "+w.nome,prazo:limite,para:"resp"},
         {codigo:"preparo_recolher",grupo:"preparo",titulo:"Preparo: recolher — "+w.nome,prazo:U(pr-1),para:"resp",aposConfirmar:true})}
     return e},
+  /* 07/12 (sócia): ninguém revisa a própria peça. Se quem faz a peça é quem responde pela revisão (revisao_pecas_id), a revisão vai para
+     a substituta (revisao_pecas_substituto_id). Sem substituta definida, fica como antes. */
+  revisorDe(revisorId,subId,respId){return revisorId&&subId&&respId&&revisorId===respId&&subId!==respId?subId:(revisorId||null)},
   /* linhas prontas para gravar: a cadeia principal e a do preparo têm identificadores próprios */
-  linhas(w,fim,uf,o){const et=CAD.etapas(w,fim,uf,{base:o.base}),cad=crypto.randomUUID(),cadP=crypto.randomUUID(),cur=CAD.curta;
-    return et.map(x=>({...o.comum,titulo:x.titulo,responsavel_id:x.para==="confere"&&o.confereId?o.confereId:x.para==="revisor"&&o.revisorId?o.revisorId:o.respId,prazo:x.prazo,prazo_fatal:x.codigo==="protocolar",fatal_em:fim,etapa_codigo:x.codigo,
+  linhas(w,fim,uf,o){const et=CAD.etapas(w,fim,uf,{base:o.base}),cad=crypto.randomUUID(),cadP=crypto.randomUUID(),cur=CAD.curta,rev=CAD.revisorDe(o.revisorId,o.revisorSubId,o.respId);
+    return et.map(x=>({...o.comum,titulo:x.titulo,responsavel_id:x.para==="confere"&&o.confereId?o.confereId:x.para==="revisor"&&rev?rev:o.respId,prazo:x.prazo,prazo_fatal:x.codigo==="protocolar",fatal_em:fim,etapa_codigo:x.codigo,
       cadeia_id:x.grupo==="preparo"?cadP:cad,workflow_codigo:w.codigo,
       descricao:(x.codigo==="protocolar"?`Prazo legal (fatal): ${cur(fim)}. Meta interna: protocolar até ${cur(x.prazo)}.`+(x.preparo?" Antes de protocolar, confira se o preparo foi recolhido.":"")+"\n\n"
         :x.codigo==="conferir"?"Conferir nos autos se o protocolo foi feito e juntado corretamente.\n\n":x.codigo==="revisar"?"Ao concluir, diga se a peça foi aprovada sem ajustes ou se há ajustes a fazer.\n\n"
@@ -411,13 +414,13 @@ async function concluirAnalise(t){
   const nomeColab=id=>COL.find(c=>c.id===id)?.nome||"—";
   const A=row.analise||{},ato=ATOS[A.ato];if(!ato){toast("Esta análise não tem as hipóteses do ato registradas");return}
   if(row.status==="concluida"||row.status==="cancelada"){toast("Esta análise já foi encerrada");return}
-  const WF=wr.data||[],dados=er.data?.dados||{},confereId=dados.conferencia_protocolo_id||null,revisorId=dados.revisao_pecas_id||null;
+  const WF=wr.data||[],dados=er.data?.dados||{},confereId=dados.conferencia_protocolo_id||null,revisorId=dados.revisao_pecas_id||null,revisorSubId=dados.revisao_pecas_substituto_id||null;
   const hip=(A.hip||[]).map(h=>({...h,w:WF.find(w=>w.codigo===h.wf)})).filter(h=>h.w&&h.fim);
   const fimDe=c=>hip.find(h=>h.wf===c)?.fim||null,uf=A.uf||null,hoje=hojeISO(),numero=t.numero_cnj||A.numero||"";
   /* 04/12 (sócia): quem analisa pode passar a cadeia para outra pessoa. "Quem faz a peça" nasce com o responsável pela análise e pode ser trocado
      antes de abrir as tarefas: confecção, ajustes, protocolo, preparo e aviso ao cliente vão para a pessoa escolhida; revisão e conferência seguem a regra do escritório. */
   const analistaId=row.responsavel_id||meuColab()?.id||null;let respId=analistaId;const curta=CAD.curta,primeiro=n=>String(n||"").trim();
-  let nomeResp,nomeConf,nomeRev;const nomes=()=>{nomeResp=respId?primeiro(nomeColab(respId)):"sem responsável";nomeConf=confereId?primeiro(nomeColab(confereId)):nomeResp;nomeRev=revisorId?primeiro(nomeColab(revisorId)):nomeResp};nomes();
+  let nomeResp,nomeConf,nomeRev;const nomes=()=>{nomeResp=respId?primeiro(nomeColab(respId)):"sem responsável";nomeConf=confereId?primeiro(nomeColab(confereId)):nomeResp;const rv=CAD.revisorDe(revisorId,revisorSubId,respId);nomeRev=rv?primeiro(nomeColab(rv)):nomeResp};nomes();
   const quemSel=sel({"":"—",...Object.fromEntries(COL.filter(c=>c.ativo!==false||c.id===respId).map(c=>[c.id,c.nome]))},respId||"");quemSel.id="an-quem";
   /* publicação (só leitura), quando a tarefa veio de uma */
   let pub=null,resumo=null;
@@ -439,7 +442,7 @@ async function concluirAnalise(t){
   const plano=(c,texto)=>{const rows=[],cx=[],desc=[origem,texto?"Fundamento da análise: "+texto:null].filter(Boolean).join("\n\n");let passada=false;const marca=d=>{if(d&&d<hoje)passada=true;return d};
     for(const cod of c.abre){const w=WF.find(x=>x.codigo===cod),fim=fimDe(cod);if(!w||!fim)throw new Error("Falta a data de "+(w?.nome||cod)+" nesta análise");
       const et=CAD.etapas(w,fim,uf,{base:A.base}),quem=x=>x.para==="confere"?nomeConf:x.para==="revisor"?nomeRev:nomeResp;
-      for(const r of CAD.linhas(w,fim,uf,{base:A.base,comum:baseRow({}),respId,confereId,revisorId,desc})){marca(r.prazo);rows.push(r)}
+      for(const r of CAD.linhas(w,fim,uf,{base:A.base,comum:baseRow({}),respId,confereId,revisorId,revisorSubId,desc})){marca(r.prazo);rows.push(r)}
       const lin=et.filter(x=>x.grupo!=="preparo").map(x=>({d:curta(x.prazo),t:CAD.rotuloEtapa(x,w),q:quem(x)}));lin.push({d:curta(fim),t:"Prazo legal",q:"",fat:true});
       cx.push({h:"Tarefas que serão abertas — "+w.nome,dir:"prazo legal "+curta(fim),lin});
       const pp=et.filter(x=>x.grupo==="preparo");if(pp.length)cx.push({h:"Preparo — "+w.nome,dir:"corre em paralelo",lin:pp.map(x=>({d:curta(x.prazo),t:CAD.rotuloEtapa(x,w),q:quem(x)}))})}
@@ -450,7 +453,7 @@ async function concluirAnalise(t){
         descricao:`Na análise ficou decidido: embargos de declaração e, depois, ${String(wp?.nome||"recurso").toLowerCase()}. Quando chegar a intimação do julgamento dos embargos, abrir a cadeia contando da nova publicação. Enquanto não chegar, conferir os autos e reagendar esta tarefa (lembrete a cada 15 dias).\n\n`+desc}));
       tb.push({d:curta(d),t:"Aguardar o julgamento dos embargos (lembrete a cada 15 dias)",q:nomeResp})}
     if(ato.comunicar){const d0=CAD.uteis(A.base||hoje,2,uf),d=d0<hoje?hoje:d0;rows.push(baseRow({titulo:`Comunicar o cliente — ${ato.nome.toLowerCase()}${numero?" · "+numero:""}`,responsavel_id:respId,prazo:d,prazo_fatal:false,descricao:desc}));tb.push({d:curta(d),t:"Comunicar o cliente sobre "+(A.ato==="sentenca"?"a sentença":"o acórdão"),q:nomeResp})}
-    if(c.revisar){const d=CAD.uteis(hoje,1,uf);rows.push(baseRow({titulo:"Revisar decisão de não recorrer"+(numero?" — "+numero:""),responsavel_id:revisorId||respId,prazo:d,prazo_fatal:false,etapa_codigo:"revisar_nao_recorrer",descricao:desc}));tb.push({d:curta(d),t:"Revisar a decisão de não recorrer",q:nomeRev})}
+    if(c.revisar){const d=CAD.uteis(hoje,1,uf);rows.push(baseRow({titulo:"Revisar decisão de não recorrer"+(numero?" — "+numero:""),responsavel_id:CAD.revisorDe(revisorId,revisorSubId,respId)||respId,prazo:d,prazo_fatal:false,etapa_codigo:"revisar_nao_recorrer",descricao:desc}));tb.push({d:curta(d),t:"Revisar a decisão de não recorrer",q:nomeRev})}
     const fora=hip.filter(h=>!c.abre.includes(h.wf)&&h.wf!==c.planeja).map(h=>h.w.nome);
     if(fora.length)tb.push({d:"—",t:fora.join(", ")+": registrado como “não cabe”",q:"com o fundamento"});
     if(tb.length)cx.push({h:c.abre.length?"Também":"O que acontece",lin:tb});
