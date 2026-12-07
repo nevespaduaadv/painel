@@ -531,9 +531,12 @@ html = html.replace('</body>', (modo==='token' ? '' : '<script>{const _r=render;
 // Módulos da equipe: lista ordenada (a ordem importa — ficha depende de carteira/tarefas, conhecimento de documentos,
 // fechamento de docx-contrato…). Cada módulo diz a quais áreas pertence; o carregador (PP.carregarModulos) só baixa
 // os de "core" + as áreas da pessoa (admin = todas; cliente = só carteira e ficha).
+// 07/12: 'equipe' é core. É ele que tem o formulário de "Editar meus dados" (Meu perfil) e a lista usada por Ponto e Requisições;
+// carregado só para quem tinha a área Equipe, o botão não fazia nada para o resto do time. A tela Equipe continua atrás de
+// PP.temAcesso (área Equipe) e os dados, das políticas do banco.
 const MODULOS = [
   ['carteira','core','cliente'],['mencoes','core'],['tarefas','core'],['prazos','core'],['feriados','core'],['agenda','core'],['notificacoes','core'],
-  ['painel','core'],['equipe','equipe'],['pessoas','equipe'],['responsaveis','equipe'],['rh','equipe'],['dnd','core'],['ficha','core','cliente'],['acompanhamento-pj','clientes'],['fluxo','juridico'],['monitoramento-sync','juridico'],
+  ['painel','core'],['equipe','core'],['pessoas','equipe'],['responsaveis','equipe'],['rh','equipe'],['dnd','core'],['ficha','core','cliente'],['acompanhamento-pj','clientes'],['fluxo','juridico'],['monitoramento-sync','juridico'],
   ['publicacoes','juridico'],['processos','juridico'],['pastas','juridico','clientes'],['publicacoes-tratamento','juridico'],['processo-ficha','juridico','clientes'],['processo-sync','juridico','clientes'],['timesheet','core'],['autenticador','juridico','clientes','ferramentas'],['marketing','marketing'],['marketing-producao','marketing'],['ferramentas','core'],
   ['growth','growth'],['financeiro','financeiro'],['central-cobrancas','financeiro'],['financeiro-controle','financeiro'],['faturamento','financeiro'],['dossie','core'],
   ['estoque','financeiro'],['inventario','financeiro'],['perfil','core'],['avisos','core'],['ponto','core'],['requisicoes','core'],['providencias','clientes'],['config-gestao','core'],['protecao','clientes'],['chat','core'],
