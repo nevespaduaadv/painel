@@ -67,13 +67,13 @@
     const grupos = new Map(); for (const x of fonte) { const k = x.cliente_id || ""; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); }
     const ordem = [...grupos.keys()].sort((a, b) => (a ? nomeCli(a) : "~").localeCompare(b ? nomeCli(b) : "~"));
     const corpo = el("div", { style: "display:flex;flex-direction:column;gap:6px" },
-      el("p", { class: "note np-nota", style: "margin:0" }, `${M.mons} CPF/CNPJ de clientes monitorados nos tribunais. Abaixo, os processos encontrados e que ainda não estão cadastrados aqui. Cadastrar cria o processo no cliente; dispensar só tira da lista.`),
+      el("p", { class: "note np-nota", style: "margin:0" }, `${M.mons} CPF/CNPJ de clientes monitorados nos tribunais. Abaixo, os processos encontrados e que ainda não estão cadastrados aqui. Cadastrar cria o processo no cliente; dispensar só tira da lista. Em “Sem cliente identificado” ficam os que vieram pela OAB do escritório ou pelo CPF de um sócio e em que nenhuma parte tem o nome de um cliente.`),
       el("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap" }, el("b", {}, M.verDisp ? `${disp.length} dispensado(s)` : `${vivos.length} a decidir`),
         disp.length || M.verDisp ? el("button", { type: "button", class: "np-link link", onclick: () => { M.verDisp = !M.verDisp; render(); } }, M.verDisp ? "Ver os que faltam decidir" : `Ver dispensados (${disp.length})`) : null),
       ...ordem.map((k) => { const itens = grupos.get(k), aberto = M.abertos.has(k);
         return el("div", { style: "border:1px solid var(--line);border-radius:10px;padding:10px 14px" },
           el("button", { type: "button", style: "all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;font-weight:600", "aria-expanded": String(aberto), onclick: () => { aberto ? M.abertos.delete(k) : M.abertos.add(k); render(); } },
-            el("span", {}, k ? nomeCli(k) : "Sem cliente identificado (processos da OAB do escritório)"), el("span", { style: "font-weight:400;color:var(--muted)" }, `${itens.length} processo(s) ${aberto ? "▴" : "▾"}`)),
+            el("span", {}, k ? nomeCli(k) : "Sem cliente identificado"), el("span", { style: "font-weight:400;color:var(--muted)" }, `${itens.length} processo(s) ${aberto ? "▴" : "▾"}`)),
           aberto && !ro && !M.verDisp && itens.length > 1 ? acoesGrupo(k, itens) : null,
           aberto ? el("ul", { style: "list-style:none;margin:8px 0 0;padding:0" }, ...itens.map((x) => linha(x, ro))) : null); }),
       !fonte.length ? el("p", { class: "note np-nota", style: "margin:0" }, M.verDisp ? "Nenhum processo dispensado." : "Nenhum processo novo a decidir.") : null);
