@@ -416,6 +416,8 @@ function abrirPainelPub(p,{origem}={}){
   const texto=NPUI.secao("Texto",el("div",{class:"np-pub-texto"},p.texto||"(sem texto)"));
   const vz=vizinhasDe(p);const secVz=vz.length?NPUI.secao("Outras publicações deste processo por perto",listaVizinhas(p,q=>{const x=U.lista.find(y=>y.id===q.id);if(x)abrirPainelPub(x);else if(pubV3())window.PP_PUBLICACOES.abrirId(q.id);/* está em outro dia: a página vai até ela */else toast("Essa publicação está fora do período em tela. Amplie o período em Mais filtros.")})):null;
   const pe=ro?[]:[!p.providencia&&TR().modalTratar?NPUI.btn("Tratar",{variante:"pri",title:"Ler, vincular e registrar a providência",onclick:()=>TR().modalTratar(p)}):null,
+    /* 07/12 (controladoria): publicação já tratada ganha "Novo prazo" — abre a tela de prazo (tipo, cadeia, responsável, outras tarefas) sem reabrir o tratamento */
+    p.providencia&&TR().modalTratar?NPUI.btn("Novo prazo",{variante:"pri",icone:"mais",title:"Acrescentar outro prazo ou tarefa a esta publicação, sem reabrir o tratamento",onclick:()=>TR().modalTratar(p,{adicionar:true,aoRegistrar:()=>{V3.aberta=null}})}):null,
     NPUI.btn("Atribuir tarefa",{onclick:()=>atribuir(p)}),p.sem_vinculo?NPUI.btn("Vincular",{onclick:()=>vincular(p)}):null,
     p.providencia&&TR().modalHistorico?NPUI.btn("Histórico",{variante:"ghost",onclick:()=>TR().modalHistorico(p)}):null,p.providencia&&TR().reabrir?NPUI.btn("Reabrir",{variante:"ghost",onclick:()=>TR().reabrir(p)}):null,
     NPUI.btn(p.lida?"Marcar como não lida":"Marcar como lida",{variante:"ghost",onclick:()=>marcar(p,{lida:!p.lida})}),
