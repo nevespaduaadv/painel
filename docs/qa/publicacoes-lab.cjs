@@ -271,9 +271,12 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (e.s1 && e.s1.marcas[0] === 'CPF/CNPJ|np-orig,o-cpf' && e.l105 && e.l105.marcas.slice(0, 2).join() === 'DJEN|np-orig,o-djen,Portal|np-orig,o-portal') ok('processo achado pelo CPF/CNPJ do cliente: captura em laranja (CPF/CNPJ); nos demais, verde (DJEN) e azul (Portal)'); else falha('laranja: ' + JSON.stringify([e.s1 && e.s1.marcas, e.l105 && e.l105.marcas]));
     const cor = await pg.evaluate((V) => { const g = (c) => { const m = document.querySelector(V + ' .np-orig.' + c); return m ? getComputedStyle(m).color : null; }; return { leg: !!document.querySelector(V + ' .np-orig-leg'), d: g('o-djen'), p: g('o-portal'), c: g('o-cpf') }; }, V);
     if (cor.leg && cor.d && cor.p && cor.c && new Set([cor.d, cor.p, cor.c]).size === 3) ok(`três cores diferentes e legenda no pé da lista (${cor.d} · ${cor.p} · ${cor.c})`); else falha('cores: ' + JSON.stringify(cor));
-    await pg.click(V + ' .np-chipf[aria-haspopup="dialog"]'); await pg.waitForTimeout(300);
-    const ops = await pg.evaluate(() => [...document.querySelectorAll('.np-pop select')].map(x => [...x.options].map(o => o.textContent)).find(l => l.includes('Todas as origens')) || null);
-    if (ops && ops.join('|') === 'Todas as origens|Diário de Justiça (DJEN)|Portal do tribunal|CPF/CNPJ do cliente') ok('"Mais filtros" filtra por origem: ' + ops.slice(1).join(' · ')); else falha('filtro de origem: ' + JSON.stringify(ops));
+    /* 06/12: a origem saiu de "Mais filtros" e virou alternância à vista (Todas | DJEN | Portal | CPF/CNPJ) */
+    const lerO = () => pg.evaluate((V) => ({ ops: [...document.querySelectorAll(V + ' .np-pub-orig button')].map(x => x.textContent.replace(/ \(\d+\)$/, '') + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')), n: document.querySelectorAll(V + ' li.np-it').length, marcas: [...document.querySelectorAll(V + ' li.np-it')].map(li => [...li.querySelectorAll('.np-orig')].map(m => m.textContent.trim()).join('+')) }), V);
+    const o0 = await lerO(); await pg.click(V + ' .np-pub-orig button >> nth=1'); await pg.waitForTimeout(400); const oD = await lerO();
+    await pg.click(V + ' .np-pub-orig button >> nth=2'); await pg.waitForTimeout(400); const oP = await lerO(); await pg.click(V + ' .np-pub-orig button >> nth=0'); await pg.waitForTimeout(400); const oT = await lerO();
+    const ops = o0.ops;
+    if (ops.join('|') === 'Todas*|DJEN|Portal|CPF/CNPJ' && oD.n > 0 && oD.n < o0.n && oD.marcas.every(m => /DJEN/.test(m)) && oP.n > 0 && oP.n < o0.n && oP.marcas.every(m => /Portal/.test(m)) && oT.n === o0.n) ok(`origem à vista na barra do dia: ${ops.join(' · ').replace('*', '')}; DJEN mostra ${oD.n}, Portal mostra ${oP.n}, Todas volta a ${oT.n}`); else falha('filtro de origem: ' + JSON.stringify([o0, oD, oP, oT]));
     await ctx.close(); }
   // 04/12 (parecer, item 2.3): a mesma intimação pelo portal e pelo Diário — marca de possível repetição, filtro e atalho no tratamento
   { const { ctx, pg, erros } = await abrir(b, { sync: true, ativo: true });
