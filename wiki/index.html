@@ -391,6 +391,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Histórico do processo ao tratar a publicação</b> (07/12): na tela ${ui('Tratar publicação')}, logo acima do texto, aparece o histórico daquele processo: tarefas abertas e concluídas (com data, situação e responsável) e as anotações da equipe. Serve para ver de relance se o ato já foi atendido. Cada tarefa abre em outra aba.</li>
 <li><b>Revisão de peças com o líder jurídico</b> (07/12): as etapas “Revisar a peça” e “Confirmar os ajustes” das cadeias de prazo passam ao Dr. Luiz Carlos. Quando a peça for dele, a revisão vai para a Dra. Maria Júlia: ninguém revisa a própria peça.</li>
 <li><b>Editar meus dados para toda a equipe</b> (07/12): em ${ir('perfil','Meu perfil')}, o botão ${ui('Editar meus dados')} agora abre para todas as pessoas. Antes só abria para a administração e para quem tinha a área Equipe. Cada um altera nome, apelido, e-mail, telefone, WhatsApp, cidade, aniversário, LinkedIn, texto “Sobre”, resumo diário e agenda Google. Cargo, núcleo, frente, admissão, OAB e responsabilidades continuam com a administração.</li>
 <li><b>Peças de 15 dias com revisão</b> (04/12): contestação, réplica, contrarrazões, embargos à execução, embargos monitórios, manifestação, impugnação ao cumprimento, provas, emenda à inicial, alegações finais, laudo e exceção de pré-executividade passam a ter as etapas de revisão, como os recursos. Ver ${ir('f-cadeia','Cadeia de prazo')}.</li>
@@ -817,6 +818,7 @@ ${tabela(['Marca','De onde veio'],[
  [tag('Portal','i'),'Azul. Capturada direto no portal do tribunal, pelo monitoramento da OAB.'],
  [tag('CPF/CNPJ','a'),'Laranja. Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente.']])}
 ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
+${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. É só consulta: nada é gravado.')}
 ${nota('A análise das publicações é feita sempre nesta aba. Publicação nova não gera tarefa na lista de ninguém: quem analisa abre a página do dia, trata cada uma e, se houver prazo, a tarefa nasce no tratamento.')}
 <h2>Uma página por dia</h2>
 <p>A lista mostra <b>um dia por vez</b>: as publicações que <b>chegaram ao sistema</b> naquele dia. A data de disponibilização no Diário continua em cada linha. A tela abre no dia de hoje.</p>

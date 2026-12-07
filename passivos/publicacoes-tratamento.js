@@ -43,19 +43,55 @@
        da publicação, e os prazos que ele sugere, junto da decisão. É só apoio: nada vem marcado, nenhum prazo vira fatal sozinho, e “Usar” apenas
        preenche a data e o título para quem trata conferir. A conferência formal do prazo sugerido continua onde sempre esteve (Ver detalhes). */
     const caixaSync = el("div", { class: "np-tp-sync", hidden: "" }), sugBox = el("div", { class: "np-tp-sug", hidden: "" });
+    /* 07/12 (sócia): histórico do processo junto da intimação — as tarefas (abertas e concluídas) e as anotações da equipe naquele processo,
+       para ver de relance se o ato já foi atendido antes de tratar. Só leitura: nada é gravado. Cada tarefa abre em outra aba, para não
+       perder o que já foi preenchido aqui. Consulta feita a cada abertura (v_tarefas e v_dossie), sem guardar entre uma e outra. */
+    const histBox = el("details", { class: "np-tp-hist", hidden: "" }); let histPid = null, histTudo = false, histDados = null;
+    const histDesenha = () => { const h = histDados; if (!h) return; const pl = (n, um, mais) => n + " " + (n === 1 ? um : mais);
+      const hoje = (() => { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; })();
+      const dma = (iso) => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(2, 4) : "—", dmaTs = (ts) => ts ? new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—";
+      const abertas = h.tarefas.filter((x) => x.status !== "concluida"), concl = h.tarefas.filter((x) => x.status === "concluida").sort((x, y) => String(y.concluida_em || "").localeCompare(String(x.concluida_em || "")));
+      const partes = [abertas.length ? pl(abertas.length, "tarefa aberta", "tarefas abertas") : null, concl.length ? pl(concl.length, "concluída", "concluídas") : null, h.notas.length ? pl(h.notas.length, "anotação", "anotações") : null].filter(Boolean);
+      const cab = el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, partes.length ? partes.join(" · ") : "sem tarefas nem anotações"));
+      if (!partes.length) { histBox.open = false; histBox.replaceChildren(cab, el("div", { class: "np-tp-h-c" }, el("div", { class: "np-tp-nota" }, "Nenhuma tarefa e nenhuma anotação registradas neste processo."))); return; }
+      const linhaT = (x) => { const ab = x.status !== "concluida", atras = ab && x.prazo && x.prazo < hoje;
+        return el("a", { class: "np-tp-h-l", href: "#tarefas/" + x.id, target: "_blank", rel: "noopener", title: "Abrir a tarefa em outra aba" },
+          el("span", { class: "d" }, ab ? (x.prazo ? dma(x.prazo) : "sem prazo") : dmaTs(x.concluida_em), ab && x.prazo && x.hora ? el("small", {}, String(x.hora).slice(0, 5)) : null),
+          el("span", { class: "t" }, x.titulo || "Tarefa"),
+          el("span", { class: "dir" }, String(x.publicacao_id ?? "") === String(p.id) ? el("span", { class: "s info" }, "desta publicação") : null, ab && x.prazo_fatal ? el("span", { class: "s crit" }, "fatal") : null,
+            el("span", { class: "s" + (atras ? " late" : ab ? "" : " ok") }, ab ? (atras ? "atrasada" : x.status === "em_andamento" ? "fazendo" : "aberta") : "concluída"),
+            el("span", { class: "q" }, (ab ? x.responsavel_nome : (x.concluida_por_nome || x.responsavel_nome)) || "sem responsável"))); };
+      const linhaN = (n) => { const txt = el("p", {}, String(n.texto || "").trim()); const li = el("div", { class: "np-tp-h-n" }, el("span", { class: "d" }, dmaTs(n.quando) + (n.autor ? " · " + n.autor : "")), txt); txt.onclick = () => li.classList.toggle("ab"); txt.title = "Clique para ver o texto inteiro"; return li; };
+      const LT = 3, LN = 3; const tVis = histTudo ? [...abertas, ...concl] : [...abertas, ...concl.slice(0, LT)], nVis = histTudo ? h.notas : h.notas.slice(0, LN); const resto = (h.tarefas.length - tVis.length) + (h.notas.length - nVis.length);
+      const corpo = el("div", { class: "np-tp-h-c" },
+        h.tarefas.length ? el("div", { class: "np-tp-h-r" }, "Prazos e tarefas") : null, ...tVis.map(linhaT),
+        h.notas.length ? el("div", { class: "np-tp-h-r" }, "Anotações da equipe") : null, ...nVis.map(linhaN),
+        el("div", { class: "np-tp-h-f" }, resto > 0 || histTudo ? el("button", { type: "button", class: "lnk", onclick: () => { histTudo = !histTudo; histDesenha(); } }, histTudo ? "Mostrar menos" : `Mostrar tudo (mais ${resto})`) : null,
+          el("a", { class: "lnk", href: "#processos/" + histPid, target: "_blank", rel: "noopener" }, "↗ abrir o processo")));
+      histBox.replaceChildren(cab, corpo); };
+    const histCarregar = async () => { const pid = p.processo_id || (E.vinc && E.vinc.tipo === "proc" ? E.vinc.id : null);
+      if (!pid) { histPid = null; histDados = null; histBox.hidden = true; return; }
+      if (histPid === pid) return; histPid = pid; histDados = null; histTudo = false; histBox.hidden = false; histBox.open = false;
+      histBox.replaceChildren(el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, "carregando…")));
+      try { const [t, r] = await Promise.all([
+          SB.from("v_tarefas").select("id,numero,titulo,status,prazo,hora,prazo_fatal,concluida_em,responsavel_nome,concluida_por_nome,publicacao_id").eq("processo_id", pid).neq("status", "cancelada").order("prazo", { ascending: true, nullsFirst: false }).limit(300),
+          SB.from("v_dossie").select("quando,autor,texto").eq("processo_id", pid).eq("origem", "registro").order("quando", { ascending: false }).limit(100)]);
+        if (t.error || r.error) throw (t.error || r.error); if (histPid !== pid) return;
+        histDados = { tarefas: (t.data || []).filter((x) => !/^Analisar publicação/i.test(x.titulo || "")), notas: (r.data || []).filter((n) => String(n.texto || "").trim()) }; histBox.open = histDados.tarefas.length + histDados.notas.length > 0; histDesenha(); }
+      catch (e) { console.warn("histórico do processo", e); if (histPid !== pid) return; histPid = null; histBox.replaceChildren(el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, "não foi possível carregar"))); } };
     const pub = el("section", { class: "np-tp-pub", "aria-label": "Publicação" },
       el("div", { class: "np-tp-num" }, p.numero_processo || "sem número"),
       el("div", { class: "np-tp-meta" }, [p.tribunal, p.orgao, p.tipo_comunicacao, p.tipo_documento, p.classe].filter(Boolean).join(" · ")),
       el("div", { class: "np-tp-fichas" }, el("span", { class: "np-tp-m" }, "disponibilizada " + fmtD2(p.data_disponibilizacao)), p.prazo_tratamento ? el("span", { class: "np-tp-m" + (d != null && d <= 0 ? " late" : "") }, "tratar até " + fmtD2(p.prazo_tratamento)) : null, p.link ? el("a", { href: p.link, target: "_blank", rel: "noopener", class: "lnk" }, "↗ abrir no tribunal") : null),
       p.cliente_nome ? el("div", { class: "np-tp-meta" }, "Cliente: ", el("b", {}, p.cliente_nome)) : null,
-      (p.destinatarios || []).length ? el("div", { class: "np-tp-meta" }, "Partes: " + p.destinatarios.map((x) => x.nome + (x.polo ? ` (${x.polo})` : "")).join(" · ")) : null, caixaSync, teor);
+      (p.destinatarios || []).length ? el("div", { class: "np-tp-meta" }, "Partes: " + p.destinatarios.map((x) => x.nome + (x.polo ? ` (${x.polo})` : "")).join(" · ")) : null, caixaSync, histBox, teor);
     // ----- 1. processo (só quando falta) -----
     const E = { vinc: null, prov: p.providencia || null, dataManual: false };
     let passoProc = null;
     if (!p.processo_id) {
       const caixa = el("div", { class: "np-tp-vinc" });
       const rotVinc = (v) => v.tipo === "proc" ? (() => { const x = procs.find((y) => y.id === v.id); return `${x?.numero_cnj || "processo s/ nº"} · ${nomeCli(x?.cliente_id)}`; })() : `novo processo em ${nomeCli(v.id)}`;
-      const desenha = (modo) => {
+      const desenha = (modo) => { histCarregar();
         if (E.vinc) { caixa.replaceChildren(el("span", { class: "ok" }, "Vinculado a ", el("b", {}, rotVinc(E.vinc))), el("button", { type: "button", class: "lnk", onclick: () => { E.vinc = null; desenha(); } }, "desfazer")); return; }
         if (modo !== "busca" && p.cliente_sugerido_id) { const meus = procs.filter((x) => x.cliente_id === p.cliente_sugerido_id); const v = meus.length === 1 ? { tipo: "proc", id: meus[0].id } : { tipo: "cli", id: p.cliente_sugerido_id };
           caixa.replaceChildren(el("span", {}, "Parece ser de ", el("b", {}, p.cliente_sugerido_nome || nomeCli(p.cliente_sugerido_id))), el("button", { type: "button", class: "btn sm primary", onclick: () => { E.vinc = v; desenha(); } }, "Confirmar"), el("button", { type: "button", class: "btn sm", onclick: () => desenha("busca") }, "Escolher outro"), el("span", { class: "np-tp-nota" }, "ou deixe sem vínculo")); return; }
@@ -325,7 +361,7 @@
     }, typeof opts.detalhes === "function" ? el("button", { class: "btn", type: "button", title: "Situação, prazos sugeridos, fontes e histórico", onclick: () => { $("#modalHost").replaceChildren(); opts.detalhes(); } }, "Ver detalhes e histórico") : null);
     const host = $("#modalHost"); btnSalvar = host?.querySelector(".np-f-salvar") || host?.querySelector("button.btn.primary");
     const card = host?.querySelector(".card.np-modal-v3") || host?.querySelector(".modal > .card"); if (card) { card.classList.add("np-modal-wide", "np-tp-card"); if (!card.classList.contains("np-modal-v3")) card.style.maxWidth = "1080px"; }
-    ajustar();
+    ajustar(); histCarregar();
     if (!p.lida) SB.from("publicacoes").update({ lida: true }).eq("id", p.id).then(() => { p.lida = true; });
   }
   async function reabrir(p) { if (!confirm("Reabrir o tratamento desta publicação?")) return; const { error } = await SB.rpc("publicacao_reabrir", { p_id: p.id }); if (error) toast(error.message); else { toast("Reaberta"); recarregar(); } }

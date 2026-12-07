@@ -36,6 +36,22 @@ const PRAZOS = [
   { id: 13, publicacao_id: 105, origem: 'sync', rotulo: 'Apelação (15 dias)', data_sugerida: dia(14), estado: 'corrigido', data_conferida: dia(12), fatal: true, conferido_por: 'u-outra', revisao_pendente: true, revisao_motivo: 'prazo fatal', conferido_por_nome: 'Ana Teste', conferido_em: new Date().toISOString(), observacao: 'Feriado local conferido nos autos.', tarefa_id: 't-105' },
 ];
 const REL = [{ mes: '2026-11', tratada_por_nome: 'Ana Teste', publicacoes: 5, tratadas: 1, tempestivas: 1, pendentes_vencidas: 1, gerou_prazo: 1, nada_a_fazer: 0, duplicidade: 0, encaminhadas: 0, media_dias_para_tratar: 1 }];
+/* 07/12: histórico do processo na tela Tratar — tarefas e anotações fictícias do processo p1 */
+const HIST_T = [
+  { id: '11111111-1111-4111-8111-111111111101', numero: 501, titulo: 'Audiência de Conciliação', status: 'aberta', prazo: dia(-3), hora: '14:00:00', prazo_fatal: true, concluida_em: null, responsavel_nome: 'Nara Teste', concluida_por_nome: null, publicacao_id: null },
+  { id: '11111111-1111-4111-8111-111111111102', numero: 502, titulo: 'Agravo de instrumento — confeccionar e enviar para revisão', status: 'em_andamento', prazo: dia(9), hora: null, prazo_fatal: false, concluida_em: null, responsavel_nome: 'Caio Teste', concluida_por_nome: null, publicacao_id: -1 },
+  { id: '11111111-1111-4111-8111-111111111103', numero: 480, titulo: 'Réplica — protocolar', status: 'concluida', prazo: dia(-40), hora: null, prazo_fatal: true, concluida_em: new Date(Date.now() - 41 * 864e5).toISOString(), responsavel_nome: 'Caio Teste', concluida_por_nome: 'Caio Teste', publicacao_id: null },
+  { id: '11111111-1111-4111-8111-111111111104', numero: 470, titulo: 'Relembrar cliente da audiência', status: 'concluida', prazo: dia(-60), hora: null, prazo_fatal: false, concluida_em: new Date(Date.now() - 60 * 864e5).toISOString(), responsavel_nome: 'Nara Teste', concluida_por_nome: 'Ana Teste', publicacao_id: null },
+  { id: '11111111-1111-4111-8111-111111111105', numero: 460, titulo: 'Contestação — protocolar', status: 'concluida', prazo: dia(-90), hora: null, prazo_fatal: true, concluida_em: new Date(Date.now() - 92 * 864e5).toISOString(), responsavel_nome: 'Caio Teste', concluida_por_nome: 'Caio Teste', publicacao_id: null },
+  { id: '11111111-1111-4111-8111-111111111106', numero: 450, titulo: 'Juntar procuração', status: 'concluida', prazo: dia(-120), hora: null, prazo_fatal: false, concluida_em: new Date(Date.now() - 121 * 864e5).toISOString(), responsavel_nome: 'Nara Teste', concluida_por_nome: 'Nara Teste', publicacao_id: null },
+  { id: '11111111-1111-4111-8111-111111111107', numero: 440, titulo: 'Analisar publicação: Despacho · 1000001-11.2026.8.26.0196', status: 'concluida', prazo: dia(-30), hora: null, prazo_fatal: false, concluida_em: new Date(Date.now() - 30 * 864e5).toISOString(), responsavel_nome: 'Ana Teste', concluida_por_nome: 'Ana Teste', publicacao_id: 101 },
+];
+const HIST_N = [
+  { quando: new Date(Date.now() - 41 * 864e5).toISOString(), autor: 'Caio Teste', texto: 'Réplica protocolada.' },
+  { quando: new Date(Date.now() - 55 * 864e5).toISOString(), autor: 'Caio Teste', texto: 'Réplica/impugnação à contestação — fica a parte autora intimada para, no prazo de 15 (quinze) dias úteis, manifestar-se sobre a contestação e documentos juntados pela parte ré, em mov. 72.1. '.repeat(3) },
+  { quando: new Date(Date.now() - 92 * 864e5).toISOString(), autor: 'Ana Teste', texto: 'Contestação conferida e protocolada.' },
+  { quando: new Date(Date.now() - 121 * 864e5).toISOString(), autor: null, texto: 'Procuração juntada aos autos.' },
+];
 const V = '#view-publicacoes';
 async function abrir(b, o = {}) {
   const r = await contexto(b, { hash: '#publicacoes', ...o, escrita: (m, p, c) => (o.escrita && o.escrita(m, p, c)) || (/rpc\/pode_conferir_prazo/.test(p) ? { status: 200, body: !o.semAtribuicao } : null) });
@@ -48,8 +64,10 @@ async function abrir(b, o = {}) {
     for (const c of sp.getAll('created_at')) { const m = /^(gte|lt)\.(.+)$/.exec(c); if (!m) continue; const t = new Date(m[2]).getTime(); l = l.filter((x) => m[1] === 'gte' ? new Date(x.created_at).getTime() >= t : new Date(x.created_at).getTime() < t); }
     if (sp.get('providencia') === 'is.null') l = l.filter((x) => !x.providencia); if (sp.get('ignorada') === 'eq.false') l = l.filter((x) => !x.ignorada);
     const mi = /^eq\.(-?\d+)$/.exec(sp.get('id') || ''); if (mi) l = l.filter((x) => String(x.id) === mi[1]); return l; };
-  await r.ctx.route(/supabase\.co\/rest\/v1\/(v_publicacoes|integracoes|publicacao_fontes|publicacao_prazos|publicacao_historico|sync_encontrados)/, (rota) => {
+  await r.ctx.route(/supabase\.co\/rest\/v1\/(v_publicacoes|integracoes|publicacao_fontes|publicacao_prazos|publicacao_historico|sync_encontrados|v_tarefas|v_dossie)/, (rota) => {
     const u = new URL(rota.request().url()); const p = u.pathname; if (rota.request().method() !== 'GET') return rota.fallback();
+    /* 07/12: histórico do processo (só as consultas filtradas por processo; as demais seguem para o mock geral) */
+    if (p.startsWith('/rest/v1/v_tarefas') || p.startsWith('/rest/v1/v_dossie')) { const pid = /^eq\.(.+)$/.exec(u.searchParams.get('processo_id') || '')?.[1]; if (!pid) return rota.fallback(); if (o.histErro) return json(rota, { message: 'falha fictícia' }, 500); r.histPedidos = (r.histPedidos || []).concat(p.slice(9) + ':' + pid + ':' + (u.searchParams.get('status') || u.searchParams.get('origem') || '')); return json(rota, o.hist && pid === 'p1' ? (p.startsWith('/rest/v1/v_tarefas') ? HIST_T : HIST_N) : []); }
     if (p.startsWith('/rest/v1/v_publicacoes_resumo')) return json(rota, { ultimos_7d: 4, nao_lidas: 1, sem_vinculo: 1, ultima_busca: new Date().toISOString(), erros_recentes: 0, total: lista.length, ultima_data: dia(-1) });
     if (p.startsWith('/rest/v1/v_publicacoes_tempestividade')) return json(rota, REL);
     if (p.startsWith('/rest/v1/v_publicacoes')) { if (falhar > 0) { falhar--; return json(rota, { message: 'falha fictícia' }, 500); } return json(rota, filtrar(u)); }
@@ -150,6 +168,38 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (p && !p.todosBotoes.some(x => /Tratar|Atribuir|Confirmar|Vincular|Marcar/.test(x))) ok('só leitura: painel sem ações'); else falha('só leitura: ' + JSON.stringify(p && p.todosBotoes));
     if (!erros.length) ok('sem erro de script'); else falha('erros: ' + JSON.stringify(erros.slice(0, 3)));
     await ctx.close(); }
+  { /* 07/12: histórico do processo na tela Tratar — tarefas e anotações já feitas, só leitura */
+    const r0 = await abrir(b, { sync: true, hist: true }); const { ctx, pg, erros, escritas } = r0; const n0 = escritas.length;
+    await pg.evaluate(() => window.PP_PUB_TRAT.modalTratar(window.PP_PUBLICACOES.lista().find(x => String(x.id) === '-1'))); await pg.waitForTimeout(1100);
+    const ler = () => pg.evaluate(() => { const c = document.querySelector('#modalHost .modal .card'); const h = c.querySelector('.np-tp-hist'); const vis = (e) => !!e && !e.hidden && e.getClientRects().length > 0;
+      return { vis: vis(h), aberto: !!h?.open, cab: h?.querySelector('summary')?.textContent || '', tarefas: [...(h?.querySelectorAll('.np-tp-h-l') || [])].map(a => ({ t: a.querySelector('.t').textContent, d: a.querySelector('.d').textContent, dir: a.querySelector('.dir').textContent, href: a.getAttribute('href'), alvo: a.target })), notas: [...(h?.querySelectorAll('.np-tp-h-n') || [])].map(n => n.textContent.slice(0, 60)), rod: [...(h?.querySelectorAll('.np-tp-h-f .lnk') || [])].map(x => x.textContent), antesDoTeor: !!h && !!(h.compareDocumentPosition(c.querySelector('.np-tp-teor')) & Node.DOCUMENT_POSITION_FOLLOWING), sx: c.scrollWidth > c.clientWidth + 1, txt: h?.textContent || '' }; });
+    const h1 = await ler();
+    if (h1.vis && h1.aberto && /2 tarefas abertas · 4 concluídas · 4 anotações/.test(h1.cab) && h1.antesDoTeor) ok('histórico do processo: aparece aberto, antes do teor, com a contagem (2 abertas · 4 concluídas · 4 anotações)'); else falha('histórico (cabeçalho): ' + JSON.stringify({ vis: h1.vis, aberto: h1.aberto, cab: h1.cab, antes: h1.antesDoTeor }));
+    if (h1.tarefas.length === 5 && /Audiência de Conciliação/.test(h1.tarefas[0].t) && /fatal/.test(h1.tarefas[0].dir) && /atrasada/.test(h1.tarefas[0].dir) && /Nara Teste/.test(h1.tarefas[0].dir) && /14:00/.test(h1.tarefas[0].d) && /desta publicação/.test(h1.tarefas[1].dir) && /fazendo/.test(h1.tarefas[1].dir) && /Réplica — protocolar/.test(h1.tarefas[2].t) && /concluída/.test(h1.tarefas[2].dir) && !/fatal/.test(h1.tarefas[2].dir)) ok('histórico: abertas primeiro (atrasada, fatal, hora e responsável), marca “desta publicação”, depois as 3 concluídas mais recentes'); else falha('histórico (tarefas): ' + JSON.stringify(h1.tarefas));
+    if (h1.tarefas.every(t => /^#tarefas\/[0-9a-f-]{36}$/.test(t.href) && t.alvo === '_blank') && !/Analisar publicação/.test(h1.txt)) ok('histórico: cada tarefa abre em outra aba pelo link direto; tarefas antigas “Analisar publicação” não aparecem'); else falha('histórico (links): ' + JSON.stringify(h1.tarefas.map(t => t.href)));
+    if (h1.notas.length === 3 && /Caio Teste/.test(h1.notas[0]) && /Réplica protocolada/.test(h1.notas[0]) && h1.rod.some(x => /Mostrar tudo \(mais 2\)/.test(x)) && h1.rod.some(x => /abrir o processo/.test(x))) ok('histórico: 3 anotações mais recentes com data e autor; “Mostrar tudo (mais 2)” e atalho para o processo'); else falha('histórico (anotações): ' + JSON.stringify({ n: h1.notas, rod: h1.rod }));
+    await pg.screenshot({ path: path.join(OUT, 'publicacoes-1440-light-tratar-historico.png') });
+    await pg.click('#modalHost .np-tp-h-f button.lnk'); await pg.waitForTimeout(250); const h2 = await ler();
+    if (h2.tarefas.length === 6 && h2.notas.length === 4 && h2.rod.some(x => /Mostrar menos/.test(x)) && !h2.sx && !/null|undefined/.test(h2.txt)) ok('histórico: “Mostrar tudo” traz as 6 tarefas e as 4 anotações; sem rolagem lateral nem null/undefined'); else falha('histórico (tudo): ' + JSON.stringify({ t: h2.tarefas.length, n: h2.notas.length, rod: h2.rod, sx: h2.sx }));
+    if (escritas.length === n0 + escritas.slice(n0).filter(x => /publicacoes/.test(x)).length && (r0.histPedidos || []).some(x => /^v_tarefas:p1:neq\.cancelada$/.test(x)) && (r0.histPedidos || []).some(x => /^v_dossie:p1:eq\.registro$/.test(x))) ok('histórico: só consulta (tarefas não canceladas e anotações do processo); nada é gravado além de marcar a publicação como lida'); else falha('histórico (consultas): ' + JSON.stringify({ ped: r0.histPedidos, esc: escritas.slice(n0) }));
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(300); const h3 = await ler();
+    if (h3.vis && !h3.sx && await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)) ok('histórico em 390 px: sem rolagem lateral'); else falha('histórico 390: ' + JSON.stringify({ vis: h3.vis, sx: h3.sx }));
+    await pg.screenshot({ path: path.join(OUT, 'publicacoes-390-light-tratar-historico.png') });
+    if (!erros.length) ok('histórico: sem erro de script'); else falha('histórico erros: ' + JSON.stringify(erros.slice(0, 3)));
+    await ctx.close();
+    // processo sem histórico → uma linha fechada; publicação sem processo → bloco oculto; falha na consulta → aviso, sem travar a tela
+    const r1 = await abrir(b, { sync: true });
+    await r1.pg.evaluate(() => window.PP_PUB_TRAT.modalTratar(window.PP_PUBLICACOES.lista().find(x => String(x.id) === '-1'))); await r1.pg.waitForTimeout(900);
+    const v1 = await r1.pg.evaluate(() => { const h = document.querySelector('#modalHost .np-tp-hist'); return { vis: !!h && !h.hidden, aberto: h?.open, cab: h?.querySelector('summary')?.textContent || '' }; });
+    await r1.pg.evaluate(() => { document.querySelector('#modalHost').replaceChildren(); window.PP_PUB_TRAT.modalTratar(window.PP_PUBLICACOES.lista().find(x => String(x.id) === '102')); }); await r1.pg.waitForTimeout(900);
+    const v2 = await r1.pg.evaluate(() => { const h = document.querySelector('#modalHost .np-tp-hist'); return { existe: !!h, oculto: !!h?.hidden }; });
+    if (v1.vis && !v1.aberto && /sem tarefas nem anotações/.test(v1.cab) && v2.existe && v2.oculto) ok('histórico: processo sem registros → linha “sem tarefas nem anotações”; publicação sem processo → bloco não aparece'); else falha('histórico (vazio/sem processo): ' + JSON.stringify({ v1, v2 }));
+    await r1.ctx.close();
+    const r2 = await abrir(b, { sync: true, histErro: true });
+    await r2.pg.evaluate(() => window.PP_PUB_TRAT.modalTratar(window.PP_PUBLICACOES.lista().find(x => String(x.id) === '-1'))); await r2.pg.waitForTimeout(900);
+    const v3 = await r2.pg.evaluate(() => { const c = document.querySelector('#modalHost .modal .card'); const h = c.querySelector('.np-tp-hist'); return { cab: h?.querySelector('summary')?.textContent || '', seg: c.querySelectorAll('.np-tp-seg button').length, teor: !!c.querySelector('.np-tp-teor')?.textContent }; });
+    if (/não foi possível carregar/.test(v3.cab) && v3.seg > 0 && v3.teor) ok('histórico: se a consulta falha, avisa no próprio bloco e a tela de tratamento segue utilizável'); else falha('histórico (erro): ' + JSON.stringify(v3));
+    await r2.ctx.close(); }
   { /* 26/11: a tela Tratar mostra a leitura do Sync (resumo + prazos sugeridos); nada vem marcado e “Usar” só preenche */
     const { ctx, pg, erros, escritas } = await abrir(b, { sync: true });
     await pg.evaluate(() => window.PP_PUB_TRAT.modalTratar(window.PP_PUBLICACOES.lista().find(x => String(x.id) === '-1'))); await pg.waitForTimeout(900);
