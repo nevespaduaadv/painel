@@ -775,7 +775,7 @@ ${shot('processos',['Processos ativos.','Por tribunal.','Por fase processual.','
 <p>A lista mostra 40 processos por página. Clique no número para abrir a página do processo.</p>
 <h2>A página do processo</h2>
 ${shot('processo',['Voltar para Processos.','Cliente e pasta.','Número do processo.','Ação e parte contrária.','Novo prazo ou tarefa: algo que alguém precisa fazer, com data.','Anotar atuação: o que o escritório fez (ligação, reunião, peça, horas, anexos).','Abrir no cliente.','Próximo prazo do processo. Clique no nome para abrir a tarefa.','Publicações a tratar.','Responsável.','Editar cadastro: número, vara, parte, responsável, situação.','Mais dados: assunto, advogado contrário, comarca, nota de importação e processos relacionados.'],'Página do processo')}
-<p>O topo responde o que precisa ser feito: o próximo prazo, as publicações a tratar e quem responde pelo processo. A tarefa de analisar publicação não conta como prazo do processo.</p>
+<p>O topo responde o que precisa ser feito: o próximo prazo, as publicações a tratar e quem responde pelo processo. As publicações são analisadas na aba Publicações e não geram tarefa.</p>
 ${tabela(['Botão','Para que serve','Onde aparece depois'],[
  [ui('Prazo ou tarefa'),'Algo que alguém precisa fazer, com data.','Tarefas e prazos, Agenda e sino do responsável.'],
  [ui('Anotar atuação'),'O que o escritório fez: ligação, reunião, peça, horas, anexos.','Trabalho do escritório e Dossiê do cliente.'],
@@ -815,12 +815,13 @@ ${tabela(['Marca','De onde veio'],[
  [tag('Portal','i'),'Azul. Capturada direto no portal do tribunal, pelo monitoramento da OAB.'],
  [tag('CPF/CNPJ','a'),'Laranja. Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente.']])}
 ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
+${nota('A análise das publicações é feita sempre nesta aba. Publicação nova não gera tarefa na lista de ninguém: quem analisa abre a página do dia, trata cada uma e, se houver prazo, a tarefa nasce no tratamento.')}
 <h2>Uma página por dia</h2>
 <p>A lista mostra <b>um dia por vez</b>: as publicações que <b>chegaram ao sistema</b> naquele dia. A data de disponibilização no Diário continua em cada linha. A tela abre no dia de hoje.</p>
 ${passos(['Use as setas para ir ao dia anterior ou ao seguinte que tem publicações. O campo de data leva direto a um dia.','A faixa '+ui('A analisar em outros dias')+' mostra os dias que ainda têm publicação sem providência. Clique no dia para abrir.',ui('Todas as pendentes')+' junta, numa lista só, tudo o que falta analisar, de qualquer dia.'])}
 ${nota('Abrir uma publicação a partir de uma tarefa leva a página ao dia em que ela chegou.')}
 <h2>Intimação no portal, sem publicação no Diário</h2>
-<p>Alguns tribunais intimam pelo próprio portal (Projudi, eproc) e nada sai no Diário. Duas vezes por dia o sistema lê os movimentos dos processos monitorados e, quando encontra intimação ou citação sem publicação correspondente, cria uma entrada com o tipo <b>Intimação no portal</b> e a tarefa de análise.</p>
+<p>Alguns tribunais intimam pelo próprio portal (Projudi, eproc) e nada sai no Diário. Duas vezes por dia o sistema lê os movimentos dos processos monitorados e, quando encontra intimação ou citação sem publicação correspondente, cria uma entrada com o tipo <b>Intimação no portal</b>, que aparece na página do dia em que chegou.</p>
 ${nota('O sistema não lê o teor: abra o processo no portal para ler e conferir o prazo. Em alguns tribunais, abrir a intimação registra a ciência e inicia a contagem.')}
 <h2>Mais ações</h2>
 ${dupla(shot('publicacoes-acoes',[],'Menu ⋮ das Publicações'),`<div><ul><li>${ui('Ver integrações')} — situação das buscas.</li><li>${ui('Exportar CSV (lista filtrada)')}.</li><li>${ui('Dar ciência em lote…')} — para publicações que não exigem providência.</li></ul></div>`)}
