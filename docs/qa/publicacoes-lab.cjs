@@ -40,12 +40,19 @@ const V = '#view-publicacoes';
 async function abrir(b, o = {}) {
   const r = await contexto(b, { hash: '#publicacoes', ...o, escrita: (m, p, c) => (o.escrita && o.escrita(m, p, c)) || (/rpc\/pode_conferir_prazo/.test(p) ? { status: 200, body: !o.semAtribuicao } : null) });
   const json = (rota, corpo, status = 200) => rota.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'content-range': '0-0/0' }, body: JSON.stringify(corpo) });
-  let falhar = o.erro || 0; const lista = o.vazio ? [] : o.sync ? [...PUB_SYNC, ...PUB] : PUB;
+  /* 06/12: a lista é uma página por DIA DE CHEGADA (created_at). Por padrão tudo "chegou hoje" (os cenários antigos seguem vendo a lista inteira);
+     com o.porDia as fixtures se espalham: 102 e 105 hoje, 101 há 2 dias, 103 e 104 há 5 dias. O mock passa a respeitar os filtros da consulta. */
+  const CHEGADA = { 101: -2, 103: -5, 104: -5 }; const chegou = (x) => dia(o.porDia ? (CHEGADA[x.id] || 0) : 0) + 'T15:00:00Z';
+  let falhar = o.erro || 0; const lista = (o.vazio ? [] : o.sync ? [...PUB_SYNC, ...PUB] : PUB).map((x) => ({ ...x, created_at: chegou(x) }));
+  const filtrar = (u) => { let l = lista; const sp = u.searchParams;
+    for (const c of sp.getAll('created_at')) { const m = /^(gte|lt)\.(.+)$/.exec(c); if (!m) continue; const t = new Date(m[2]).getTime(); l = l.filter((x) => m[1] === 'gte' ? new Date(x.created_at).getTime() >= t : new Date(x.created_at).getTime() < t); }
+    if (sp.get('providencia') === 'is.null') l = l.filter((x) => !x.providencia); if (sp.get('ignorada') === 'eq.false') l = l.filter((x) => !x.ignorada);
+    const mi = /^eq\.(-?\d+)$/.exec(sp.get('id') || ''); if (mi) l = l.filter((x) => String(x.id) === mi[1]); return l; };
   await r.ctx.route(/supabase\.co\/rest\/v1\/(v_publicacoes|integracoes|publicacao_fontes|publicacao_prazos|publicacao_historico|sync_encontrados)/, (rota) => {
     const u = new URL(rota.request().url()); const p = u.pathname; if (rota.request().method() !== 'GET') return rota.fallback();
     if (p.startsWith('/rest/v1/v_publicacoes_resumo')) return json(rota, { ultimos_7d: 4, nao_lidas: 1, sem_vinculo: 1, ultima_busca: new Date().toISOString(), erros_recentes: 0, total: lista.length, ultima_data: dia(-1) });
     if (p.startsWith('/rest/v1/v_publicacoes_tempestividade')) return json(rota, REL);
-    if (p.startsWith('/rest/v1/v_publicacoes')) { if (falhar > 0) { falhar--; return json(rota, { message: 'falha fictícia' }, 500); } return json(rota, lista); }
+    if (p.startsWith('/rest/v1/v_publicacoes')) { if (falhar > 0) { falhar--; return json(rota, { message: 'falha fictícia' }, 500); } return json(rota, filtrar(u)); }
     if (p.startsWith('/rest/v1/integracoes')) return o.sync ? json(rota, { ativo: !!o.ativo, estado: o.ativo ? { conexao: 'ok', verificado_em: new Date().toISOString() } : {}, atualizado_em: null }) : json(rota, { code: '42P01', message: 'relation "public.integracoes" does not exist' }, 404);
     if (p.startsWith('/rest/v1/publicacao_fontes')) return json(rota, o.sync ? FONTES : []);
     if (p.startsWith('/rest/v1/publicacao_prazos')) return json(rota, o.sync ? PRAZOS : []);
@@ -264,9 +271,12 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (e.s1 && e.s1.marcas[0] === 'CPF/CNPJ|np-orig,o-cpf' && e.l105 && e.l105.marcas.slice(0, 2).join() === 'DJEN|np-orig,o-djen,Portal|np-orig,o-portal') ok('processo achado pelo CPF/CNPJ do cliente: captura em laranja (CPF/CNPJ); nos demais, verde (DJEN) e azul (Portal)'); else falha('laranja: ' + JSON.stringify([e.s1 && e.s1.marcas, e.l105 && e.l105.marcas]));
     const cor = await pg.evaluate((V) => { const g = (c) => { const m = document.querySelector(V + ' .np-orig.' + c); return m ? getComputedStyle(m).color : null; }; return { leg: !!document.querySelector(V + ' .np-orig-leg'), d: g('o-djen'), p: g('o-portal'), c: g('o-cpf') }; }, V);
     if (cor.leg && cor.d && cor.p && cor.c && new Set([cor.d, cor.p, cor.c]).size === 3) ok(`três cores diferentes e legenda no pé da lista (${cor.d} · ${cor.p} · ${cor.c})`); else falha('cores: ' + JSON.stringify(cor));
-    await pg.click(V + ' .np-chipf[aria-haspopup="dialog"]'); await pg.waitForTimeout(300);
-    const ops = await pg.evaluate(() => [...document.querySelectorAll('.np-pop select')].map(x => [...x.options].map(o => o.textContent)).find(l => l.includes('Todas as origens')) || null);
-    if (ops && ops.join('|') === 'Todas as origens|Diário de Justiça (DJEN)|Portal do tribunal|CPF/CNPJ do cliente') ok('"Mais filtros" filtra por origem: ' + ops.slice(1).join(' · ')); else falha('filtro de origem: ' + JSON.stringify(ops));
+    /* 06/12: a origem saiu de "Mais filtros" e virou alternância à vista (Todas | DJEN | Portal | CPF/CNPJ) */
+    const lerO = () => pg.evaluate((V) => ({ ops: [...document.querySelectorAll(V + ' .np-pub-orig button')].map(x => x.textContent.replace(/ \(\d+\)$/, '') + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')), n: document.querySelectorAll(V + ' li.np-it').length, marcas: [...document.querySelectorAll(V + ' li.np-it')].map(li => [...li.querySelectorAll('.np-orig')].map(m => m.textContent.trim()).join('+')) }), V);
+    const o0 = await lerO(); await pg.click(V + ' .np-pub-orig button >> nth=1'); await pg.waitForTimeout(400); const oD = await lerO();
+    await pg.click(V + ' .np-pub-orig button >> nth=2'); await pg.waitForTimeout(400); const oP = await lerO(); await pg.click(V + ' .np-pub-orig button >> nth=0'); await pg.waitForTimeout(400); const oT = await lerO();
+    const ops = o0.ops;
+    if (ops.join('|') === 'Todas*|DJEN|Portal|CPF/CNPJ' && oD.n > 0 && oD.n < o0.n && oD.marcas.every(m => /DJEN/.test(m)) && oP.n > 0 && oP.n < o0.n && oP.marcas.every(m => /Portal/.test(m)) && oT.n === o0.n) ok(`origem à vista na barra do dia: ${ops.join(' · ').replace('*', '')}; DJEN mostra ${oD.n}, Portal mostra ${oP.n}, Todas volta a ${oT.n}`); else falha('filtro de origem: ' + JSON.stringify([o0, oD, oP, oT]));
     await ctx.close(); }
   // 04/12 (parecer, item 2.3): a mesma intimação pelo portal e pelo Diário — marca de possível repetição, filtro e atalho no tratamento
   { const { ctx, pg, erros } = await abrir(b, { sync: true, ativo: true });
@@ -287,7 +297,35 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (/Não foi possível carregar as publicações/.test(tx || '') && n1 === n0) ok('erro de carga: faixa com "Tentar de novo", sem repetir a consulta sozinha'); else falha(`erro: ${tx} (${n0}→${n1})`);
     await pg.click(V + ' .np-erro .lnk'); await pg.waitForFunction((V) => document.querySelector(V + ' li.np-it'), V, { timeout: 15000 }); ok('"Tentar de novo" recarrega a lista'); await ctx.close(); }
   { const { ctx, pg } = await abrir(b, { vazio: true }); const tx = await pg.evaluate((V) => document.querySelector(V + ' .np-vazio')?.textContent, V);
-    if (/Nenhuma publicação no período/.test(tx || '') && /Buscar período/.test(tx)) ok('vazio: diz o que acontece e oferece "Buscar período"'); else falha('vazio: ' + tx); await ctx.close(); }
+    if (/Nenhuma publicação chegou neste dia/.test(tx || '') && /Buscar período/.test(tx)) ok('vazio: diz que nada chegou no dia e oferece "Buscar período"'); else falha('vazio: ' + tx); await ctx.close(); }
+  // ========== C2. uma página por dia de chegada (06/12) ==========
+  rel.push('C2. Publicações divididas pelo dia em que chegaram ao sistema');
+  { const { ctx, pg, erros, leituras } = await abrir(b, { porDia: true });
+    const ids = () => pg.evaluate((V) => [...document.querySelectorAll(V + ' li.np-it')].map(x => x.dataset.id || x.id || '').join(','), V);
+    const nav = () => pg.evaluate((V) => { const w = document.querySelector(V + ' .np-pub-dia'); if (!w) return null; const bs = [...w.querySelectorAll('.np-pub-dia-nav .np-ib')];
+      return { rot: w.querySelector('.np-pub-dia-rot b')?.textContent, sub: w.querySelector('.np-pub-dia-rot span')?.textContent, ant: bs[0] ? !bs[0].disabled : null, seg: bs[1] ? !bs[1].disabled : null, chips: [...w.querySelectorAll('.np-pub-dia-chip')].map(x => x.textContent), todas: w.querySelector('.np-pub-dia-todas')?.textContent || '', n: document.querySelectorAll(V + ' li.np-it').length, dt: w.querySelector('.np-pub-dia-inp')?.value || '' }; }, V);
+    const esperar = async (re) => pg.waitForFunction(([V, s]) => new RegExp(s).test(document.querySelector(V + ' .np-pub-dia-rot')?.textContent || ''), [V, re], { timeout: 15000 });
+    await pg.waitForSelector(V + ' .np-pub-dia'); const a = await nav();
+    if (a && /^Hoje, /.test(a.rot) && a.n === 2 && /2 chegaram neste dia · 2 a analisar/.test(a.sub) && a.ant && !a.seg && a.dt === dia(0)) ok(`abre no dia de hoje: "${a.rot}", ${a.n} publicações, seta "seguinte" desativada`); else falha('abertura por dia: ' + JSON.stringify(a));
+    if (a && a.chips.length === 1 && /1$/.test(a.chips[0]) && /Ver todas \(3\)/.test(a.todas)) ok(`faixa "A analisar em outros dias": ${a.chips[0].replace(/(\d)$/, ' ($1)')} e "${a.todas}"`); else falha('faixa de pendentes: ' + JSON.stringify(a && [a.chips, a.todas]));
+    await pg.click(V + ' .np-pub-dia-nav .np-ib >> nth=0'); await esperar(dia(-2).split('-').reverse().join('/')); const c = await nav();
+    if (c.n === 1 && !/^Hoje|^Ontem/.test(c.rot) && c.ant && c.seg && /1 chegou neste dia · 1 a analisar/.test(c.sub)) ok(`seta "anterior" pula para o dia anterior com publicações: "${c.rot}" (${c.n})`); else falha('dia anterior: ' + JSON.stringify(c));
+    await pg.click(V + ' .np-pub-dia-nav .np-ib >> nth=0'); await esperar(dia(-5).split('-').reverse().join('/')); const d5 = await nav();
+    if (d5.n === 2 && !d5.ant && d5.seg && /2 chegaram neste dia · 0 a analisar/.test(d5.sub)) ok(`dia mais antigo: ${d5.n} publicações já tratadas, seta "anterior" desativada`); else falha('dia mais antigo: ' + JSON.stringify(d5));
+    await pg.fill(V + ' .np-pub-dia-inp', dia(-3)); await pg.dispatchEvent(V + ' .np-pub-dia-inp', 'change'); await esperar(dia(-3).split('-').reverse().join('/')); await pg.waitForSelector(V + ' .np-vazio');
+    const vz = await pg.evaluate((V) => document.querySelector(V + ' .np-vazio')?.textContent, V);
+    if (/Nenhuma publicação chegou neste dia/.test(vz || '')) ok('dia sem publicações (pelo campo de data): estado vazio explica e mantém as setas'); else falha('dia vazio: ' + vz);
+    await pg.click(V + ' .np-pub-dia-hoje'); await esperar('^Hoje'); ok('"Hoje" volta para o dia atual');
+    await pg.click(V + ' .np-pub-dia-todas'); await esperar('Todas as pendentes'); const t = await nav();
+    if (t.n === 3 && /3 a analisar, de qualquer dia/.test(t.sub) && t.chips.length === 2) ok(`"Todas as pendentes": ${t.n} publicações de qualquer dia, com os dias de chegada na faixa`); else falha('todas as pendentes: ' + JSON.stringify(t));
+    const guard = await pg.evaluate(() => localStorage.getItem('np-pub-modo'));
+    await pg.click(V + ' .np-pub-dia-chip >> nth=1'); await esperar(dia(-2).split('-').reverse().join('/')); const v2 = await nav();
+    if (guard === 'pend' && v2.n === 1) ok('a escolha "Todas as pendentes" fica lembrada; o dia na faixa leva de volta à página daquele dia'); else falha('lembrar modo / chip: ' + JSON.stringify([guard, v2]));
+    /* abrir, a partir de outra tela, uma publicação que chegou em outro dia: a página vai até o dia dela */
+    await pg.evaluate(() => window.PP_PUBLICACOES.abrirId(103)); await esperar(dia(-5).split('-').reverse().join('/')); await pg.waitForFunction((V) => document.querySelector(V + ' .np-painel')?.textContent?.length > 20, V, { timeout: 15000 });
+    const temFiltro = leituras.some(x => /v_publicacoes\?/.test(x) && /created_at=gte\./.test(x) && /created_at=lt\./.test(x));
+    if (temFiltro && !erros.length) ok('abrir uma publicação de outro dia leva a página ao dia dela e abre o detalhe; a consulta pede só o dia'); else falha('abrirId em outro dia: ' + JSON.stringify([temFiltro, erros.slice(0, 2)]));
+    await pg.screenshot({ path: path.join(OUT, 'publicacoes-por-dia.png') }); await ctx.close(); }
   { const { ctx, pg, erros } = await abrir(b, { casca: 'v2' }); const v2 = await pg.evaluate((V) => ({ kpis: !!document.querySelector(V + ' .kpis'), linhas: document.querySelectorAll(V + ' table tbody tr').length, tratar: [...document.querySelectorAll(V + ' button')].some(x => x.textContent === 'Tratar'), abas: [...document.querySelectorAll(V + ' .actions button')].map(x => x.textContent).filter(x => /Tempestividade/.test(x)).length, v3: !!document.querySelector(V + ' .np-toolbar') }), V);
     if (v2.kpis && v2.linhas >= 4 && v2.tratar && v2.abas === 1 && !v2.v3 && !erros.length) ok(`V2 intacta: indicadores, tabela (${v2.linhas} linhas), "Tratar" e aba Tempestividade`); else falha('V2: ' + JSON.stringify([v2, erros.slice(0, 2)])); await ctx.close(); }
   // ========== D. as 8 combinações ==========

@@ -2,10 +2,14 @@
    Supabase: publicacoes, v_publicacoes, v_publicacoes_resumo, djen_requisicoes; RPCs djen_atualizar(), djen_buscar_periodo(inicio,fim). Só equipe. */
 (()=>{
 "use strict";
-const U={lista:[],resumo:null,procs:[],colab:[],ok:false,carregando:false,periodo:"7",soNaoLidas:false,soSemVinculo:false,fCli:"",q:"",erro:null,aba:"lista",f:{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,origem:""},viz:new Map(),
+const U={lista:[],resumo:null,procs:[],colab:[],ok:false,carregando:false,periodo:"7",modo:"dia",dia:null,dias:new Map(),irPara:null,soNaoLidas:false,soSemVinculo:false,fCli:"",q:"",erro:null,aba:"lista",f:{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,origem:""},viz:new Map(),
   sync:{instalada:false,ativo:false,estado:{},revisor:false,fontes:new Map(),prazos:new Map(),achados:new Set()}};
 const hojeISO=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const nomeCli=id=>(S.clientes.find(c=>c.id===id)||{}).nome||id||"—";
+/* 06/12 (sócia): a lista é dividida pelo DIA EM QUE A PUBLICAÇÃO CHEGOU AO SISTEMA (created_at, horário de Brasília), uma página por dia. */
+const diaSP=iso=>{try{return new Date(iso).toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"})}catch(e){return String(iso||"").slice(0,10)}};
+const somaDia=(d,n)=>{const x=new Date(d+"T12:00:00");x.setDate(x.getDate()+n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`};
+try{const m=localStorage.getItem("np-pub-modo");if(m==="pend"||m==="dia")U.modo=m}catch(e){}
 
 const COLS_PUB=[{k:"data_disponibilizacao",t:"Disponibilizada",f:v=>v?v.split("-").reverse().join("/"):""},{k:"tribunal",t:"Tribunal"},{k:"orgao",t:"Órgão"},{k:"numero_processo",t:"Processo"},{k:"cliente_nome",t:"Cliente"},{k:"tipo_documento",t:"Documento",f:(v,l)=>v||l.tipo_comunicacao||""},{k:"providencia",t:"Providência"},{k:"tratada_por_nome",t:"Tratada por"},{k:"tratada_em",t:"Tratada em",f:v=>v?new Date(v).toLocaleDateString("pt-BR"):""},{k:"tempestiva",t:"No prazo",f:v=>v==null?"":v?"sim":"não"},{k:"atribuidas_para",t:"Tarefa para"},{k:"tarefa_prazo",t:"Prazo da tarefa",f:v=>v?v.split("-").reverse().join("/"):""},{k:"resumo",t:"Resumo",f:v=>(v||"").slice(0,300)}];
 
@@ -13,7 +17,17 @@ async function carregar(){
   if(U.carregando)return;U.carregando=true;
   try{
     let q=SB.from("v_publicacoes").select("*").order("data_disponibilizacao",{ascending:false}).order("id",{ascending:false}).limit(500);
-    if(U.periodo!=="todos")q=q.gte("data_disponibilizacao",hojeISO(-Number(U.periodo)));
+    if(pubV3()){
+      /* abrir uma publicação que está em outro dia (vinda de uma tarefa, por exemplo): a página vai para o dia dela */
+      if(U.irPara!=null){try{const r=await SB.from("v_publicacoes").select("id,created_at").eq("id",U.irPara).limit(1);const x=(r.data||[])[0];if(x?.created_at){U.modo="dia";U.dia=diaSP(x.created_at)}}catch(e){}U.irPara=null}
+      /* resumo por dia de chegada (120 dias): alimenta as setas e a faixa "a analisar em outros dias" */
+      const dd=await npTodas(()=>SB.from("v_publicacoes").select("id,created_at,providencia,ignorada").gte("created_at",hojeISO(-120)+"T00:00:00-03:00").order("created_at",{ascending:false}).order("id",{ascending:false}));
+      if(dd.error)throw dd.error;
+      U.dias=new Map();for(const x of dd.data||[]){const d=diaSP(x.created_at),o=U.dias.get(d)||{n:0,pend:0};o.n++;if(!x.providencia&&!x.ignorada)o.pend++;U.dias.set(d,o)}
+      if(!U.dia){const hj=hojeISO();U.dia=U.dias.has(hj)?hj:([...U.dias.keys()].sort().pop()||hj)}
+      if(U.modo==="pend")q=q.is("providencia",null).eq("ignorada",false);
+      else q=q.gte("created_at",U.dia+"T00:00:00-03:00").lt("created_at",somaDia(U.dia,1)+"T00:00:00-03:00");
+    }else if(U.periodo!=="todos")q=q.gte("data_disponibilizacao",hojeISO(-Number(U.periodo)));
     const [a,b,c,d]=await Promise.all([q,SB.from("v_publicacoes_resumo").select("*").maybeSingle(),npTodas(()=>SB.from("processos").select("id,cliente_id,numero_cnj,tipo_acao,status").order("numero_cnj").order("id")),SB.from("colaboradores").select("id,perfil_id,nome,nucleo,ativo").order("nome")]);
     if(a.error)throw a.error;U.lista=a.data||[];U.resumo=b.data||null;U.procs=c.data||[];U.colab=d.data||[];U.ok=true;U.erro=null;
     await carregarSync();
@@ -263,17 +277,47 @@ function filtrosPub(){
     C({label:"Fontes divergentes",n:n(p=>divergDe(p).length>0),on:f.diverg,grupo:"attr",title:"As fontes trazem informações diferentes",onclick:()=>{f.diverg=!f.diverg;render()}});
   }
   { const nr=n(p=>!p.providencia&&!p.ignorada&&!!parDe(p));if(nr||f.rep)C({label:"Possíveis repetições",n:nr,on:f.rep,grupo:"attr",title:"A mesma intimação pode ter chegado pelo portal do tribunal e pelo Diário",onclick:()=>{f.rep=!f.rep;render()}}) }
-  const extras=[U.q.trim(),U.fCli,f.origem,U.periodo!=="7"?"p":""].filter(Boolean).length;
-  const mais=NPUI.chip({label:"Mais filtros",n:extras||null,on:extras>0,title:"Busca, período, cliente, origem",onclick:e=>NPUI.pop(e.currentTarget,()=>{
+  const extras=[U.q.trim(),U.fCli].filter(Boolean).length;
+  const mais=NPUI.chip({label:"Mais filtros",n:extras||null,on:extras>0,title:"Busca, cliente",onclick:e=>NPUI.pop(e.currentTarget,()=>{
     let t=null;const q=el("input",{type:"search",placeholder:"Texto, nº do processo ou parte…",value:U.q,"aria-label":"Buscar publicação",oninput:ev=>{U.q=ev.target.value;clearTimeout(t);t=setTimeout(()=>{V3.manterPop=true;render()},300)}});
-    const per=sel({"7":"Últimos 7 dias","30":"Últimos 30 dias","90":"Últimos 90 dias","todos":"Tudo"},U.periodo);per.onchange=()=>{U.periodo=per.value;NPUI.fecharPop();recarregar();render()};
     const fc=sel({"":"Todos os clientes",...Object.fromEntries([...new Set(U.lista.map(p=>p.cliente_id).filter(Boolean))].map(id=>[id,nomeCli(id)]).sort((a,b)=>a[1].localeCompare(b[1])))},U.fCli);fc.onchange=()=>{U.fCli=fc.value;render()};
-    const fo=sel({"":"Todas as origens",djen:"Diário de Justiça (DJEN)",portal:"Portal do tribunal",cpf:"CPF/CNPJ do cliente"},f.origem);fo.onchange=()=>{f.origem=fo.value;render()};
     const L=(l,c)=>el("div",{},el("label",{},l),c);
-    return [el("div",{class:"np-pop-form"},L("Buscar",q),L("Período",per),L("Cliente",fc),L("Origem",fo),
+    return [el("div",{class:"np-pop-form"},L("Buscar",q),L("Cliente",fc),
       el("div",{style:"display:flex;justify-content:space-between;gap:8px"},NPUI.btn("Limpar",{variante:"ghost",onclick:()=>{limparPub();NPUI.fecharPop();render()}}),NPUI.btn("Fechar",{onclick:()=>NPUI.fecharPop()})))]},{role:"dialog",label:"Mais filtros",alinhar:"dir",refoco:()=>$('#view-publicacoes .np-chipf[aria-haspopup="dialog"]')})});
   mais.setAttribute("aria-haspopup","dialog");mais.setAttribute("aria-expanded","false");
   return {chips,fixos:[mais]};
+}
+/* Navegador de dias: setas pulam para o dia anterior/seguinte que tem publicação; o campo de data vai direto a um dia; a faixa lista os
+   outros dias que ainda têm publicação a analisar, para nada ficar escondido atrás da página do dia. */
+const rotDia=d=>{const hj=hojeISO(),x=new Date(d+"T12:00:00"),sem=x.toLocaleDateString("pt-BR",{weekday:"long"}),dm=dBR(d);return (d===hj?"Hoje, ":d===somaDia(hj,-1)?"Ontem, ":"")+sem+", "+dm};
+const irDia=d=>{if(!d||(d===U.dia&&U.modo==="dia"))return;U.dia=d;U.modo="dia";try{localStorage.setItem("np-pub-modo","dia")}catch(e){}V3.aberta=null;recarregar();render()};
+const modoPub=k=>{if(k===U.modo)return;U.modo=k;try{localStorage.setItem("np-pub-modo",k)}catch(e){}V3.aberta=null;recarregar();render()};
+/* 06/12 (sócia): separar à vista o que veio do Diário e o que veio do portal do tribunal. A publicação que chegou pelas duas fontes aparece nas duas. */
+function segOrigem(){
+  if(!U.sync.instalada)return null;
+  const n=k=>U.lista.filter(p=>origensDe(p).includes(k)).length,nc=n("cpf"),ops=[["","Todas"],["djen",`DJEN (${n("djen")})`],["portal",`Portal (${n("portal")})`]];
+  if(nc||U.f.origem==="cpf")ops.push(["cpf",`CPF/CNPJ (${nc})`]);
+  const g=NPUI.seg(ops,U.f.origem,k=>{U.f.origem=k;render()},"Origem da publicação");g.classList.add("np-pub-orig");g.title="Mostrar só as publicações do Diário (DJEN) ou só as capturadas no portal do tribunal";return g;
+}
+function navDiaPub(){
+  const dias=[...U.dias.keys()].sort(),hj=hojeISO(),ant=[...dias].reverse().find(d=>d<U.dia)||null,seg=dias.find(d=>d>U.dia)||null,info=U.dias.get(U.dia)||{n:0,pend:0};
+  const outros=[...U.dias].filter(([d,x])=>x.pend>0&&(U.modo==="pend"||d!==U.dia)).sort((a,b)=>b[0].localeCompare(a[0])),totOutros=outros.reduce((s,[,x])=>s+x.pend,0);
+  const sg=NPUI.seg([["dia","Por dia"],["pend","Todas as pendentes"]],U.modo,modoPub,"Organização da lista"),so=segOrigem();
+  const w=el("div",{class:"np-pub-dia","data-modo":U.modo});
+  if(U.modo==="dia"){
+    const bA=NPUI.ib("chevE","Dia anterior com publicações",()=>irDia(ant)),bS=NPUI.ib("chevD","Dia seguinte com publicações",()=>irDia(seg));
+    if(!ant){bA.disabled=true;bA.setAttribute("aria-disabled","true")}if(!seg){bS.disabled=true;bS.setAttribute("aria-disabled","true")}
+    const dt=el("input",{type:"date",class:"np-pub-dia-inp",value:U.dia,max:hj,"aria-label":"Ir para o dia",title:"Ir para um dia",onchange:e=>{if(e.target.value)irDia(e.target.value)}});
+    const hoje=U.dia!==hj?NPUI.btn("Hoje",{variante:"ghost",cls:"np-pub-dia-hoje",onclick:()=>irDia(hj)}):null;
+    w.append(el("div",{class:"np-pub-dia-nav"},bA,el("div",{class:"np-pub-dia-rot","aria-live":"polite"},el("b",{},rotDia(U.dia)),el("span",{},info.n?`${info.n} ${info.n===1?"chegou":"chegaram"} neste dia · ${info.pend} a analisar`:"nenhuma publicação chegou neste dia")),bS,dt,hoje,el("span",{class:"np-pub-dia-esp"}),so,sg));
+  }else w.append(el("div",{class:"np-pub-dia-nav"},el("div",{class:"np-pub-dia-rot"},el("b",{},"Todas as pendentes"),el("span",{},`${totOutros} a analisar, de qualquer dia`)),el("span",{class:"np-pub-dia-esp"}),so,sg));
+  if(outros.length){
+    const MAX=8,chips=outros.slice(0,MAX).map(([d,x])=>{const b=el("button",{type:"button",class:"np-pub-dia-chip",title:`${x.pend} a analisar entre as que chegaram em ${dBR(d)}`,onclick:()=>irDia(d)},d===hj?"hoje":dBR(d).slice(0,5),el("b",{},String(x.pend)));return b});
+    w.append(el("div",{class:"np-pub-dia-pend"},el("span",{class:"np-pub-dia-pend-l"},U.modo==="dia"?"A analisar em outros dias:":"Por dia de chegada:"),...chips,
+      outros.length>MAX?el("span",{class:"np-pub-dia-mais"},`+ ${outros.length-MAX} ${outros.length-MAX===1?"dia":"dias"}`):null,
+      U.modo==="dia"?el("button",{type:"button",class:"np-link np-pub-dia-todas",onclick:()=>modoPub("pend")},`Ver todas (${totOutros+info.pend})`):null));
+  }
+  return w;
 }
 function renderPubV3(v){
   V3.painel=null;
@@ -286,11 +330,12 @@ function renderPubV3(v){
   const maisAc=NPUI.ib("pontos","Mais ações",()=>NPUI.pop(maisAc,itensAc,{label:"Mais ações",alinhar:"dir",refoco:()=>$('#view-publicacoes .np-ib[aria-label="Mais ações"]')}));maisAc.setAttribute("aria-haspopup","menu");maisAc.setAttribute("aria-expanded","false");
   const seg=NPUI.seg([["lista","Publicações"],["rel","Tempestividade"]],U.aba,k=>{U.aba=k;V3.aberta=null;render()},"Vista");
   const fl=U.aba==="lista"?filtrosPub():{chips:[],fixos:[]};
-  v.append(NPUI.toolbar({resumo,filtros:U.aba==="lista"?fl.chips:null,filtrosFixos:U.aba==="lista"?fl.fixos:null,direita:[seg,maisAc,NPUI.btn("Atualizar agora",{variante:"pri",title:"Confere agora se chegaram publicações novas",onclick:atualizar})]}),...((U.verFontes||fontesComProblema())?[fontesPub()]:[]));
+  v.append(NPUI.toolbar({resumo,filtros:U.aba==="lista"?fl.chips:null,filtrosFixos:U.aba==="lista"?fl.fixos:null,direita:[seg,maisAc,NPUI.btn("Atualizar agora",{variante:"pri",title:"Confere agora se chegaram publicações novas",onclick:atualizar})]}),...(U.aba==="lista"?[navDiaPub()]:[]),...((U.verFontes||fontesComProblema())?[fontesPub()]:[]));
   NPUI.reancorarPop();V3.manterPop=false;
   if(U.aba==="rel"){const w=el("div",{class:"np-pf-legado np-pub-rel"});v.append(w);TR().renderRelatorio?TR().renderRelatorio(w):w.append(el("p",{class:"np-nota"},"Relatório indisponível."));return}
   const obra=el("div",{class:"np-obra"}),corpo=el("div",{class:"np-corpo"});
-  if(!lista.length)corpo.append(NPUI.vazio(!U.lista.length?{titulo:"Nenhuma publicação no período",texto:"As publicações chegam sozinhas três vezes por dia. Para trazer um período anterior, use “Buscar período”.",acao:"Buscar período",onAcao:buscarPeriodo}
+  if(!lista.length)corpo.append(NPUI.vazio(!U.lista.length?(U.modo==="pend"?{titulo:"Nenhuma publicação a analisar",texto:"Tudo o que chegou já tem providência registrada."}
+      :{titulo:"Nenhuma publicação chegou neste dia",texto:"Use as setas para ver outro dia. As publicações chegam sozinhas ao longo do dia; para trazer um período anterior do Diário, use “Buscar período”.",acao:"Buscar período",onAcao:buscarPeriodo})
     :{titulo:"Nada com esses filtros",texto:"Tire um filtro para ver as demais publicações.",acao:"Limpar filtros",onAcao:()=>{limparPub();render()}}));
   else{
     let ab={};try{ab=JSON.parse(NPUI.pref.get("np-pub-grupos")||"{}")||{}}catch(e){}
@@ -298,7 +343,7 @@ function renderPubV3(v){
     for(const [k,l,tom] of GRUPOS_PUB){const its=lista.filter(p=>sitP(p)===k);if(!its.length)continue;
       corpo.append(NPUI.grupo({id:"pub-"+k,titulo:l,n:its.length,tom,aberto:ab[k]!=null?ab[k]!==false:(k==="vencida"||k==="pendente"),onToggle:x=>{ab[k]=x;NPUI.pref.set("np-pub-grupos",JSON.stringify(ab))},itens:its.map(linhaPub)}))}
     const fora=U.lista.length-lista.length;
-    corpo.append(NPUI.rodape(`${lista.length} ${lista.length===1?"publicação":"publicações"} na lista`+(fora?` · ${fora} fora dos filtros aplicados`:"")+` · ${U.periodo==="todos"?"todo o período":"últimos "+U.periodo+" dias"}`,[["late","análise fora do prazo"],["att","analisar hoje"]]),
+    corpo.append(NPUI.rodape(`${lista.length} ${lista.length===1?"publicação":"publicações"} na lista`+(fora?` · ${fora} fora dos filtros aplicados`:"")+(U.modo==="pend"?" · todas as pendentes":" · chegaram em "+dBR(U.dia)),[["late","análise fora do prazo"],["att","analisar hoje"]]),
       el("p",{class:"np-orig-leg"},"Origem: ",marcaOrigem("djen")," Diário de Justiça, pela OAB · ",marcaOrigem("portal")," portal do tribunal, pela OAB · ",marcaOrigem("cpf")," processo achado pelo CPF/CNPJ do cliente"));
   }
   obra.append(corpo);v.append(obra);
@@ -369,7 +414,7 @@ function abrirPainelPub(p,{origem}={}){
     el("ul",{},(f.divergencias||[]).map(x=>el("li",{},x.campo==="possivel_duplicata"?"Pode ser a mesma comunicação da publicação "+x.nosso+" (mesmo processo e mesmo dia, texto diferente).":[el("b",{},x.campo),": aqui “",String(x.nosso??"—").slice(0,160),"” · na fonte “",String(x.fonte??"—").slice(0,160),"”"]))),
     jur?el("div",{class:"ac"},NPUI.btn("É a mesma comunicação",{variante:"ghost",onclick:()=>conciliarFonte(f,"mesma")}),NPUI.btn("São comunicações diferentes",{variante:"ghost",onclick:()=>conciliarFonte(f,"outra")})):null)))):null;
   const texto=NPUI.secao("Texto",el("div",{class:"np-pub-texto"},p.texto||"(sem texto)"));
-  const vz=vizinhasDe(p);const secVz=vz.length?NPUI.secao("Outras publicações deste processo por perto",listaVizinhas(p,q=>{const x=U.lista.find(y=>y.id===q.id);if(x)abrirPainelPub(x);else toast("Essa publicação está fora do período em tela. Amplie o período em Mais filtros.")})):null;
+  const vz=vizinhasDe(p);const secVz=vz.length?NPUI.secao("Outras publicações deste processo por perto",listaVizinhas(p,q=>{const x=U.lista.find(y=>y.id===q.id);if(x)abrirPainelPub(x);else if(pubV3())window.PP_PUBLICACOES.abrirId(q.id);/* está em outro dia: a página vai até ela */else toast("Essa publicação está fora do período em tela. Amplie o período em Mais filtros.")})):null;
   const pe=ro?[]:[!p.providencia&&TR().modalTratar?NPUI.btn("Tratar",{variante:"pri",title:"Ler, vincular e registrar a providência",onclick:()=>TR().modalTratar(p)}):null,
     NPUI.btn("Atribuir tarefa",{onclick:()=>atribuir(p)}),p.sem_vinculo?NPUI.btn("Vincular",{onclick:()=>vincular(p)}):null,
     p.providencia&&TR().modalHistorico?NPUI.btn("Histórico",{variante:"ghost",onclick:()=>TR().modalHistorico(p)}):null,p.providencia&&TR().reabrir?NPUI.btn("Reabrir",{variante:"ghost",onclick:()=>TR().reabrir(p)}):null,
@@ -381,6 +426,6 @@ function abrirPainelPub(p,{origem}={}){
 /* ---------- Integração ---------- */
 {const _c=window.PP_MOD.contagens;window.PP_MOD.contagens=c=>{const r=_c?_c(c):{};return r}}
 {const _r=render;render=function(){_r();const vp=$("#view-publicacoes");if(!vp)return;const eq=typeof equipe==="function"&&equipe();if(!eq&&S.tab==="publicacoes")S.tab="clientes";vp.hidden=S.tab!=="publicacoes";if(S.tab==="publicacoes")renderPublicacoes()}}
-window.PP_PUBLICACOES={vizinhas:p=>vizinhasDe(p),par:p=>parDe(p),soPortal:p=>soPortal(p),listaVizinhas:(p)=>listaVizinhas(p,null),abrirDetalhe:id=>{const p=U.lista.find(x=>String(x.id)===String(id));if(p)abrirPainelPub(p)},verIntegracoes:(v=true)=>{U.verFontes=!!v;render()},abrirId:id=>{V3.aberta=id;if(S.tab!=="publicacoes"){S.tab="publicacoes";try{location.hash="#publicacoes"}catch(_){}}render()},sync:()=>U.sync,lista:()=>U.lista,colab:()=>U.colab,procs:()=>U.procs,recarregar,abrir,atribuir,vincular,marcar,TIPOS_TAREFA_PUB};
+window.PP_PUBLICACOES={vizinhas:p=>vizinhasDe(p),par:p=>parDe(p),soPortal:p=>soPortal(p),listaVizinhas:(p)=>listaVizinhas(p,null),abrirDetalhe:id=>{const p=U.lista.find(x=>String(x.id)===String(id));if(p)abrirPainelPub(p)},verIntegracoes:(v=true)=>{U.verFontes=!!v;render()},abrirId:id=>{V3.aberta=id;if(pubV3()&&!U.lista.some(x=>String(x.id)===String(id))){U.irPara=id;U.ok=false;U.erro=null}if(S.tab!=="publicacoes"){S.tab="publicacoes";try{location.hash="#publicacoes"}catch(_){}}render()},sync:()=>U.sync,lista:()=>U.lista,colab:()=>U.colab,procs:()=>U.procs,recarregar,abrir,atribuir,vincular,marcar,TIPOS_TAREFA_PUB};
 window.__PP_LOGIN.then(()=>{if(typeof equipe==="function"&&equipe()){const ch=SB.channel("publicacoes");ch.on("postgres_changes",{event:"*",schema:"public",table:"publicacoes"},()=>{U.ok=false;if(S.tab==="publicacoes")garantir()});ch.subscribe()}});
 })();

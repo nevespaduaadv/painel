@@ -814,7 +814,14 @@ ${tabela(['Marca','De onde veio'],[
  [tag('DJEN','ok'),'Verde. Diário de Justiça Eletrônico Nacional, pelo monitoramento da OAB.'],
  [tag('Portal','i'),'Azul. Capturada direto no portal do tribunal, pelo monitoramento da OAB.'],
  [tag('CPF/CNPJ','a'),'Laranja. Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente.']])}
-${nota('Em '+ui('Mais filtros')+' dá para ver só uma origem.')}
+${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
+<h2>Uma página por dia</h2>
+<p>A lista mostra <b>um dia por vez</b>: as publicações que <b>chegaram ao sistema</b> naquele dia. A data de disponibilização no Diário continua em cada linha. A tela abre no dia de hoje.</p>
+${passos(['Use as setas para ir ao dia anterior ou ao seguinte que tem publicações. O campo de data leva direto a um dia.','A faixa '+ui('A analisar em outros dias')+' mostra os dias que ainda têm publicação sem providência. Clique no dia para abrir.',ui('Todas as pendentes')+' junta, numa lista só, tudo o que falta analisar, de qualquer dia.'])}
+${nota('Abrir uma publicação a partir de uma tarefa leva a página ao dia em que ela chegou.')}
+<h2>Intimação no portal, sem publicação no Diário</h2>
+<p>Alguns tribunais intimam pelo próprio portal (Projudi, eproc) e nada sai no Diário. Duas vezes por dia o sistema lê os movimentos dos processos monitorados e, quando encontra intimação ou citação sem publicação correspondente, cria uma entrada com o tipo <b>Intimação no portal</b> e a tarefa de análise.</p>
+${nota('O sistema não lê o teor: abra o processo no portal para ler e conferir o prazo. Em alguns tribunais, abrir a intimação registra a ciência e inicia a contagem.')}
 <h2>Mais ações</h2>
 ${dupla(shot('publicacoes-acoes',[],'Menu ⋮ das Publicações'),`<div><ul><li>${ui('Ver integrações')} — situação das buscas.</li><li>${ui('Exportar CSV (lista filtrada)')}.</li><li>${ui('Dar ciência em lote…')} — para publicações que não exigem providência.</li></ul></div>`)}
 <h2>Tempestividade</h2>
