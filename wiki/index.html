@@ -391,6 +391,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Revisão de peças com o líder jurídico</b> (07/12): as etapas “Revisar a peça” e “Confirmar os ajustes” das cadeias de prazo passam ao Dr. Luiz Carlos. Quando a peça for dele, a revisão vai para a Dra. Maria Júlia: ninguém revisa a própria peça.</li>
 <li><b>Editar meus dados para toda a equipe</b> (07/12): em ${ir('perfil','Meu perfil')}, o botão ${ui('Editar meus dados')} agora abre para todas as pessoas. Antes só abria para a administração e para quem tinha a área Equipe. Cada um altera nome, apelido, e-mail, telefone, WhatsApp, cidade, aniversário, LinkedIn, texto “Sobre”, resumo diário e agenda Google. Cargo, núcleo, frente, admissão, OAB e responsabilidades continuam com a administração.</li>
 <li><b>Peças de 15 dias com revisão</b> (04/12): contestação, réplica, contrarrazões, embargos à execução, embargos monitórios, manifestação, impugnação ao cumprimento, provas, emenda à inicial, alegações finais, laudo e exceção de pré-executividade passam a ter as etapas de revisão, como os recursos. Ver ${ir('f-cadeia','Cadeia de prazo')}.</li>
 <li><b>Agenda Google em Meu perfil</b> (04/12): cada pessoa liga a própria agenda em ${ir('perfil','Meu perfil')} › ${ui('Editar meus dados')}. O botão, que não abria desde 29/11, voltou a funcionar.</li>
@@ -1165,7 +1166,7 @@ ${trilho([{d:'D-3',t:'Confeccionar'},{d:'D-2',t:'Protocolar',c:'a'},{d:'D-1',t:'
 <h2>Quem recebe cada etapa</h2>
 ${tabela(['Etapa','Quem recebe'],[
  ['Confeccionar, ajustar, protocolar, preparo e comunicar o cliente','Quem faz a peça.'],
- ['Revisar a peça e confirmar os ajustes','Quem responde pela revisão de peças.'],
+ ['Revisar a peça e confirmar os ajustes','Quem responde pela revisão de peças (o líder jurídico). Se a peça for dele, revisa a substituta definida pelas sócias.'],
  ['Conferir o protocolo','A controladoria, sempre depois da meta de protocolo.']])}
 ${regra('Regra do prazo ideal, em dias úteis: a meta de protocolo fica 5 dias antes do prazo legal em prazos de 15 dias ou mais, 3 dias antes em prazos de 8 a 14, 2 dias antes em prazos de até 7 e na véspera em prazos de 2 dias. No dia fatal, protocolar até 12h e confirmar na tela Hoje.')}
 ${nota('Os tipos de prazo e as distâncias estão em '+ir('tipos-prazo','Configurações › Tipos de prazo')+'. As metas internas são contadas em dias úteis e ainda não pulam o recesso de 20/12 a 20/01 (o prazo legal pula): confira as datas ao abrir uma cadeia em dezembro e janeiro.')}
