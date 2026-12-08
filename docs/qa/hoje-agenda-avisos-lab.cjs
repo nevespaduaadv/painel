@@ -64,7 +64,7 @@ const AVISOS = [
 ];
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico', 'clientes'] } };
 const sessao = (perfil) => ({ access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Math.max(Date.now(), AGORA.getTime()) / 1000) + 86400 * 365, user: { id: perfil.id, email: perfil.id + '@lab', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } });
-async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', hash = '#painel', extraLS = {}, cron = false, dsf = 1 } = {}) {
+async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', hash = '#painel', extraLS = {}, cron = false, dsf = 1, agendaExtra = [] } = {}) {
   const P = PERFIS[perfil]; const s = sessao(P); const escritas = []; const erros = []; const leituras = [];
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, deviceScaleFactor: dsf, hasTouch: w < 900, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' });
   await ctx.clock.install({ time: AGORA }); // Date/Timers do navegador partem do instante fixo e correm normalmente
@@ -75,7 +75,8 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (m === 'GET') leituras.push(p + u.search);
     if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS' && !p.startsWith('/auth/')) { escritas.push(m + ' ' + p + u.search + ' ' + (req.postData() || '').slice(0, 200));
       if (m === 'POST' && p.startsWith('/rest/v1/avisos_leituras')) { try { const c = JSON.parse(req.postData() || '{}'); const a = AVISOS.find(x => x.id === c.aviso_id); if (a) a.lida = true; } catch (_) {} }
-      return json(m === 'POST' && /rpc/.test(p) ? null : (m === 'POST' ? [{ id: 'novo-' + Date.now() }] : []), m === 'POST' ? 201 : 200); }
+      if (m === 'POST' && p.startsWith('/rest/v1/rpc/agenda_participantes')) { let n = 0; try { n = (JSON.parse(req.postData() || '{}').p_colabs || []).length; } catch (_) {} return json({ ok: true, convidados: n, novos: n, retirados: 0 }); } /* 07/12: participantes da agenda */
+      return json(m === 'POST' && /rpc/.test(p) ? null : (m === 'POST' ? (unico ? { id: 'novo-' + Date.now() } : [{ id: 'novo-' + Date.now() }]) : []), m === 'POST' ? 201 : 200); }
     if (p.startsWith('/auth/v1/user')) return json(s.user); if (p.startsWith('/auth/v1/token')) return json(s); if (p.startsWith('/auth/v1/logout')) return json({}, 204);
     if (p.startsWith('/realtime/')) return rota.abort(); if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
     if (p.startsWith('/rest/v1/perfis')) return json(unico ? P : [P]);
@@ -84,7 +85,8 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (p.startsWith('/rest/v1/lembretes')) { if (m === 'GET') return json(lemFalha ? { message: 'falhou' } : lemLista, lemFalha ? 500 : 200); return json([], 201); }
     if (p.startsWith('/rest/v1/v_prazos')) return json(PRAZOS);
     if (p.startsWith('/rest/v1/v_tarefas')) { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const l = id ? TAREFAS.filter(t => t.id === id) : TAREFAS; return unico ? (l[0] ? json(l[0]) : json(null)) : json(l); }
-    if (p.startsWith('/rest/v1/v_agenda')) return json(AGENDA.filter(e => !e.cancelado));
+    if (p.startsWith('/rest/v1/v_agenda')) return json([...AGENDA, ...agendaExtra].filter(e => !e.cancelado));
+    if (p.startsWith('/rest/v1/agenda_eventos')) { const de = /^eq\.(.+)$/.exec(u.searchParams.get('convite_de') || '')?.[1]; return json(de ? agendaExtra.filter(e => e.convite_de === de && !e.cancelado).map(e => ({ colaborador_id: e.colaborador_id })) : []); }
     if (p.startsWith('/rest/v1/feriados')) return json(FERIADOS);
     if (p.startsWith('/rest/v1/tarefa_eventos')) return json(EVENTOS);
     if (p.startsWith('/rest/v1/v_avisos')) return json(AVISOS.map(a => ({ ...a })));
@@ -411,6 +413,57 @@ async function wikiPrints(b, pasta) {
     if (!escritas.length) ok('filtro da agenda não grava nada'); else falha('agenda escritas: ' + JSON.stringify(escritas.slice(0, 2)));
     if (!erros.length) ok('agenda só com horário: sem erro de script'); else falha('agenda erros: ' + JSON.stringify(erros.slice(0, 2)));
     await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light-so-horario.png') });
+    await ctx.close(); }
+
+  // ========== 3c. Agenda: convidar participantes (pedido da sócia, 07/12) ==========
+  rel.push('3c. Agenda: participantes do compromisso');
+  { const COPIA = { ...AGENDA.find(e => e.id === 'e1'), id: 'e1c', colaborador_id: 'col-caio', colaborador_nome: 'Caio Teste', convite_de: 'e1' };
+    const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#agenda', agendaExtra: [COPIA], extraLS: { 'pp-agenda-modo': 'semana', 'pp-agenda-quem': 'equipe', 'pp-agenda-sem-hora': '0' } });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda .np-grp').length >= 1, null, { timeout: 10000 }).catch(() => {});
+    const itens = () => pg.evaluate(() => [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => ({ id: l.dataset.id, txt: l.textContent.replace(/\s+/g, ' ') })));
+    const eq = await itens(); const e1 = eq.find(x => x.id === 'e1');
+    if (e1 && /com Caio/.test(e1.txt) && !eq.some(x => x.id === 'e1c')) ok('toda a equipe: o compromisso aparece uma vez, com “com Caio”; a cópia do convidado não duplica a linha'); else falha('participantes (equipe): ' + JSON.stringify(eq.filter(x => /^e1/.test(x.id))));
+    await pg.click('#view-agenda li.np-it[data-id="e1"] .np-it-abrir'); await pg.waitForTimeout(400);
+    const pn = await pg.evaluate(() => document.querySelector('#view-agenda .np-painel')?.textContent.replace(/\s+/g, ' ') || '');
+    if (/Participantes\s*Caio Teste/.test(pn)) ok('painel do compromisso: linha “Participantes” com os nomes'); else falha('participantes (painel): ' + pn.slice(0, 300));
+    // editar: a lista vem do banco e vem marcada; trocar o conjunto chama a função com o novo conjunto
+    await pg.click('#view-agenda .np-painel .np-p-pe button:has-text("Editar")'); await pg.waitForTimeout(700);
+    const f0 = await pg.evaluate(() => ({ chips: [...document.querySelectorAll('#modalHost .ag-part-c')].map(c => c.textContent.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')), nota: document.querySelector('#modalHost .ag-part + .note')?.textContent || '', dono: document.querySelector('#modalHost #ag-colab')?.selectedOptions[0]?.textContent }));
+    if (f0.chips.includes('Caio Teste*') && f0.chips.includes('Bia Teste') && !f0.chips.some(c => /^Ana Teste/.test(c)) && /1 pessoa convidada/.test(f0.nota)) ok(`editar: participantes vêm marcados do banco (${f0.chips.join(', ')}); a dona da agenda (${f0.dono}) não aparece na lista`); else falha('participantes (editar): ' + JSON.stringify(f0));
+    const n0 = escritas.length;
+    await pg.click('#modalHost .ag-part-c:has-text("Bia Teste")'); await pg.waitForTimeout(150);
+    await pg.evaluate(() => { document.querySelector('#modalHost .btn.primary').click(); }); await pg.waitForTimeout(800);
+    const w = escritas.slice(n0); const rpcP = w.find(x => /rpc\/agenda_participantes/.test(x)) || '';
+    if (w.some(x => /^PATCH \/rest\/v1\/agenda_eventos\?id=eq\.e1/.test(x)) && /"p_evento":"e1"/.test(rpcP) && /col-caio/.test(rpcP) && /col-bia/.test(rpcP) && !/col-ana/.test(rpcP)) ok('salvar com outra pessoa marcada: grava o compromisso e chama agenda_participantes com o conjunto novo (Caio e Bia)'); else falha('participantes (salvar): ' + JSON.stringify(w));
+    // sem mudar os participantes: não chama a função
+    await pg.waitForTimeout(400); await pg.click('#view-agenda li.np-it[data-id="e1"] .np-it-abrir'); await pg.waitForTimeout(400); await pg.click('#view-agenda .np-painel .np-p-pe button:has-text("Editar")'); await pg.waitForTimeout(700);
+    const n1 = escritas.length; await pg.evaluate(() => { document.querySelector('#modalHost .btn.primary').click(); }); await pg.waitForTimeout(700);
+    if (!escritas.slice(n1).some(x => /rpc\/agenda_participantes/.test(x))) ok('salvar sem mexer nos participantes: não chama agenda_participantes'); else falha('participantes (sem mudança): ' + JSON.stringify(escritas.slice(n1)));
+    // novo compromisso com convidados
+    await pg.evaluate(() => { const bt = [...document.querySelectorAll('#np-acao button, #view-agenda button, #np-barra-vista button, .np-topo button')].find(x => /^\+?\s*Compromisso$/.test(x.textContent.trim())); bt && bt.click(); }); await pg.waitForTimeout(500);
+    const nv = await pg.evaluate(() => ({ t: document.querySelector('#modalHost h2')?.textContent, chips: [...document.querySelectorAll('#modalHost .ag-part-c')].map(c => c.textContent.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : '') + (c.disabled ? '!' : '')), rot: document.querySelector('#modalHost #ag-part-l')?.textContent }));
+    if (nv.t === 'Novo compromisso' && nv.rot === 'Participantes' && nv.chips.length >= 2 && nv.chips.every(c => !/[*!]$/.test(c))) ok(`novo compromisso: campo “Participantes” com a equipe, ninguém marcado (${nv.chips.join(', ')})`); else falha('participantes (novo): ' + JSON.stringify(nv));
+    await pg.fill('#modalHost #ag-tit', 'Reunião de alinhamento'); await pg.click('#modalHost .ag-part-c:has-text("Caio Teste")'); await pg.click('#modalHost .ag-part-c:has-text("Bia Teste")');
+    await pg.selectOption('#modalHost #ag-colab', 'col-bia'); await pg.waitForTimeout(150);
+    const tr = await pg.evaluate(() => [...document.querySelectorAll('#modalHost .ag-part-c')].map(c => c.textContent.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')));
+    if (!tr.some(c => /^Bia Teste/.test(c)) && tr.includes('Caio Teste*') && tr.includes('Ana Teste')) ok('trocar a dona da agenda: ela sai da lista de convidados e os demais continuam marcados'); else falha('participantes (troca de dona): ' + JSON.stringify(tr));
+    const n2 = escritas.length; await pg.evaluate(() => { document.querySelector('#modalHost .btn.primary').click(); }); await pg.waitForTimeout(800);
+    const w2 = escritas.slice(n2); const ins = w2.find(x => /^POST \/rest\/v1\/agenda_eventos/.test(x)) || '', rp2 = w2.find(x => /rpc\/agenda_participantes/.test(x)) || '';
+    if (/select=id/.test(ins) && /"colaborador_id":"col-bia"/.test(ins) && /"p_evento":"novo-/.test(rp2) && /"p_colabs":\["col-caio"\]/.test(rp2)) ok('novo: grava o compromisso, pega o id e convida só o Caio (a dona não é convidada de si mesma)'); else falha('participantes (novo salvar): ' + JSON.stringify(w2));
+    // visão do convidado: a cópia aparece como convite, sem campo de participantes ao editar
+    await pg.waitForTimeout(400); await pg.evaluate(() => { try { localStorage.setItem('pp-agenda-quem', 'col-caio'); } catch (_) {} }); await pg.reload({ waitUntil: 'load' });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda .np-grp').length >= 1, null, { timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(400);
+    const vc = await itens(); const cp = vc.find(x => x.id === 'e1c');
+    if (cp && /convite de Ana/.test(cp.txt)) ok('agenda do convidado: o compromisso aparece com “convite de Ana”'); else falha('participantes (convidado): ' + JSON.stringify(vc.filter(x => /^e1/.test(x.id))));
+    await pg.click('#view-agenda li.np-it[data-id="e1c"] .np-it-abrir'); await pg.waitForTimeout(400); await pg.click('#view-agenda .np-painel .np-p-pe button:has-text("Editar")'); await pg.waitForTimeout(500);
+    const fc = await pg.evaluate(() => ({ aviso: document.querySelector('#modalHost .form [role="note"]')?.textContent || '', part: !!document.querySelector('#modalHost .ag-part'), sair: [...document.querySelectorAll('#modalHost button')].some(x => x.textContent.trim() === 'Sair deste compromisso') }));
+    if (/convidado\(a\) por Ana Teste/.test(fc.aviso) && !fc.part && fc.sair) ok('editar a cópia: aviso de que é convite, sem campo de participantes, botão “Sair deste compromisso”'); else falha('participantes (cópia): ' + JSON.stringify(fc));
+    await pg.evaluate(() => document.querySelector('#modalHost').replaceChildren());
+    // formulário novo com participantes marcados, para a captura
+    await pg.evaluate(() => { const bt = [...document.querySelectorAll('#np-acao button, #view-agenda button, #np-barra-vista button, .np-topo button')].find(x => /^\+?\s*Compromisso$/.test(x.textContent.trim())); bt && bt.click(); }); await pg.waitForTimeout(500);
+    await pg.fill('#modalHost #ag-tit', 'Reunião de alinhamento do jurídico'); await pg.click('#modalHost .ag-part-c:has-text("Bia Teste")'); await pg.waitForTimeout(150);
+    await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light-participantes.png') });
+    if (!erros.length) ok('participantes: sem erro de script'); else falha('participantes erros: ' + JSON.stringify(erros.slice(0, 3)));
     await ctx.close(); }
 
   // ========== 4. Avisos V3.1 ==========

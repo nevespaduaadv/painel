@@ -62,10 +62,13 @@ const todosItens=()=>[...A.eventos,...A.prazos,...marcosAgenda()];
    ligar "Prazos e tarefas". Nada muda no que vai para o Google Calendar nem na tela Tarefas e prazos. */
 const legPrazos=()=>A.semHora?[["crit","fatal"],["late","atrasado"],["att","prazo"]]:[];
 const semHorario=ev=>ev.origem==="prazo"||ev.tipo==="marco"||(!!ev.dia_inteiro&&(!!ev.tarefa_id||ev.tipo==="prazo"));
+/* 07/12: convidados. Na visão de toda a equipe, a cópia de cada convidado não aparece quando o compromisso original está carregado (ele traz os nomes) */
+const partsDe=ev=>ev&&ev.id&&!ev.convite_de?A.eventos.filter(x=>x.convite_de===ev.id&&!x.cancelado):[];
+const nomesPart=ev=>partsDe(ev).map(x=>String(x.colaborador_nome||"").split(" ")[0]).filter(Boolean);
 function visiveis(){
   const meu=meuColab();
-  const todos=todosItens();
-  return todos.filter(ev=>(A.semHora||!semHorario(ev))&&(A.quem==="equipe"||(A.quem==="minha"?(!meu||ev.colaborador_id===meu.id||!ev.colaborador_id):ev.colaborador_id===A.quem)));
+  const todos=todosItens();const originais=A.quem==="equipe"?new Set(A.eventos.filter(x=>!x.convite_de).map(x=>x.id)):null;
+  return todos.filter(ev=>!(originais&&ev.convite_de&&originais.has(ev.convite_de))&&(A.semHora||!semHorario(ev))&&(A.quem==="equipe"||(A.quem==="minha"?(!meu||ev.colaborador_id===meu.id||!ev.colaborador_id):ev.colaborador_id===A.quem)));
 }
 function abrir(ev){
   if(ev.origem==="tarefa"&&ev.tarefa_id){window.PP_TAREFAS?.abrir(ev.tarefa_id);return}
@@ -91,16 +94,37 @@ function formEvento(ev={},padrao={}){
     cli=sel({"":"—",...Object.fromEntries([...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"")).map(c=>[c.id,c.nome]))},ev.cliente_id||""),local=inp("text",ev.local||"",{placeholder:"Fórum, sala, link da videoconferência…"}),desc=el("textarea",{rows:3},ev.descricao||"");
   const pro=sel({"":"—"},"");const vincula=()=>{const lista=(window.PP_PROCESSOS?.lista?.()||[]).filter(p=>!cli.value||p.cliente_id===cli.value);pro.replaceChildren(el("option",{value:""},"—"),...lista.map(p=>el("option",{value:p.id,selected:p.id===ev.processo_id?"":null},(p.numero_cnj||"(sem número)")+(p.parte_contraria?" · "+p.parte_contraria:""))))};cli.onchange=vincula;vincula();
   const ajusta=()=>{hIni.disabled=hFim.disabled=inteiro.checked};inteiro.onchange=ajusta;ajusta();
-  const body=el("div",{class:"form"},el("div",{class:"f full"},el("label",{for:"ag-tit"},"Título"),Object.assign(titulo,{id:"ag-tit"})),field("ag-tipo","Tipo",tipo),field("ag-colab","Responsável / agenda de",colab,"Vai para o Google Calendar dessa pessoa, se a sincronização dela estiver ligada."),
+  /* 07/12 (sócia): participantes. Cada pessoa marcada recebe um aviso no sino e uma cópia do compromisso na própria agenda (que vai para a Agenda
+     Google dela na sincronização seguinte). O conjunto é gravado pela função agenda_participantes (0151) depois de salvar o compromisso; editar ou
+     cancelar o original atualiza as cópias no banco. Num compromisso que já existe, a lista vem do banco: sem ela carregada, nada é alterado. */
+  const copia=!!ev.convite_de;const part=new Set();let partPronto=!ev.id,partIni="";
+  const partBox=el("div",{class:"ag-part",id:"ag-part",role:"group","aria-label":"Participantes"});
+  const partNota=el("div",{class:"note"},"");
+  const desenhaPart=()=>{const dono=colab.value;part.delete(dono);const lista=A.colab.filter(c=>c.ativo!==false&&c.id!==dono);
+    partBox.replaceChildren(...(lista.length?lista.map(c=>el("button",{type:"button",class:"ag-part-c"+(part.has(c.id)?" on":""),"aria-pressed":part.has(c.id)?"true":"false",disabled:partPronto?null:"",onclick:()=>{part.has(c.id)?part.delete(c.id):part.add(c.id);desenhaPart()}},c.nome)):[el("span",{class:"note"},"Ninguém mais na equipe para convidar.")]));
+    partNota.textContent=!partPronto?"Carregando quem já foi convidado…":part.size?`${part.size===1?"1 pessoa convidada":part.size+" pessoas convidadas"}. Cada uma recebe um aviso e o compromisso na própria agenda (e na Agenda Google, se a sincronização dela estiver ligada).`:"Marque quem participa. Cada pessoa recebe um aviso e o compromisso na própria agenda."};
+  colab.addEventListener("change",desenhaPart);desenhaPart();
+  if(ev.id&&!copia)SB.from("agenda_eventos").select("colaborador_id").eq("convite_de",ev.id).eq("cancelado",false).then(({data,error})=>{if(error){partNota.textContent="Não foi possível carregar os participantes; salvar não vai alterá-los.";return}(data||[]).forEach(x=>x.colaborador_id&&part.add(x.colaborador_id));partIni=[...part].sort().join();partPronto=true;desenhaPart()});
+  const orig=copia?A.eventos.find(x=>x.id===ev.convite_de):null;
+  const avisoCopia=copia?el("div",{class:"f full"},el("div",{class:"note",role:"note"},`Você foi convidado(a)${orig?.colaborador_nome?" por "+orig.colaborador_nome:""}. Horário, local e participantes são definidos por quem marcou: o que você mudar aqui vale só na sua agenda e é substituído se o compromisso original for editado.`)):null;
+  const body=el("div",{class:"form"},avisoCopia,el("div",{class:"f full"},el("label",{for:"ag-tit"},"Título"),Object.assign(titulo,{id:"ag-tit"})),field("ag-tipo","Tipo",tipo),field("ag-colab","Responsável / agenda de",colab,"Vai para o Google Calendar dessa pessoa, se a sincronização dela estiver ligada."),
     field("ag-data","Data",data),el("div",{class:"f"},el("label",{},"Horário"),el("div",{style:"display:flex;gap:8px;align-items:center"},hIni,el("span",{class:"note"},"às"),hFim),el("label",{style:"display:inline-flex;gap:6px;align-items:center;margin-top:6px;font-size:13px"},inteiro," dia inteiro")),
-    field("ag-cli","Cliente",cli),field("ag-pro","Processo",pro),field("ag-local","Local / link",local),field("ag-desc","Observações",desc));
-  const extra=ev.id?el("button",{class:"btn danger",onclick:async(e)=>{const btn=e.currentTarget;if(btn.disabled)return;btn.disabled=true;try{const ok=await npConfirmar({titulo:"Cancelar compromisso?",mensagem:`"${ev.titulo||"Este compromisso"}" será marcado como cancelado na agenda.`,confirmar:"Cancelar compromisso",perigo:true});if(!ok)return;const {error}=await SB.from("agenda_eventos").update({cancelado:true}).eq("id",ev.id);$("#modalHost").replaceChildren();toast(error?"Não foi possível cancelar":"Compromisso cancelado");recarregar()}finally{btn.disabled=false}}},"Cancelar compromisso"):null;
+    field("ag-cli","Cliente",cli),field("ag-pro","Processo",pro),field("ag-local","Local / link",local),copia?null:el("div",{class:"f full"},el("label",{id:"ag-part-l"},"Participantes"),partBox,partNota),field("ag-desc","Observações",desc));
+  const extra=ev.id?el("button",{class:"btn danger",onclick:async(e)=>{const btn=e.currentTarget;if(btn.disabled)return;btn.disabled=true;try{const ok=await npConfirmar({titulo:"Cancelar compromisso?",mensagem:`"${ev.titulo||"Este compromisso"}" será marcado como cancelado na agenda.`,confirmar:"Cancelar compromisso",perigo:true});if(!ok)return;const {error}=await SB.from("agenda_eventos").update({cancelado:true}).eq("id",ev.id);$("#modalHost").replaceChildren();toast(error?"Não foi possível cancelar":"Compromisso cancelado");recarregar()}finally{btn.disabled=false}}},copia?"Sair deste compromisso":"Cancelar compromisso"):null;
   modal(ev.id?"Editar compromisso":"Novo compromisso",body,async()=>{
     if(!titulo.value.trim())throw new Error("Informe o título");if(!data.value)throw new Error("Informe a data");
     let ini,fim;if(inteiro.checked){ini=new Date(data.value+"T00:00:00");fim=addD(ini,1)}else{if(!hIni.value||!hFim.value)throw new Error("Informe o horário");ini=new Date(data.value+"T"+hIni.value+":00");fim=new Date(data.value+"T"+hFim.value+":00");if(fim<=ini)fim=addMin(ini,60)}
     const row={titulo:titulo.value.trim(),tipo:tipo.value,inicio:ini.toISOString(),fim:fim.toISOString(),dia_inteiro:inteiro.checked,colaborador_id:colab.value||null,cliente_id:cli.value||null,processo_id:pro.value||null,local:local.value.trim()||null,descricao:desc.value.trim()||null};
-    const q=ev.id?SB.from("agenda_eventos").update(row).eq("id",ev.id):SB.from("agenda_eventos").insert({...row,origem:"painel"});const {error}=await q;if(error)throw error;
-    toast("Compromisso salvo");recarregar();
+    let id=ev.id;
+    if(ev.id){const {error}=await SB.from("agenda_eventos").update(row).eq("id",ev.id);if(error)throw error}
+    else{const {data:novo,error}=await SB.from("agenda_eventos").insert({...row,origem:"painel"}).select("id").single();if(error)throw error;id=novo?.id}
+    let msg="Compromisso salvo";
+    part.delete(row.colaborador_id);
+    if(!copia&&partPronto&&id&&[...part].sort().join()!==partIni){const {data:r,error:eP}=await SB.rpc("agenda_participantes",{p_evento:id,p_colabs:[...part]});
+      if(eP)msg="Compromisso salvo, mas não foi possível gravar os participantes: "+(eP.message||"erro");
+      else if(r?.novos)msg=`Compromisso salvo · ${r.novos===1?"1 pessoa convidada":r.novos+" pessoas convidadas"}`;
+      else if(r?.retirados)msg="Compromisso salvo · participantes atualizados"}
+    toast(msg);recarregar();
   },extra);
 }
 const addMin=(d,n)=>new Date(d.getTime()+n*60000);
@@ -212,7 +236,7 @@ function linhaAgV3(e,{comDia=false}={}){
     e.tipo==="marco"?NPUI.marca(e.marco.realizada?"realizada":e.vencido?"previsto · não realizado":"marco previsto",e.marco.realizada?"ok":e.vencido?"att":""):e.marco?NPUI.marca("marco "+e.marco.rotulo):null,NPUI.quem(e.colaborador_nome)];
   const fimOk=e.fim&&!isNaN(new Date(e.fim));const fimTxt=!e.dia_inteiro&&fimOk?"até "+hmV3(new Date(e.fim)):null;
   const nDias=e.dia_inteiro&&fimOk?Math.round((new Date(e.fim)-new Date(e.inicio))/864e5):1;const diasTxt=nDias>1?`${nDias} dias (até ${addD(new Date(e.fim),-1).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})})`:null;
-  return NPUI.linha({id:e.id,regua,prazo:{...p,tom:regua==="fatal"?"crit":regua||""},titulo:String(e.titulo||"").replace(/^PRAZO FATAL:\s*/,""),contexto:ctxV3([e.cliente_nome,e.local,fimTxt,diasTxt]),direita:dir,atual:G3.aberta===e.id,onOpen:li=>abrirPainelAgV3(e,li),titleAbrir:"Ver o compromisso"});
+  return NPUI.linha({id:e.id,regua,prazo:{...p,tom:regua==="fatal"?"crit":regua||""},titulo:String(e.titulo||"").replace(/^PRAZO FATAL:\s*/,""),contexto:ctxV3([e.cliente_nome,e.local,fimTxt,diasTxt,nomesPart(e).length?"com "+nomesPart(e).join(", "):null,e.convite_de?"convite"+(A.eventos.find(x=>x.id===e.convite_de)?.colaborador_nome?" de "+String(A.eventos.find(x=>x.id===e.convite_de).colaborador_nome).split(" ")[0]:""):null]),direita:dir,atual:G3.aberta===e.id,onOpen:li=>abrirPainelAgV3(e,li),titleAbrir:"Ver o compromisso"});
 }
 function abrirPainelAgV3(e,li,{silencioso}={}){
   if(!G3.painel){abrir(e);return}G3.aberta=e.id;
@@ -221,7 +245,7 @@ function abrirPainelAgV3(e,li,{silencioso}={}){
   const dl=d=>d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"});
   const quando=e.dia_inteiro?(fimOk&&Math.round((f-i)/864e5)>1?`${dl(i)} a ${dl(addD(f,-1))}`:dl(i)):`${dl(i)} · ${hmV3(i)}${fimOk?"–"+hmV3(f):" (sem horário de término)"}`;
   const origem=e.origem==="google"?"Google Calendar (edite por lá; chega aqui na próxima sincronização)":e.origem==="tarefa"?"tarefa com horário":e.origem==="lead"?"reunião marcada no CRM (altere na ficha do lead)":e.origem==="prazo"?(e.prazo_origem==="tarefa"?"prazo de tarefa":e.prazo_origem==="processo"?"prazo processual":"prazo de negociação"):"compromisso do painel";
-  const props=NPUI.props([["Quando",quando],["Tipo",e.prazo_fatal?"Prazo fatal":TIPO_L[e.tipo]||e.tipo||"—"],["Responsável",e.colaborador_nome||"—"],e.cliente_nome?["Cliente",e.cliente_nome]:null,e.numero_cnj?["Processo",e.numero_cnj]:null,e.local?["Local",e.local]:null,["Origem",origem]]);
+  const props=NPUI.props([["Quando",quando],["Tipo",e.prazo_fatal?"Prazo fatal":TIPO_L[e.tipo]||e.tipo||"—"],["Responsável",e.colaborador_nome||"—"],e.cliente_nome?["Cliente",e.cliente_nome]:null,e.numero_cnj?["Processo",e.numero_cnj]:null,e.local?["Local",e.local]:null,partsDe(e).length?["Participantes",partsDe(e).map(x=>x.colaborador_nome).filter(Boolean).join(", ")]:null,e.convite_de?["Convite",(A.eventos.find(x=>x.id===e.convite_de)?.colaborador_nome?"de "+A.eventos.find(x=>x.id===e.convite_de).colaborador_nome:"você foi convidado(a)")]:null,["Origem",origem]]);
   const desc=e.descricao?NPUI.secao("Observações",el("p",{class:"np-txt"},String(e.descricao).slice(0,1500))):null;
   const acomp=e.marco&&e.cliente_id&&window.PP_ACOMP?.bloco?window.PP_ACOMP.bloco(e.cliente_id,{titulo:"Acompanhamento PJ · marco "+e.marco.rotulo}):null; // tarefa/compromisso que representa um marco do ciclo (Fase 4B)
   const pe=[];
