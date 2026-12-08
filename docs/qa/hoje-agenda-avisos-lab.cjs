@@ -68,7 +68,7 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
   const P = PERFIS[perfil]; const s = sessao(P); const escritas = []; const erros = []; const leituras = [];
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, deviceScaleFactor: dsf, hasTouch: w < 900, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' });
   await ctx.clock.install({ time: AGORA }); // Date/Timers do navegador partem do instante fixo e correm normalmente
-  await ctx.addInitScript(({ s, ref, casca, tema, extraLS }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(s)); localStorage.setItem('np-casca', casca === 'v3' ? 'v3' : 'v2'); localStorage.setItem('pp-tema', tema); for (const [k, v] of Object.entries(extraLS)) localStorage.setItem(k, v); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { s, ref: REF, casca, tema, extraLS });
+  await ctx.addInitScript(({ s, ref, casca, tema, extraLS }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(s)); localStorage.setItem('np-casca', casca === 'v3' ? 'v3' : 'v2'); localStorage.setItem('pp-tema', tema); for (const [k, v] of Object.entries(extraLS)) localStorage.setItem(k, v); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { s, ref: REF, casca, tema, extraLS: { 'pp-agenda-sem-hora': '1', ...extraLS } }); /* 07/12: a Agenda passou a mostrar por padrão só o que tem horário; os cenários antigos seguem com “Prazos e tarefas” ligado, e a seção 3b testa o padrão */
   await ctx.route(/supabase\.co/, async (rota) => {
     const req = rota.request(); const u = new URL(req.url()); const p = u.pathname; const m = req.method(); const unico = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
     const json = (b, status = 200, extra = {}) => rota.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'content-range': '0-0/0', ...extra }, body: JSON.stringify(b) });
@@ -343,7 +343,7 @@ async function wikiPrints(b, pasta) {
     const pop = await pg.evaluate(() => [...document.querySelectorAll('#np-pop button')].map(b => b.textContent));
     if (pop.join() === 'Caio Teste,Bia Teste') ok('"Pessoa…" lista os outros colaboradores no popover'); else falha('pessoa pop: ' + pop.join(','));
     await pg.click('#np-pop button:has-text("Caio Teste")'); await pg.waitForTimeout(600);
-    const caio = await pg.evaluate(() => ({ chips: [...document.querySelectorAll('#view-agenda .np-chipf[aria-pressed="true"]')].map(c => c.textContent.trim()), itens: [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => l.dataset.id).filter(i => !/^fer:/.test(i)) }));
+    const caio = await pg.evaluate(() => ({ chips: [...document.querySelectorAll('#view-agenda .np-chipf[data-grupo="quem"][aria-pressed="true"]')].map(c => c.textContent.trim()), itens: [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => l.dataset.id).filter(i => !/^fer:/.test(i)) }));
     if (caio.chips.join() === 'Caio Teste' && caio.itens.includes('e2') && caio.itens.includes('prazo:processo:t7') && !caio.itens.includes('e1')) ok('agenda do Caio: só os itens dele (e2, t7); chip da pessoa ativo'); else falha('caio: ' + JSON.stringify(caio));
     // Dia e Mês
     await pg.click('#view-agenda .np-chipf:has-text("Toda a equipe")'); await pg.waitForTimeout(300);
@@ -389,6 +389,30 @@ async function wikiPrints(b, pasta) {
     if (!erros.length) ok('Agenda sem erros de página'); else falha('erros agenda: ' + JSON.stringify(erros));
     await pg.click(':is(#view-agenda, #np-barra-vista) .np-seg button[data-k="semana"]'); await pg.waitForTimeout(600); await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light.png') });
     await ctx.close(); }
+  // ========== 3b. Agenda só com o que tem horário marcado (pedido da sócia, 07/12) ==========
+  rel.push('3b. Agenda: por padrão só o que tem horário marcado');
+  { const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#agenda', extraLS: { 'pp-agenda-modo': 'semana', 'pp-agenda-quem': 'equipe', 'pp-agenda-sem-hora': '0' } });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda .np-grp').length >= 1, null, { timeout: 10000 }).catch(() => {});
+    const ler = () => pg.evaluate(() => { const ids = [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => l.dataset.id); const chip = [...document.querySelectorAll('#view-agenda .np-chipf')].find(c => c.textContent.trim() === 'Prazos e tarefas');
+      return { ids, chip: chip ? chip.getAttribute('aria-pressed') : null, resumo: document.querySelector('#view-agenda .np-resumo')?.textContent.replace(/\s+/g, ' ').trim() || '', legenda: document.querySelector('#view-agenda .np-rodape .np-legenda')?.textContent.trim() || '', ls: localStorage.getItem('pp-agenda-sem-hora') }; });
+    const a0 = await ler();
+    const semPrazo = !a0.ids.some(i => /^prazo:|^marco:/.test(i)) && !a0.ids.includes('e8');
+    if (semPrazo && ['e1', 'e2', 'e6'].every(i => a0.ids.includes(i)) && a0.chip === 'false') ok(`padrão: só compromissos com horário (${a0.ids.filter((x, i, l) => l.indexOf(x) === i).join(', ')}); nenhum prazo, tarefa sem horário, espelho de prazo fatal ou marco; chip “Prazos e tarefas” desligado`); else falha('agenda só horário: ' + JSON.stringify(a0));
+    if (a0.ids.includes('e4') && a0.ids.includes('e7')) ok('padrão: compromisso de dia inteiro criado à mão e evento de vários dias continuam (servem para ver disponibilidade)'); else falha('agenda dia inteiro manual: ' + JSON.stringify(a0.ids));
+    if (!/fatais|atrasados|prazos/.test(a0.resumo) && /compromisso/.test(a0.resumo) && !/fatal|prazo/.test(a0.legenda)) ok(`padrão: resumo só com compromissos (${a0.resumo}), sem legenda de prazos`); else falha('agenda resumo: ' + JSON.stringify([a0.resumo, a0.legenda]));
+    await pg.click('#view-agenda .np-chipf:has-text("Prazos e tarefas")'); await pg.waitForTimeout(400); const a1 = await ler();
+    if (a1.chip === 'true' && a1.ls === '1' && a1.ids.some(i => /^prazo:tarefa:/.test(i)) && a1.ids.includes('prazo:processo:pr2') && /prazos/.test(a1.resumo) && a1.ids.length > a0.ids.length) ok(`ligando “Prazos e tarefas”: voltam prazos e tarefas sem horário (${a1.ids.length} itens contra ${a0.ids.length}); a escolha fica lembrada`); else falha('agenda com prazos: ' + JSON.stringify(a1));
+    await pg.click('#view-agenda .np-chipf:has-text("Prazos e tarefas")'); await pg.waitForTimeout(300); const a2 = await ler();
+    if (a2.chip === 'false' && a2.ls === '0' && a2.ids.length === a0.ids.length) ok('desligando: volta a mostrar só o que tem horário'); else falha('agenda desligar: ' + JSON.stringify(a2));
+    // grade semanal: sem faixa de prazos de dia inteiro
+    await pg.evaluate(() => { const b = [...document.querySelectorAll(':is(#view-agenda, #np-barra-vista) .np-seg button')].find(x => x.textContent.trim() === 'Grade'); b && b.click(); }); await pg.waitForTimeout(500);
+    const g = await pg.evaluate(() => ({ grade: !!document.querySelector('#view-agenda .ag-grade'), txt: document.querySelector('#view-agenda .np-grade-w')?.textContent || '' }));
+    if (g.grade && !/PRAZO FATAL/.test(g.txt) && /Reunião R1/.test(g.txt)) ok('grade da semana: reuniões e audiências, sem “PRAZO FATAL” nem tarefas de dia inteiro'); else falha('agenda grade: ' + JSON.stringify({ grade: g.grade, fatal: /PRAZO FATAL/.test(g.txt) }));
+    if (!escritas.length) ok('filtro da agenda não grava nada'); else falha('agenda escritas: ' + JSON.stringify(escritas.slice(0, 2)));
+    if (!erros.length) ok('agenda só com horário: sem erro de script'); else falha('agenda erros: ' + JSON.stringify(erros.slice(0, 2)));
+    await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light-so-horario.png') });
+    await ctx.close(); }
+
   // ========== 4. Avisos V3.1 ==========
   rel.push('4. Avisos em V3.1');
   { AVISOS.forEach(a => { a.lida = a.id === 'a3'; });
