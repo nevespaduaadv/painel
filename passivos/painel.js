@@ -145,7 +145,7 @@ async function carregarAgora(meu){
   const d=new Date();const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);const ini=d.toISOString().slice(0,10);
   const [c,p,f,h]=await Promise.all([
     meu?SB.from("ts_cronometros").select("*").eq("colaborador_id",meu.id).maybeSingle():{data:null},
-    temJur?SB.from("v_publicacoes").select("id,dias_para_tratar",{count:"exact"}).is("providencia",null).eq("ignorada",false).limit(500):{data:null,count:null},
+    temJur?SB.from("v_publicacoes").select("id,dias_para_tratar",{count:"exact"}).is("providencia",null).eq("ignorada",false).eq("monitoramento",false).limit(500):{data:null,count:null},
     temFin?SB.from("solicitacoes_faturamento").select("id,valor_total").eq("status","em_analise"):{data:null},
     meu?SB.from("apontamentos_horas").select("horas").eq("colaborador_id",meu.id).gte("data",ini):{data:null}]);
   AG.cron=c.data||null;AG.pub=p.count==null?null:{total:p.count,vencidas:(p.data||[]).filter(x=>x.dias_para_tratar!=null&&x.dias_para_tratar<0).length};

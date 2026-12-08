@@ -16,12 +16,13 @@ const COLS_PUB=[{k:"data_disponibilizacao",t:"Disponibilizada",f:v=>v?v.split("-
 async function carregar(){
   if(U.carregando)return;U.carregando=true;
   try{
-    let q=SB.from("v_publicacoes").select("*").order("data_disponibilizacao",{ascending:false}).order("id",{ascending:false}).limit(500);
+    /* 08/12 (sócia): intimação capturada em processo achado pelo monitoramento do CPF/CNPJ aparece só na aba Monitoramento (0153) */
+    let q=SB.from("v_publicacoes").select("*").eq("monitoramento",false).order("data_disponibilizacao",{ascending:false}).order("id",{ascending:false}).limit(500);
     if(pubV3()){
       /* abrir uma publicação que está em outro dia (vinda de uma tarefa, por exemplo): a página vai para o dia dela */
       if(U.irPara!=null){try{const r=await SB.from("v_publicacoes").select("id,created_at").eq("id",U.irPara).limit(1);const x=(r.data||[])[0];if(x?.created_at){U.modo="dia";U.dia=diaSP(x.created_at)}}catch(e){}U.irPara=null}
       /* resumo por dia de chegada (120 dias): alimenta as setas e a faixa "a analisar em outros dias" */
-      const dd=await npTodas(()=>SB.from("v_publicacoes").select("id,created_at,providencia,ignorada").gte("created_at",hojeISO(-120)+"T00:00:00-03:00").order("created_at",{ascending:false}).order("id",{ascending:false}));
+      const dd=await npTodas(()=>SB.from("v_publicacoes").select("id,created_at,providencia,ignorada").eq("monitoramento",false).gte("created_at",hojeISO(-120)+"T00:00:00-03:00").order("created_at",{ascending:false}).order("id",{ascending:false}));
       if(dd.error)throw dd.error;
       U.dias=new Map();for(const x of dd.data||[]){const d=diaSP(x.created_at),o=U.dias.get(d)||{n:0,pend:0};o.n++;if(!x.providencia&&!x.ignorada)o.pend++;U.dias.set(d,o)}
       if(!U.dia){const hj=hojeISO();U.dia=U.dias.has(hj)?hj:([...U.dias.keys()].sort().pop()||hj)}
@@ -183,11 +184,13 @@ const dBR=iso=>iso?String(iso).slice(0,10).split("-").reverse().join("/"):"—";
 const dhBR=iso=>iso?new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
 const fontesDe=p=>{const fs=new Set((U.sync.fontes.get(p.id)||[]).map(f=>f.fonte));fs.add(p.id>0?"djen":"sync");return fs};   /* publicação nascida no Sync tem id negativo (0114) */
 const origemTxt=p=>["djen","sync","datajud"].filter(k=>fontesDe(p).has(k)).map(k=>ROT[k]).join(" + ");
-/* 04/12 (sócia; parecer do coordenador jurídico e da controller): a origem volta à lista, em três cores.
+/* 08/12 (sócia): o que vem do monitoramento do CPF/CNPJ fica só na aba Monitoramento; a marca laranja sobra para a intimação que a
+   responsável pelo monitoramento enviar para cá. O alerta de "Intimação no portal" é sempre do portal, mesmo em processo achado pelo monitor.
+   04/12 (sócia; parecer do coordenador jurídico e da controller): a origem volta à lista, em três cores.
    Verde = Diário de Justiça (DJEN), pela OAB · azul = portal do tribunal, pela OAB · laranja = processo achado pelo monitoramento do CPF/CNPJ do cliente.
    A mesma comunicação vinda das duas fontes mostra as duas marcas. A cor nunca vai sozinha: a marca traz o nome da origem. */
-const ORIG={djen:["DJEN","o-djen","Diário de Justiça Eletrônico Nacional, pela OAB"],portal:["Portal","o-portal","Capturada no portal do tribunal, pela OAB"],cpf:["CPF/CNPJ","o-cpf","Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente"]};
-const origensDe=p=>{const fs=fontesDe(p),o=[];if(fs.has("djen"))o.push("djen");if(fs.has("sync"))o.push(U.sync.achados?.has(String(p.numero_processo||"").replace(/\D/g,""))?"cpf":"portal");return o};
+const ORIG={djen:["DJEN","o-djen","Diário de Justiça Eletrônico Nacional, pela OAB"],portal:["Portal","o-portal","Capturada no portal do tribunal, pela OAB"],cpf:["CPF/CNPJ","o-cpf","Veio do monitoramento do CPF ou CNPJ do cliente e foi enviada para Publicações"]};
+const origensDe=p=>{const fs=fontesDe(p),o=[];if(fs.has("djen"))o.push("djen");if(fs.has("sync"))o.push(p.tipo_documento!=="Intimação no portal"&&U.sync.achados?.has(String(p.numero_processo||"").replace(/\D/g,""))?"cpf":"portal");return o};
 const marcaOrigem=k=>{const [t,c,ti]=ORIG[k];const m=NPUI.marca(t);m.classList.add("np-orig",c);m.title=ti;return m};
 const prazosDe=p=>U.sync.prazos.get(p.id)||[];
 const aConferir=p=>prazosDe(p).filter(z=>z.estado==="sugerido").length;
@@ -344,7 +347,7 @@ function renderPubV3(v){
       corpo.append(NPUI.grupo({id:"pub-"+k,titulo:l,n:its.length,tom,aberto:ab[k]!=null?ab[k]!==false:(k==="vencida"||k==="pendente"),onToggle:x=>{ab[k]=x;NPUI.pref.set("np-pub-grupos",JSON.stringify(ab))},itens:its.map(linhaPub)}))}
     const fora=U.lista.length-lista.length;
     corpo.append(NPUI.rodape(`${lista.length} ${lista.length===1?"publicação":"publicações"} na lista`+(fora?` · ${fora} fora dos filtros aplicados`:"")+(U.modo==="pend"?" · todas as pendentes":" · chegaram em "+dBR(U.dia)),[["late","análise fora do prazo"],["att","analisar hoje"]]),
-      el("p",{class:"np-orig-leg"},"Origem: ",marcaOrigem("djen")," Diário de Justiça, pela OAB · ",marcaOrigem("portal")," portal do tribunal, pela OAB · ",marcaOrigem("cpf")," processo achado pelo CPF/CNPJ do cliente"));
+      el("p",{class:"np-orig-leg"},"Origem: ",marcaOrigem("djen")," Diário de Justiça, pela OAB · ",marcaOrigem("portal")," portal do tribunal, pela OAB",...(U.lista.some(x=>origensDe(x).includes("cpf"))?[" · ",marcaOrigem("cpf")," enviada do Monitoramento (CPF/CNPJ do cliente)"]:[])));
   }
   obra.append(corpo);v.append(obra);
   V3.painel=NPUI.painel({obra,label:"Detalhe da publicação",onClose:()=>{V3.aberta=null}});

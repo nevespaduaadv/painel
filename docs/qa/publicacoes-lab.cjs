@@ -59,10 +59,10 @@ async function abrir(b, o = {}) {
   /* 06/12: a lista é uma página por DIA DE CHEGADA (created_at). Por padrão tudo "chegou hoje" (os cenários antigos seguem vendo a lista inteira);
      com o.porDia as fixtures se espalham: 102 e 105 hoje, 101 há 2 dias, 103 e 104 há 5 dias. O mock passa a respeitar os filtros da consulta. */
   const CHEGADA = { 101: -2, 103: -5, 104: -5 }; const chegou = (x) => dia(o.porDia ? (CHEGADA[x.id] || 0) : 0) + 'T15:00:00Z';
-  let falhar = o.erro || 0; const lista = (o.vazio ? [] : o.sync ? [...PUB_SYNC, ...PUB] : PUB).map((x) => ({ ...x, created_at: chegou(x) }));
+  r.mov = { n: 0 }; let falhar = o.erro || 0; const lista = (o.vazio ? [] : [...(o.sync ? [...PUB_SYNC, ...PUB] : PUB), ...(o.mais || [])]).map((x) => ({ ...x, created_at: chegou(x) }));
   const filtrar = (u) => { let l = lista; const sp = u.searchParams;
     for (const c of sp.getAll('created_at')) { const m = /^(gte|lt)\.(.+)$/.exec(c); if (!m) continue; const t = new Date(m[2]).getTime(); l = l.filter((x) => m[1] === 'gte' ? new Date(x.created_at).getTime() >= t : new Date(x.created_at).getTime() < t); }
-    if (sp.get('providencia') === 'is.null') l = l.filter((x) => !x.providencia); if (sp.get('ignorada') === 'eq.false') l = l.filter((x) => !x.ignorada);
+    if (sp.get('monitoramento') === 'eq.false') l = l.filter((x) => !x.monitoramento); if (sp.get('providencia') === 'is.null') l = l.filter((x) => !x.providencia); if (sp.get('ignorada') === 'eq.false') l = l.filter((x) => !x.ignorada);
     const mi = /^eq\.(-?\d+)$/.exec(sp.get('id') || ''); if (mi) l = l.filter((x) => String(x.id) === mi[1]); return l; };
   await r.ctx.route(/supabase\.co\/rest\/v1\/(v_publicacoes|integracoes|publicacao_fontes|publicacao_prazos|publicacao_historico|sync_encontrados|v_tarefas|v_dossie)/, (rota) => {
     const u = new URL(rota.request().url()); const p = u.pathname; if (rota.request().method() !== 'GET') return rota.fallback();
@@ -70,10 +70,12 @@ async function abrir(b, o = {}) {
     if (p.startsWith('/rest/v1/v_tarefas') || p.startsWith('/rest/v1/v_dossie')) { const pid = /^eq\.(.+)$/.exec(u.searchParams.get('processo_id') || '')?.[1]; if (!pid) return rota.fallback(); if (o.histErro) return json(rota, { message: 'falha fictícia' }, 500); r.histPedidos = (r.histPedidos || []).concat(p.slice(9) + ':' + pid + ':' + (u.searchParams.get('status') || u.searchParams.get('origem') || '')); return json(rota, o.hist && pid === 'p1' ? (p.startsWith('/rest/v1/v_tarefas') ? HIST_T : HIST_N) : []); }
     if (p.startsWith('/rest/v1/v_publicacoes_resumo')) return json(rota, { ultimos_7d: 4, nao_lidas: 1, sem_vinculo: 1, ultima_busca: new Date().toISOString(), erros_recentes: 0, total: lista.length, ultima_data: dia(-1) });
     if (p.startsWith('/rest/v1/v_publicacoes_tempestividade')) return json(rota, REL);
+    if (p.startsWith('/rest/v1/v_publicacoes') && u.searchParams.get('monitoramento') === 'eq.true') { r.mov.n++; return json(rota, o.movs || []); } /* 0153: seção de movimentações da aba Monitoramento */
     if (p.startsWith('/rest/v1/v_publicacoes')) { if (falhar > 0) { falhar--; return json(rota, { message: 'falha fictícia' }, 500); } return json(rota, filtrar(u)); }
     if (p.startsWith('/rest/v1/integracoes')) return o.sync ? json(rota, { ativo: !!o.ativo, estado: o.ativo ? { conexao: 'ok', verificado_em: new Date().toISOString() } : {}, atualizado_em: null }) : json(rota, { code: '42P01', message: 'relation "public.integracoes" does not exist' }, 404);
     if (p.startsWith('/rest/v1/publicacao_fontes')) return json(rota, o.sync ? FONTES : []);
     if (p.startsWith('/rest/v1/publicacao_prazos')) return json(rota, o.sync ? PRAZOS : []);
+    if (p.startsWith('/rest/v1/sync_encontrados') && o.encIdx) return json(rota, /numero_mascara/.test(u.searchParams.get('select') || '') ? (o.encLista || []) : o.encIdx);
     if (p.startsWith('/rest/v1/sync_encontrados')) return json(rota, o.achados ? [{ numero: '10000011120268260196' }] : []); // processo achado pelo monitor de CPF/CNPJ (marca laranja)
     return json(rota, []);
   });
@@ -418,6 +420,49 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     const ruins = [...m.ruins, ...mp.ruins], aus = [...m.ausentesObrigatorios, ...mp.ausentesObrigatorios];
     if (l1 <= 0 && l2 <= 0 && !ruins.length && !aus.length && !alv.length && !alvP.length && !erros.length) ok(`${w} px ${tema}: sem rolagem lateral (lista e painel), contraste mínimo ${Math.min(m.minimo, mp.minimo).toFixed(2)}:1 em ${m.medidos.length + mp.medidos.length} medições${w === 375 ? ', alvos de toque ≥ 44 px' : ''}`);
     else falha(`${w} ${tema}: lateral ${l1}/${l2} · contraste ${JSON.stringify(ruins.slice(0, 4))} · ausentes ${JSON.stringify(aus)} · alvos ${JSON.stringify([...alv, ...alvP].slice(0, 5))} · erros ${JSON.stringify(erros.slice(0, 2))}`);
+    await ctx.close(); }
+  // ---------- 08/12 (sócia; 0153): o que vem do monitoramento do CPF/CNPJ aparece só na aba Monitoramento ----------
+  { const fora = { ...b0, id: -77, monitoramento: true, data_disponibilizacao: dia(-1), numero_processo: '7000007-77.2026.8.26.0196', processo_id: null, cliente_id: null, cliente_nome: null, resumo: 'Do monitoramento.', texto: 'Texto fictício do monitoramento.' };
+    const { ctx, pg, leituras } = await abrir(b, { sync: true, ativo: true, mais: [fora] }); await pg.waitForTimeout(400);
+    const pediu = leituras.filter(x => /v_publicacoes\?/.test(x) && !/monitoramento=eq\.true/.test(x) && /select=(\*|id%2Ccreated_at)/.test(x)), semFiltro = pediu.filter(x => !/monitoramento=eq\.false/.test(x));
+    const naTela = await pg.evaluate((V) => document.querySelector(V).textContent.includes('7000007-77'), V);
+    if (pediu.length >= 2 && !semFiltro.length && !naTela) ok('Publicações: a lista e o resumo por dia pedem só o que não é do monitoramento; a intimação do CPF/CNPJ não aparece'); else falha('fora de Publicações: ' + JSON.stringify({ pediu: pediu.length, semFiltro: semFiltro.slice(0, 2), naTela }));
+    await ctx.close(); }
+  { const longo = 'Fica a parte intimada do despacho de fls. 120. '.repeat(12);
+    const mv = (id, x) => ({ id, data_disponibilizacao: dia(-1), created_at: new Date().toISOString(), tribunal: 'TJSP', orgao: '1ª Vara', tipo_documento: 'despacho', tipo_comunicacao: 'Intimação', numero_processo: '1000001-11.2026.8.26.0196', texto: 'Texto curto.', link: null, processo_id: null, cliente_id: null, providencia: null, tratada_em: null, tratada_por_nome: null, ...x });
+    const movs = [mv(-201, { processo_id: 'p1', cliente_id: 'c1', tipo_documento: 'decisao_interlocutoria' }), mv(-202, { numero_processo: '8000008-88.2026.8.26.0196', texto: longo, link: 'https://tribunal.exemplo/doc' }),
+      mv(-203, { numero_processo: '8000008-88.2026.8.26.0196', providencia: 'ciencia', tratada_em: new Date().toISOString(), tratada_por_nome: 'Nara Teste' }), mv(-204, { numero_processo: '9000009-99.2026.8.26.0196' })];
+    const encIdx = [{ numero: '10000011120268260196', cliente_id: 'c1', situacao: 'cadastrado' }, { numero: '80000088820268260196', cliente_id: 'c3', situacao: 'novo' }, { numero: '90000099920268260196', cliente_id: 'c3', situacao: 'dispensado' }];
+    const encLista = [{ numero: '80000088820268260196', numero_mascara: '8000008-88.2026.8.26.0196', cliente_id: 'c3', tribunal: 'TJSP', classe: 'Execução', polo_ativo: 'Banco X', polo_passivo: 'Gama Comércio Ltda', situacao: 'novo', criado_em: new Date().toISOString() }];
+    const { ctx, pg, erros, escritas, mov } = await abrir(b, { sync: true, ativo: true, movs, encIdx, encLista });
+    await pg.evaluate(() => { S.tab = 'monitoramento'; render(); }); await pg.waitForTimeout(1200);
+    const ler = () => pg.evaluate(() => { const s = document.querySelector('#view-monitoramento [data-np-movs]'); if (!s) return null; const e = document.querySelector('#view-monitoramento [data-np-encontrados]');
+      return { txt: s.textContent.replace(/\s+/g, ' '), itens: [...s.querySelectorAll('li[data-np-mov]')].map(li => li.getAttribute('data-np-mov')), grupos: [...s.querySelectorAll('button[aria-expanded]')].filter(x => !x.classList.contains('np-link')).map(x => x.textContent.replace(/\s+/g, ' ').trim() + '|' + x.getAttribute('aria-expanded')),
+        botoes: [...s.querySelectorAll('button.np-btn')].map(x => x.textContent.trim()), antes: !!e && !!(s.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING), links: [...s.querySelectorAll('a')].map(a => a.textContent.trim() + '>' + a.getAttribute('href')) }; });
+    const m0 = await ler();
+    if (m0 && mov.n >= 1) ok('Monitoramento: a seção de movimentações carrega só o que é do monitoramento'); else falha('seção de movimentações: ' + JSON.stringify(m0 && m0.txt.slice(0, 120)));
+    if (m0 && /2 a ver/.test(m0.txt) && m0.itens.slice().sort().join() === '-201,-202' && /Ver as já vistas \(2\)/.test(m0.txt)) ok('a ver: só o que falta ler (a já vista e a de processo dispensado ficam em "já vistas"); os clientes com novidade chegam abertos'); else falha('a ver: ' + JSON.stringify(m0 && { t: m0.txt.slice(0, 260), i: m0.itens, g: m0.grupos }));
+    if (m0 && m0.grupos.length === 2 && m0.grupos.every(g => /\|true$/.test(g)) && /Decisão interlocutória/.test(m0.txt) && /Despacho/.test(m0.txt) && m0.links.some(l => l === 'Processo do escritório>#processos/p1') && /processo não cadastrado/.test(m0.txt) && m0.links.some(l => /^Abrir no tribunal>https:/.test(l))) ok('por cliente, com o tipo do ato por extenso, o atalho para o processo do escritório, a marca de processo não cadastrado e o link do tribunal'); else falha('linhas: ' + JSON.stringify(m0 && { g: m0.grupos, l: m0.links, t: m0.txt.slice(0, 300) }));
+    if (m0 && m0.antes) ok('as movimentações ficam acima de "Processos encontrados nos tribunais"'); else falha('ordem das seções');
+    await pg.click('#view-monitoramento [data-np-movs] button.np-link:has-text("Ler tudo")'); await pg.waitForTimeout(300);
+    const cheio = await pg.evaluate((n) => { const li = document.querySelector('li[data-np-mov="-202"]'); return li.textContent.length > n && /Recolher o texto/.test(li.textContent); }, longo.length - 5);
+    if (cheio) ok('texto longo: resumo na lista e "Ler tudo" abre o teor inteiro'); else falha('ler tudo');
+    const n0 = escritas.length; await pg.click('li[data-np-mov="-201"] button.np-btn:has-text("Marcar como vista")'); await pg.waitForTimeout(900);
+    const w1 = escritas.slice(n0);
+    if (w1.length === 1 && /rpc\/publicacao_tratar/.test(w1[0]) && /"p_id":-201/.test(w1[0]) && /"p_providencia":"ciencia"/.test(w1[0]) && /Vista no Monitoramento/.test(w1[0])) ok('Marcar como vista registra a ciência da intimação (uma gravação, com a observação "Vista no Monitoramento")'); else falha('marcar como vista: ' + JSON.stringify(w1));
+    const n1 = escritas.length; await pg.click('li[data-np-mov="-202"] button.np-btn:has-text("Enviar para Publicações")'); await pg.waitForTimeout(500);
+    const dlg = await pg.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].pop(); return d ? d.textContent.replace(/\s+/g, ' ') : ''; });
+    const semGravar = escritas.length === n1;
+    await pg.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].pop(); const bt = d && [...d.querySelectorAll('button')].find(x => /Enviar para Publicações/.test(x.textContent)); if (bt) bt.click(); }); await pg.waitForTimeout(900);
+    const w2 = escritas.slice(n1);
+    if (/entra na fila de Publicações/.test(dlg) && semGravar && w2.length === 1 && /^PATCH \/rest\/v1\/publicacoes/.test(w2[0]) && /id=eq\.-202/.test(w2[0]) && /\{"monitoramento":false\}/.test(w2[0])) ok('Enviar para Publicações pede confirmação e só então devolve a intimação à fila da controladoria'); else falha('enviar: ' + JSON.stringify({ dlg: dlg.slice(0, 120), semGravar, w2 }));
+    await pg.click('#view-monitoramento [data-np-movs] button.np-link:has-text("Ver as já vistas")'); await pg.waitForTimeout(400);
+    await pg.evaluate(() => { for (const x of document.querySelectorAll('#view-monitoramento [data-np-movs] button[aria-expanded="false"]')) if (!x.classList.contains('np-link')) x.click(); }); await pg.waitForTimeout(400);
+    const m1 = await ler();
+    if (m1 && m1.itens.slice().sort().join() === '-203,-204' && /vista por Nara Teste/.test(m1.txt) && /processo dispensado/.test(m1.txt) && !m1.botoes.some(x => /Marcar|Enviar/.test(x))) ok('já vistas: quem viu e quando; a de processo dispensado aparece marcada; sem ações'); else falha('já vistas: ' + JSON.stringify(m1 && { i: m1.itens, t: m1.txt.slice(0, 300), b: m1.botoes }));
+    await pg.setViewportSize({ width: 375, height: 800 }); await pg.waitForTimeout(400); const lat = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await pg.screenshot({ path: path.join(OUT, 'monitoramento-movimentacoes-375.png'), fullPage: true });
+    if (lat <= 0 && !erros.length) ok('375 px: sem rolagem lateral e sem erro de console'); else falha('375: lateral ' + lat + ' · erros ' + JSON.stringify(erros.slice(0, 2)));
     await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + '\n\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);

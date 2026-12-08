@@ -391,6 +391,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Intimações do CPF/CNPJ só no Monitoramento</b> (08/12): a intimação capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente não entra mais em Publicações. Ela aparece em ${ir('monitoramento','Jurídico › Monitoramento')}, na seção “Movimentações nos processos dos clientes”, por cliente. Quem responde pelo monitoramento recebe um aviso no sino, de hora em hora (8h29 às 19h29), quando há movimentação ou processo novo. A intimação feita no portal em processo do escritório continua em Publicações.</li>
 <li><b>Aviso de publicações novas para a controladoria</b> (07/12): a responsável pelas publicações é a controller. De hora em hora, das 8h27 às 19h27, se chegou publicação nova sem tratamento, ela recebe um aviso no sino com a quantidade e o tamanho da fila. O aviso abre a aba ${ir('publicacoes','Publicações')}.</li>
 <li><b>Convidar participantes para um compromisso</b> (07/12): no formulário de compromisso da ${ir('agenda','Agenda')} há o campo ${ui('Participantes')}. Cada pessoa marcada recebe um aviso no sino e o compromisso na própria agenda (e na Agenda Google, se a sincronização dela estiver ligada). Mudar o horário ou cancelar avisa todos.</li>
 <li><b>Novo prazo em publicação já tratada</b> (07/12): no painel da publicação tratada há o botão ${ui('Novo prazo')}. Ele abre a tela de prazo (tipo, cadeia, responsável, outras tarefas) e acrescenta o que for criado à mesma publicação, sem reabrir o tratamento. A providência registrada não muda.</li>
@@ -825,7 +826,8 @@ ${nota('O filtro '+ui('Possíveis repetições')+' mostra só essas publicaçõe
 ${tabela(['Marca','De onde veio'],[
  [tag('DJEN','ok'),'Verde. Diário de Justiça Eletrônico Nacional, pelo monitoramento da OAB.'],
  [tag('Portal','i'),'Azul. Capturada direto no portal do tribunal, pelo monitoramento da OAB.'],
- [tag('CPF/CNPJ','a'),'Laranja. Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente.']])}
+ [tag('CPF/CNPJ','a'),'Laranja. Veio do monitoramento do CPF ou CNPJ do cliente e foi enviada para Publicações por quem cuida do monitoramento.']])}
+${nota('O que o monitoramento do CPF/CNPJ captura fica só em '+ir('monitoramento','Jurídico › Monitoramento')+'. Em Publicações entram o Diário e o portal do tribunal, além do que for enviado de lá com '+ui('Enviar para Publicações')+'.')}
 ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
 ${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. É só consulta: nada é gravado.')}
 ${nota('Faltou um prazo depois de tratar? Abra a publicação e clique em “Novo prazo”: a tarefa ou a cadeia nasce ligada à mesma publicação, e o tratamento já feito continua como está.')}
@@ -893,13 +895,24 @@ ${dupla(shot('negociacao-mover',['As sete etapas.','Mover etapa.'],'Mover etapa'
 ${regra('Acordos alimenta a Base de acordos com cada acordo fechado. A consulta da base fica com a gestão.')}
 `});
 
-P.push({id:'monitoramento',g:'Jurídico',t:'Monitoramento',novo:true,lead:'Os processos encontrados para os CPFs e CNPJs monitorados que ainda não estão cadastrados no sistema.',cam:'Jurídico > Monitoramento',sys:'monitoramento',quem:'controladoria e Jurídico',kw:'monitoramento sync cpf cnpj processo novo cadastrar dispensar oab escritório monitorados',rel:['processos','publicacoes','ficha-negocial'],h:`
+P.push({id:'monitoramento',g:'Jurídico',t:'Monitoramento',novo:true,lead:'As movimentações nos processos em que os clientes são parte e os processos novos encontrados para os CPFs e CNPJs monitorados.',cam:'Jurídico > Monitoramento',sys:'monitoramento',quem:'responsável pelo monitoramento, controladoria e Jurídico',kw:'monitoramento sync cpf cnpj processo novo cadastrar dispensar oab escritório monitorados movimentações intimação vista enviar para publicações aviso',rel:['processos','publicacoes','ficha-negocial'],h:`
 ${shot('monitoramento',['Processos encontrados pelo monitoramento — e como funciona.','Total a decidir.','Processos sem cliente identificado: vieram pela OAB do escritório ou pelo CPF de um sócio.','Cliente monitorado.','Quantidade de processos — clique para abrir o grupo.'],'Monitoramento')}
 <h2>Decidir os processos de um cliente</h2>
 ${shot('monitoramento-grupo',['Grupo do cliente, aberto.','Cadastrar todos ou dispensar todos.','Processo: número, tribunal, partes, classe e datas.','Cadastrar ou dispensar um a um.'],'Processos de um cliente')}
 ${passos(['Abra o grupo do cliente.','Confira cada processo: número, tribunal, partes e classe.','Clique em '+ui('Cadastrar')+' para criar o processo no cliente — ele passa a aparecer em Processos e pastas.','Clique em '+ui('Dispensar')+' quando o processo não interessa: ele só sai da lista.'])}
 ${nota('Os grupos mostram os CPFs e CNPJs cadastrados para monitoramento — inclusive os sócios ligados ao CNPJ do cliente. Processos novos chegam com aviso, e audiências novas entram na agenda.')}
 ${nota('O processo sai da lista sozinho quando é cadastrado no sistema por qualquer caminho. Quando uma das partes é exatamente o nome de um cliente ativo, o processo já aparece no grupo desse cliente.')}
+<h2>Movimentações nos processos dos clientes</h2>
+<p>No alto da aba ficam as intimações capturadas nos processos em que os clientes são parte, pelo CPF ou CNPJ monitorado. Elas aparecem <b>só aqui</b>: não entram em ${ir('publicacoes','Publicações')}, nem nos contadores e avisos da controladoria.</p>
+${passos(['Abra o grupo do cliente. Os clientes com movimentação nova já chegam abertos.','Leia a intimação. '+ui('Ler tudo')+' abre o teor inteiro; '+ui('Abrir no tribunal')+' leva ao documento, quando há link.','Clique em '+ui('Marcar como vista')+'. Fica registrado quem viu e quando.','Se a intimação abrir prazo para o escritório, clique em '+ui('Enviar para Publicações')+': ela sai do Monitoramento e entra na fila da controladoria.'])}
+${tabela(['Marca','O que quer dizer'],[
+ ['Processo do escritório','O processo está cadastrado no sistema. O atalho abre a ficha.'],
+ ['processo não cadastrado','O processo está em “Processos encontrados nos tribunais”, a decidir.'],
+ ['processo dispensado','O processo foi dispensado. A movimentação dele vai direto para “já vistas” e não gera aviso.']])}
+${nota('Quem responde pelo monitoramento recebe um aviso no sino, de hora em hora, das 8h29 às 19h29, quando chega movimentação ou processo novo. Sem novidade, não há aviso.')}
+${nota('A intimação feita no portal do tribunal em processo do escritório (“Intimação no portal”) continua em Publicações, mesmo quando o processo foi achado pelo monitoramento.')}
+<h2>Checagem manual por cliente</h2>
+<p>Abaixo das duas seções continua a lista de clientes monitorados, com os documentos acompanhados, o status e o botão ${ui('Checado hoje')}. A rotina não mudou.</p>
 `});
 
 /* ───────── FINANCEIRO ───────── */
