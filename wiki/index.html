@@ -391,6 +391,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Aviso de publicações novas para a controladoria</b> (07/12): a responsável pelas publicações é a controller. De hora em hora, das 8h27 às 19h27, se chegou publicação nova sem tratamento, ela recebe um aviso no sino com a quantidade e o tamanho da fila. O aviso abre a aba ${ir('publicacoes','Publicações')}.</li>
 <li><b>Convidar participantes para um compromisso</b> (07/12): no formulário de compromisso da ${ir('agenda','Agenda')} há o campo ${ui('Participantes')}. Cada pessoa marcada recebe um aviso no sino e o compromisso na própria agenda (e na Agenda Google, se a sincronização dela estiver ligada). Mudar o horário ou cancelar avisa todos.</li>
 <li><b>Novo prazo em publicação já tratada</b> (07/12): no painel da publicação tratada há o botão ${ui('Novo prazo')}. Ele abre a tela de prazo (tipo, cadeia, responsável, outras tarefas) e acrescenta o que for criado à mesma publicação, sem reabrir o tratamento. A providência registrada não muda.</li>
 <li><b>Agenda só com o que tem horário</b> (07/12): a ${ir('agenda','Agenda')} passa a mostrar só reuniões, audiências, perícias e tarefas com hora marcada, além dos compromissos de dia inteiro criados à mão ou vindos do Google. Prazos e tarefas sem horário continuam em ${ir('tarefas','Tarefas e prazos')}; para vê-los na agenda, ligue o filtro ${ui('Prazos e tarefas')}.</li>
@@ -828,6 +829,7 @@ ${tabela(['Marca','De onde veio'],[
 ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
 ${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. É só consulta: nada é gravado.')}
 ${nota('Faltou um prazo depois de tratar? Abra a publicação e clique em “Novo prazo”: a tarefa ou a cadeia nasce ligada à mesma publicação, e o tratamento já feito continua como está.')}
+${nota('Quem cuida da fila é a controladoria: quando chega publicação nova, a controller recebe um aviso no sino (de hora em hora, das 8h27 às 19h27), com a quantidade nova e o total sem tratamento.')}
 ${nota('A análise das publicações é feita sempre nesta aba. Publicação nova não gera tarefa na lista de ninguém: quem analisa abre a página do dia, trata cada uma e, se houver prazo, a tarefa nasce no tratamento.')}
 <h2>Uma página por dia</h2>
 <p>A lista mostra <b>um dia por vez</b>: as publicações que <b>chegaram ao sistema</b> naquele dia. A data de disponibilização no Diário continua em cada linha. A tela abre no dia de hoje.</p>
