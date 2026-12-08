@@ -86,7 +86,11 @@
       p.cliente_nome ? el("div", { class: "np-tp-meta" }, "Cliente: ", el("b", {}, p.cliente_nome)) : null,
       (p.destinatarios || []).length ? el("div", { class: "np-tp-meta" }, "Partes: " + p.destinatarios.map((x) => x.nome + (x.polo ? ` (${x.polo})` : "")).join(" · ")) : null, caixaSync, histBox, teor);
     // ----- 1. processo (só quando falta) -----
-    const E = { vinc: null, prov: p.providencia || null, dataManual: false };
+    /* 07/12 (controladoria): "Novo prazo" a partir da publicação já tratada. Abre esta mesma tela só com o bloco de prazo: o que for criado se soma
+       às tarefas que a publicação já tem. A providência, quem tratou, quando e a observação do tratamento não mudam (o gatilho da tarefa só preenche
+       o que está vazio e registra "tarefa criada" no histórico da publicação). */
+    const ADD = !!opts.adicionar && !!p.providencia;
+    const E = { vinc: null, prov: ADD ? "gerou_prazo" : (p.providencia || null), dataManual: false };
     let passoProc = null;
     if (!p.processo_id) {
       const caixa = el("div", { class: "np-tp-vinc" });
@@ -250,12 +254,12 @@
         dupBox.append(el("button", { type: "button", class: "btn sm np-tp-dup-b", onclick: () => { E.prov = "nada_a_fazer"; if (!txt.value.trim()) txt.value = `Mesma intimação d${par.origem === "djen" ? "a publicação do Diário" : "a captura do portal"} de ${fmtV(par.data)}${par.tratada ? ", já tratada" : ""}.`; ajustar(); txt.focus(); } }, "É a mesma intimação: registrar como repetição")); }
       if (viz.length && typeof PUB.listaVizinhas === "function") dupBox.append(el("details", { class: "np-tp-dup-d", open: par ? "" : null }, el("summary", {}, `Outras publicações deste processo por perto (${viz.length})`), PUB.listaVizinhas(p)));
       dupBox.hidden = !dupBox.children.length; }
-    const dec = el("section", { class: "np-tp-dec", "aria-label": "Decisão" }, planBox, dupBox, passoProc, el("div", { class: "np-tp-passo" }, el("div", { class: "np-tp-rot" }, nP + ". O que fazer com esta publicação"), seg, audDica, sugBox), vazio, blocoPrazo, blocoEnc, fTxt);
+    const dec = el("section", { class: "np-tp-dec", "aria-label": "Decisão" }, planBox, dupBox, passoProc, ADD ? el("div", { class: "np-tp-passo np-tp-add" }, el("div", { class: "np-tp-rot" }, "Novo prazo desta publicação"), el("div", { class: "np-tp-nota" }, "Esta publicação já foi tratada" + (p.tratada_por_nome ? " por " + p.tratada_por_nome : "") + (p.tratada_em ? " em " + new Date(p.tratada_em).toLocaleDateString("pt-BR") : "") + ". O que for criado aqui se soma às tarefas que ela já tem (veja o histórico do processo ao lado); a providência registrada não muda."), audDica, sugBox) : el("div", { class: "np-tp-passo" }, el("div", { class: "np-tp-rot" }, nP + ". O que fazer com esta publicação"), seg, audDica, sugBox), vazio, blocoPrazo, blocoEnc, fTxt);
     const body = el("div", { class: "np-tp" }, pub, dec);
     // rótulo do botão diz o que vai acontecer
     let btnSalvar = null;
     const ROT = { ciencia: "Registrar ciência", nada_a_fazer: "Registrar: nada a fazer", encaminhada: "Encaminhar", duplicidade: "Registrar: não é nosso" };
-    function atualizarBotao() { if (!btnSalvar) return; let r = "Escolha uma opção"; const nx = EX.length; if (E.prov === "gerou_prazo" && atoDe()) r = (E.ja ? "Abrir a análise e escolher o caminho" : "Abrir a análise e concluir") + (nx ? ` (+${nx} tarefa${nx > 1 ? "s" : ""})` : ""); else if (E.prov === "gerou_prazo" && wfSel.value === "aud") r = nx ? `Criar ${nx} tarefa${nx > 1 ? "s" : ""} e concluir` : "Inclua ao menos uma tarefa"; else if (E.prov === "gerou_prazo") { const w = WF.find((x) => x.codigo === wfSel.value); const n = (w ? etapasDe(w, prazo.value || "2000-01-03").length + (w.decisao_inicial ? 1 : 0) : 1) + nx; r = n > 1 ? `Criar ${n} tarefas e concluir` : "Criar tarefa e concluir"; } else if (E.prov) r = ROT[E.prov]; btnSalvar.textContent = r; btnSalvar.classList.toggle("np-tp-espera", !E.prov); }
+    function atualizarBotao() { if (!btnSalvar) return; let r = "Escolha uma opção"; const nx = EX.length; if (E.prov === "gerou_prazo" && atoDe()) r = (E.ja ? "Abrir a análise e escolher o caminho" : "Abrir a análise e concluir") + (nx ? ` (+${nx} tarefa${nx > 1 ? "s" : ""})` : ""); else if (E.prov === "gerou_prazo" && wfSel.value === "aud") r = nx ? `Criar ${nx} tarefa${nx > 1 ? "s" : ""} e concluir` : "Inclua ao menos uma tarefa"; else if (E.prov === "gerou_prazo") { const w = WF.find((x) => x.codigo === wfSel.value); const n = (w ? etapasDe(w, prazo.value || "2000-01-03").length + (w.decisao_inicial ? 1 : 0) : 1) + nx; r = n > 1 ? `Criar ${n} tarefas e concluir` : "Criar tarefa e concluir"; } else if (E.prov) r = ROT[E.prov]; if (ADD) r = r.replace(" e concluir", ""); btnSalvar.textContent = r; btnSalvar.classList.toggle("np-tp-espera", !E.prov); }
     function rotular() {
       const gp = E.prov === "gerou_prazo", aud = gp && wfSel.value === "aud";
       rotTxt.replaceChildren(gp ? (aud ? "Instruções para as tarefas da audiência" : "Instruções para a tarefa") : "Observação", gp ? el("b", { class: "np-tp-obr", "aria-hidden": "true" }, " *") : "", el("span", {}, gp ? ` (obrigatório · vai para a tarefa${meu ? ", como vinda de " + meu.nome + "," : ""} e para o histórico da publicação)` : " (opcional)"));
@@ -302,7 +306,7 @@
             conf ? el("span", { class: "np-tp-nota" }, x.tarefa_id ? "já conferido, com tarefa" : "já conferido") : el("button", { type: "button", class: "btn sm", "data-z": String(x.id), "aria-pressed": "false", title: "Preenche a data e o título da tarefa com esta sugestão. Você confere e pode alterar.", onclick: () => usarSugestao(x) }, "Usar")); })),
           el("small", {}, "Sugestão automática, não é prazo do escritório. “Usar” só preenche; confira o ato, a regra e o calendário do juízo." + (pz.some(generico) ? " No “Prazo do ato”, escolha você o tipo de prazo." : "") + (!audDica.hidden ? " Em intimação de audiência, este prazo genérico costuma não se aplicar: use o modelo de audiência." : ""))); sugBox.hidden = false; }
     } catch (e) { /* sem o Sync (ou sem permissão de leitura) a tela segue como sempre */ } })();
-    modal("Tratar publicação", body, async () => {
+    modal(ADD ? "Novo prazo desta publicação" : "Tratar publicação", body, async () => {
       if (!E.prov) throw new Error("Escolha o que fazer com esta publicação");
       const obsTxt = txt.value.trim();
       const modoAud = E.prov === "gerou_prazo" && wfSel.value === "aud";
@@ -349,9 +353,9 @@
           const row = { titulo: titulo.value.trim() || TT[tipo.value], descricao, cliente_id: cliente_id || null, processo_id: processo_id || null, responsavel_id: resp.value, nucleo: "juridico", prazo: fatal.checked ? (ideal.value && ideal.value <= prazo.value ? ideal.value : prazo.value) : prazo.value, prazo_fatal: fatal.checked, ...(fatal.checked ? { fatal_em: prazo.value } : {}), prioridade: +pri.value, status: "aberta", publicacao_id: p.id };
           const { error } = await SB.from("tarefas").insert(exRows.length ? [row, ...exRows] : row); if (error) throw new Error("Não foi possível criar a tarefa");
         }
-        if (obsTxt) await SB.from("publicacoes").update({ observacao_tratamento: obsTxt }).eq("id", p.id);
+        if (obsTxt && !ADD) await SB.from("publicacoes").update({ observacao_tratamento: obsTxt }).eq("id", p.id);
         let pend = null; if (!ato && !modoAud && E.usada && prazo.value) pend = await conferirSugestao(E.usada, prazo.value, w ? true : fatal.checked, "Conferido na tela de tratamento, ao criar a tarefa." + (obsTxt ? " " + obsTxt.slice(0, 200) : ""));
-        if (!ato && !modoAud) toast(pend ? "Tarefa criada. O prazo sugerido continua a conferir: " + pend : (exRows.length ? `${exRows.length + 1} tarefas criadas e publicação tratada` : "Tarefa criada e publicação tratada"));
+        if (!ato && !modoAud) toast(pend ? "Tarefa criada. O prazo sugerido continua a conferir: " + pend : (exRows.length ? `${exRows.length + 1} tarefas criadas` + (ADD ? "" : " e publicação tratada") : (ADD ? "Novo prazo criado nesta publicação" : "Tarefa criada e publicação tratada")));
       } else {
         const { error } = await SB.rpc("publicacao_tratar", { p_id: p.id, p_providencia: E.prov, p_obs: obsTxt || null, p_encaminhar: E.prov === "encaminhada" ? para.value : null }); if (error) throw new Error(error.message);
         toast("Publicação tratada");

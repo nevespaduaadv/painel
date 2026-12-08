@@ -391,6 +391,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Novo prazo em publicação já tratada</b> (07/12): no painel da publicação tratada há o botão ${ui('Novo prazo')}. Ele abre a tela de prazo (tipo, cadeia, responsável, outras tarefas) e acrescenta o que for criado à mesma publicação, sem reabrir o tratamento. A providência registrada não muda.</li>
 <li><b>Agenda só com o que tem horário</b> (07/12): a ${ir('agenda','Agenda')} passa a mostrar só reuniões, audiências, perícias e tarefas com hora marcada, além dos compromissos de dia inteiro criados à mão ou vindos do Google. Prazos e tarefas sem horário continuam em ${ir('tarefas','Tarefas e prazos')}; para vê-los na agenda, ligue o filtro ${ui('Prazos e tarefas')}.</li>
 <li><b>Cliente novo: tarefa também para a controladoria</b> (07/12): ao cadastrar um cliente, além das tarefas de onboarding, monitoramento, financeiro e acordos, o sistema abre “Controladoria: acompanhar o cadastro do cliente e completar as informações” para a controller, com prazo de 2 dias.</li>
 <li><b>Histórico do processo ao tratar a publicação</b> (07/12): na tela ${ui('Tratar publicação')}, logo acima do texto, aparece o histórico daquele processo: tarefas abertas e concluídas (com data, situação e responsável) e as anotações da equipe. Serve para ver de relance se o ato já foi atendido. Cada tarefa abre em outra aba.</li>
@@ -822,6 +823,7 @@ ${tabela(['Marca','De onde veio'],[
  [tag('CPF/CNPJ','a'),'Laranja. Capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente.']])}
 ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
 ${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. É só consulta: nada é gravado.')}
+${nota('Faltou um prazo depois de tratar? Abra a publicação e clique em “Novo prazo”: a tarefa ou a cadeia nasce ligada à mesma publicação, e o tratamento já feito continua como está.')}
 ${nota('A análise das publicações é feita sempre nesta aba. Publicação nova não gera tarefa na lista de ninguém: quem analisa abre a página do dia, trata cada uma e, se houver prazo, a tarefa nasce no tratamento.')}
 <h2>Uma página por dia</h2>
 <p>A lista mostra <b>um dia por vez</b>: as publicações que <b>chegaram ao sistema</b> naquele dia. A data de disponibilização no Diário continua em cada linha. A tela abre no dia de hoje.</p>
