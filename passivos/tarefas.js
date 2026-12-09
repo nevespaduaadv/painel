@@ -1144,7 +1144,9 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   ].filter(Boolean),{label:"Mais ações",alinhar:"dir"})});mais.setAttribute("aria-haspopup","menu");mais.setAttribute("aria-expanded","false");
   const pe=[btnConcluir,btnFeito,el("span",{class:"sp"}),aviso,mais];
   const trilha=[el("span",{},t.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},NUCLEOS[t.nucleo]||"—")];
-  P.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,pend,cadeia,acomp,desc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
+  /* 09/12 (sócia): histórico do processo no detalhe da tarefa, como no ADVBox — as outras tarefas (abertas e concluídas) e as anotações da equipe naquele processo. Recolhido; abre com um clique. */
+  const histProc=t.processo_id&&window.PP_PUB_TRAT?.historicoProcesso?el("section",{class:"np-tar-hist",style:"margin:14px 0 4px"},window.PP_PUB_TRAT.historicoProcesso(t.processo_id,{tarefaAtual:t.id,aoAbrir:id=>abrirTarefaCompleta(id)})):null;
+  P.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,pend,cadeia,acomp,desc,histProc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
   historico(t.id,hist);
 }
 document.head.append(el("style",{},`html.np-casca-v3 .np-ta{flex:1;min-width:0;border:1px solid var(--np-ctrl);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:400 var(--np-fs-2)/1.45 var(--np-ui);padding:8px 10px;resize:vertical}html.np-casca-v3 .np-ib.on{color:var(--np-ink);background:var(--np-sel)}`));

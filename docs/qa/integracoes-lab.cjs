@@ -222,7 +222,11 @@ const painel = (pg, raiz) => pg.evaluate((raiz) => { const p = document.querySel
     const pend = await pg.evaluate(() => [...document.querySelectorAll('#view-acompanhamento .np-painel button, #view-acompanhamento .np-painel a')].map(b => b.textContent.trim()).filter(t => /R1 — Theta Agro/.test(t)));
     if (pend.length >= 1) ok('painel de c8 lista a pendência "R1 — Theta Agro" (volta Acompanhamento → Tarefas preservada)'); else falha('pend c8: ' + JSON.stringify(pend));
     if (!escritas.length && !erros.length) ok('B3: nenhuma escrita, sem erros de página'); else falha('B3 escritas/erros: ' + JSON.stringify([escritas, erros]));
-    await pg.evaluate(() => window.PP_TAREFAS.abrir('t1')); await pg.waitForFunction(() => S.tab === 'tarefas', null, { timeout: 8000 }); await esperaPainel(pg, '#view-tarefas'); await pg.waitForTimeout(600); await pg.screenshot({ path: path.join(OUT, 'b3-tarefa-acomp-1440.png') });
+    /* 09/12 (Dr. Luiz): abrir a tarefa a partir de outra tela não troca para Tarefas e prazos; o detalhe abre por cima, num painel solto */
+    await pg.evaluate(() => window.PP_TAREFAS.abrir('t1')); await pg.waitForFunction(() => { const a = document.querySelector('.np-tar-fora .np-painel'); return a && !a.hidden && a.querySelector('h2')?.textContent; }, null, { timeout: 8000 }); await pg.waitForTimeout(700);
+    const solto = await pg.evaluate(() => ({ tab: S.tab, outro: !!document.querySelector('#view-acompanhamento .np-painel:not([hidden])'), titulo: document.querySelector('.np-tar-fora .np-painel h2')?.textContent || '' }));
+    if (solto.tab === 'acompanhamento' && solto.titulo && !solto.outro) ok('abrir a tarefa a partir do Acompanhamento: o detalhe abre por cima, a tela não muda e o painel do cliente fecha'); else falha('tarefa por cima do acompanhamento: ' + JSON.stringify(solto));
+    await pg.screenshot({ path: path.join(OUT, 'b3-tarefa-acomp-1440.png') });
     await ctx.close(); }
   { // perfil só-Jurídico: tarefa do núcleo acompanhamento_pj visível na lista, mas sem bloco nem marca, sem leitura de v_acompanhamento_pj
     const { ctx, pg, leituras } = await contexto(b, { perfil: 'juridico', hash: '#tarefas' });

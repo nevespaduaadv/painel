@@ -17,7 +17,7 @@
      sócias e quem tem o acesso "horas_gestao": escolhe a pessoa, vê relatórios, aprova e mantém as atividades. Valor por hora e honorário
      continuam só de quem tem o Financeiro. */
   const gestor = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("horas_gestao");
-  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro");
+  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro") || (PP.perfil?.acessos || []).includes("horas_gestao"); /* 09/12 (sócia): quem gere as horas vê os valores, como as sócias */
   const MODOS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]];
   const modo = () => (MODOS.some(([k]) => k === H.sem.modo) ? H.sem.modo : "semana");
   const meu = () => H.colab.find((c) => c.perfil_id === PP.perfil?.id);

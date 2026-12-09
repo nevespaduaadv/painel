@@ -17,7 +17,7 @@ const EU = { id: 'u-ana', email: 'ana@lab.exemplo', nome: 'Ana Teste', papel: 'a
 const COLABS = [{ id: 'c-ana', nome: 'Ana Teste', apelido: 'Ana', ativo: true, perfil_id: 'u-ana', nucleo: 'juridico' }, { id: 'c-caio', nome: 'Caio Teste', apelido: 'Caio', ativo: true, perfil_id: 'u-caio', nucleo: 'juridico' }];
 const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: 'pj' }];
 const T1 = '11111111-1111-4111-8111-111111111111';
-const TAREFAS = [{ id: T1, numero: 501, titulo: 'Contestação complexa', descricao: 'Tarefa fictícia', status: 'aberta', prazo: HOJE, faixa: 'hoje', dias_para_prazo: 0, prazo_fatal: true, fatal_em: HOJE, prioridade: 2, responsavel_id: 'c-ana', responsavel_nome: 'Ana Teste', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', nucleo: 'juridico', natureza: 'PROC', horas_apontadas: 0, created_at: HOJE + 'T12:00:00Z', criado_por_nome: 'Ana Teste', processo_id: null, numero_cnj: null, cadeia_id: null, etapa_codigo: null, hora: null, reagendamentos: 0 }];
+const TAREFAS = [{ id: T1, numero: 501, titulo: 'Contestação complexa', descricao: 'Tarefa fictícia', status: 'aberta', prazo: HOJE, faixa: 'hoje', dias_para_prazo: 0, prazo_fatal: true, fatal_em: HOJE, prioridade: 2, responsavel_id: 'c-ana', responsavel_nome: 'Ana Teste', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', nucleo: 'juridico', natureza: 'PROC', horas_apontadas: 0, created_at: HOJE + 'T12:00:00Z', criado_por_nome: 'Ana Teste', processo_id: 'p1', numero_cnj: '0000001-11.2026.8.26.0196', cadeia_id: null, etapa_codigo: null, hora: null, reagendamentos: 0 }];
 const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ordem: 10, ativo: true, natureza: 'PROC' }, { id: 't2', nome: 'Conferir publicações', fase: 'Administrativo', ordem: 20, ativo: true, natureza: 'ADM1' }];
 (async () => {
   const srv = await servir(); const b = await chromium.launch(); let falhas = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
@@ -45,7 +45,9 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
     if (p.startsWith('/rest/v1/clientes') || p.startsWith('/rest/v1/v_clientes')) return json(unico ? CLIENTES[0] : CLIENTES);
     if (p.startsWith('/rest/v1/tipos_tarefa')) return json(TIPOS);
     if (p.startsWith('/rest/v1/ts_atividades')) return json([{ codigo: 'reuniao', nome: 'Reunião', ativa: true, cobravel_padrao: true, ordem: 1 }, { codigo: 'outro', nome: 'Outro', ativa: true, cobravel_padrao: false, ordem: 2 }]);
-    if (p.startsWith('/rest/v1/v_tarefas')) { if (m !== 'GET') return json([]); const st = u.searchParams.get('status') || ''; if (unico) return json(TAREFAS[0]); return json(/aberta/.test(st) || u.searchParams.get('id') ? TAREFAS : []); }
+    if (p.startsWith('/rest/v1/v_dossie')) return json([{ quando: HOJE + 'T10:00:00Z', autor: 'Caio Teste', texto: 'Cliente trouxe os extratos.' }]);
+    if (p.startsWith('/rest/v1/v_tarefas')) { if (m !== 'GET') return json([]); const st = u.searchParams.get('status') || '';
+      if (u.searchParams.get('processo_id')) return json([TAREFAS[0], { id: 'T2', numero: 480, titulo: 'Expedir certidões', status: 'concluida', prazo: dia(-10), concluida_em: dia(-9) + 'T15:00:00Z', responsavel_nome: 'Caio Teste', concluida_por_nome: 'Caio Teste', prazo_fatal: false }]); if (unico) return json(TAREFAS[0]); return json(/aberta/.test(st) || u.searchParams.get('id') ? TAREFAS : []); }
     if (p.startsWith('/rest/v1/tarefas')) { if (m === 'POST') return json(unico ? { id: 'nova-1' } : [{ id: 'nova-1' }], 201); return json([]); }
     if (p.startsWith('/rest/v1/agenda_eventos')) { if (m === 'POST') return json(unico ? { id: 'ev-novo' } : [{ id: 'ev-novo' }], 201); return json([]); }
     if (p.startsWith('/rest/v1/apontamentos_horas')) return json([]);
@@ -64,6 +66,12 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   const h1 = await painelSolto();
   ok(h1.tab === 'painel' && h1.viewHoje && h1.aberto && h1.titulo === 'Contestação complexa' && !h1.naTarefas, 'Hoje: abrir a tarefa mostra o detalhe por cima e a tela continua em Hoje ' + JSON.stringify(h1));
   ok(h1.pe.includes('Concluir') && !h1.pe.some(x => /protocolo/i.test(x)), 'tarefa com prazo fatal: o botão é só "Concluir" ' + JSON.stringify(h1.pe));
+  /* 09/12 (sócia): histórico do processo no detalhe da tarefa */
+  const hp = await pg.evaluate(() => { const d = document.querySelector('.np-tar-fora .np-tar-hist details'); return d ? { aberto: d.open, resumo: d.querySelector('summary').textContent } : null; });
+  ok(hp && !hp.aberto && /Histórico do processo/.test(hp.resumo) && /1 concluída/.test(hp.resumo) && /1 anotação/.test(hp.resumo) && !/aberta/.test(hp.resumo), 'detalhe da tarefa: "Histórico do processo" recolhido, com o resumo das outras tarefas e das anotações (a própria tarefa não entra) ' + JSON.stringify(hp));
+  await pg.click('.np-tar-fora .np-tar-hist summary'); await pg.waitForTimeout(300);
+  const hl = await pg.evaluate(() => ({ linhas: [...document.querySelectorAll('.np-tar-fora .np-tar-hist .np-tp-h-l .t')].map(x => x.textContent), notas: [...document.querySelectorAll('.np-tar-fora .np-tar-hist .np-tp-h-n p')].map(x => x.textContent) }));
+  ok(hl.linhas.join() === 'Expedir certidões' && hl.notas.join() === 'Cliente trouxe os extratos.', 'um clique abre o histórico: tarefas do processo e anotações da equipe ' + JSON.stringify(hl));
   await pg.screenshot({ path: path.join(OUT, 'tarefa-sobre-hoje.png') });
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(700);
   const h2 = await painelSolto();
