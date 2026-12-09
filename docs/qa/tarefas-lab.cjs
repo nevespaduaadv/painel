@@ -120,8 +120,8 @@ async function wikiPrints(b, pasta) {
   await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(400);
   await capturar(pg, pasta, 'tarefa-mais-acoes', { recorte: '[role="menu"]', folga: 10 });
   await pg.click('[role="menu"] [role="menuitem"]:has-text("Corrigir prazo fatal")'); await pg.waitForSelector('#cf-nova', { timeout: 8000 }); await pg.waitForTimeout(400);
-  await capturar(pg, pasta, 'tarefa-corrigir-fatal', { recorte: await dialogo(pg, 'cf-nova'), pinos: [campo('cf-atual'), campo('cf-nova'), campo('cf-motivo')] });
-  await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  await capturar(pg, pasta, 'tarefa-corrigir-fatal', { recorte: await dialogo(pg, 'cf-nova'), pinos: [campo('cf-nova'), campo('cf-motivo')] });
+  await pg.click('#cf-cancelar'); await pg.waitForTimeout(400);
   await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(400);
   await pg.click('[role="menu"] [role="menuitem"]:has-text("Editar / reagendar")'); await pg.waitForSelector('#tf-tit', { timeout: 8000 }); await pg.waitForTimeout(500);
   await pg.evaluate(() => { const p = document.getElementById('tf-prazo'); if (p) { const d = new Date(); d.setDate(d.getDate() + 2); p.value = d.toISOString().slice(0, 10); p.dispatchEvent(new Event('input', { bubbles: true })); p.dispatchEvent(new Event('change', { bubbles: true })); } }); await pg.waitForTimeout(500);
@@ -325,11 +325,14 @@ async function wikiPrints(b, pasta) {
     await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(300);
     const ma = await pg.evaluate(() => [...document.querySelectorAll('#np-pop button, #np-pop [role="menuitem"]')].map(x => x.textContent.trim()));
     if (ma.includes('Corrigir prazo fatal…')) ok('"Mais ações" da tarefa com fatal traz "Corrigir prazo fatal…"'); else falha('menu corrigir fatal: ' + JSON.stringify(ma));
-    await pg.click('#np-pop :text("Corrigir prazo fatal…")'); await pg.waitForSelector('#cf-nova', { timeout: 8000 });
-    await pg.fill('#cf-nova', dia(1)); await pg.click('#modalHost .modal-foot .btn.primary, #modalHost button:has-text("Corrigir prazo fatal")'); await pg.waitForTimeout(400);
-    const e2 = await pg.evaluate(() => document.querySelector('#modalHost')?.textContent || ''); if (/Escreva o motivo da correção/.test(e2)) ok('sem motivo a correção não grava'); else falha('correção sem motivo: ' + e2.slice(-200));
+    /* 09/12 (sócia, 15h06): a correção abre dentro do próprio detalhe, com a data e a caixa do motivo, sem outra janela */
+    await pg.click('#np-pop :text("Corrigir prazo fatal…")'); await pg.waitForSelector('#view-tarefas .np-painel #np-tar-fatal:not([hidden]) #cf-nova', { timeout: 8000 });
+    const semJanela = await pg.evaluate(() => ({ modal: !!document.querySelector('#modalHost .modal, #modalHost [role=dialog]'), link: document.querySelector('#view-tarefas .np-painel .np-tar-fatal-lnk')?.textContent || '' }));
+    if (!semJanela.modal && semJanela.link === 'corrigir') ok('corrigir o prazo fatal abre a data e o motivo dentro do detalhe da tarefa (sem outra janela); ao lado da data há o atalho "corrigir"'); else falha('correção no detalhe: ' + JSON.stringify(semJanela));
+    await pg.fill('#cf-nova', dia(1)); await pg.click('#cf-salvar'); await pg.waitForTimeout(400);
+    const e2 = await pg.evaluate(() => document.querySelector('#cf-erro')?.textContent || ''); if (/Escreva o motivo da correção/.test(e2)) ok('sem motivo a correção não grava'); else falha('correção sem motivo: ' + e2.slice(-200));
     await pg.fill('#cf-motivo', 'Data lançada errada: a intimação é de outro dia.');
-    const [r2] = await Promise.all([pg.waitForRequest(r => r.method() === 'PATCH' && /\/rest\/v1\/tarefas\?/.test(r.url()), { timeout: 8000 }), pg.click('#modalHost .modal-foot .btn.primary, #modalHost button:has-text("Corrigir prazo fatal")')]);
+    const [r2] = await Promise.all([pg.waitForRequest(r => r.method() === 'PATCH' && /\/rest\/v1\/tarefas\?/.test(r.url()), { timeout: 8000 }), pg.click('#cf-salvar')]);
     const u = JSON.parse(r2.postData() || '{}'); await pg.waitForTimeout(500);
     if (u.fatal_em === dia(1) && /Data lançada errada/.test(u.motivo_fatal || '') && !('prazo' in u)) ok('correção grava só a data fatal nova e o motivo (o prazo ideal, anterior, não muda)'); else falha('gravar correção: ' + JSON.stringify(u));
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));

@@ -673,17 +673,20 @@ window.PP_TIPOS_TAREFA={invalidar(){TT.lista=null;TT.pedindo=null},carregar(){re
    com motivo; a correção fica no histórico da tarefa. Nas demais naturezas, quem edita a tarefa corrige, também com motivo. O banco confere de novo. */
 const NAT_TRAVA=["PROC","ADM1","REVI"];
 const podeCorrigirFatal=t=>!NAT_TRAVA.includes(t.natureza)||PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("juridico");
+/* a correção do prazo fatal grava sempre do mesmo jeito, venha da janela própria, do detalhe da tarefa ou do formulário de edição */
+async function gravarFatal(t,nova,motivo){
+  const atual=fatalDe(t);if(!nova)throw new Error("Informe o prazo fatal correto");if(nova===atual)throw new Error("A data é a mesma. Nada a corrigir.");
+  const mv=String(motivo||"").trim();if(mv.length<5)throw new Error("Escreva o motivo da correção");
+  const row={fatal_em:nova,motivo_fatal:mv};
+  if(t.prazo&&t.prazo>nova){row.prazo=nova;row.motivo_reagendamento="Prazo fatal corrigido: "+mv}   // o ideal nunca fica depois do fatal
+  const {error}=await SB.from("tarefas").update(row).eq("id",t.id);if(error)throw new Error(error.message)}
 function corrigirFatal(t){
   const atual=fatalDe(t),nova=inp("date",atual||""),motivo=el("textarea",{rows:3,placeholder:"Ex.: data lançada errada; a intimação é de 02/12, não de 01/12"});
   Object.assign(nova,{id:"cf-nova"});motivo.id="cf-motivo";
   const body=el("div",{class:"form"},el("p",{class:"np-nota",style:"margin:0 0 4px"},"O prazo fatal é a data-limite e não se reagenda. Use esta correção só quando a data foi lançada errada. A mudança fica no histórico da tarefa"+(t.created_by!==PP.perfil?.id?" e quem abriu é avisado":"")+"."),
     field("cf-atual","Prazo fatal atual",el("b",{id:"cf-atual"},atual?fmtD(parseD(atual)):"—")),field("cf-nova","Prazo fatal correto",nova),field("cf-motivo","Motivo da correção",motivo));
   modal("Corrigir prazo fatal",body,async()=>{
-    if(!nova.value)throw new Error("Informe o prazo fatal correto");if(nova.value===atual)throw new Error("A data é a mesma. Nada a corrigir.");
-    const mv=motivo.value.trim();if(mv.length<5)throw new Error("Escreva o motivo da correção");
-    const row={fatal_em:nova.value,motivo_fatal:mv};
-    if(t.prazo&&t.prazo>nova.value){row.prazo=nova.value;row.motivo_reagendamento="Prazo fatal corrigido: "+mv}   // o ideal nunca fica depois do fatal
-    const {error}=await SB.from("tarefas").update(row).eq("id",t.id);if(error)throw new Error(error.message);
+    await gravarFatal(t,nova.value,motivo.value);
     toast("Prazo fatal corrigido");T.ok=false;try{carregar()}catch(e){}
   },null,{confirmar:"Corrigir prazo fatal"});
 }
@@ -725,7 +728,12 @@ function openTarefaForm(t={}){
   const linhaVinc=el("div",{class:"np-tf-l c2"},field("tf-pro","Processo",pro),field("tf-kon","Contrato",kon));const verVinc=()=>{linhaVinc.hidden=!cli.value&&!t.processo_id&&!t.contrato_id};cli.addEventListener("change",verVinc);verVinc();
   // prazo fatal como chave; anexo como botão
   /* 04/12: duas datas. Prazo ideal = meta interna (ordena a lista); prazo fatal = data-limite. Tarefa que já tem fatal não o muda por aqui: Mais ações › Corrigir prazo fatal. */
-  if(fatalOrig){fatalEm.disabled=true;fatalEm.title="Para mudar, use Mais ações › Corrigir prazo fatal (pede motivo e fica no histórico)."}
+  /* 09/12 (sócia, 15h06): corrigir o prazo fatal sem sair de onde se está. Mudou a data → abre ali mesmo a caixa do motivo. Quem não pode corrigir vê o campo travado. */
+  const podeFatalForm=!!fatalOrig&&(t.status==="aberta"||t.status==="em_andamento")&&!readOnly()&&podeCorrigirFatal(t);
+  const motivoFatal=el("textarea",{rows:2,id:"tf-motivo-fatal",placeholder:"Ex.: data lançada errada; a intimação é de 02/12, não de 01/12"});
+  const fMotivoFatal=el("div",{class:"f full",hidden:""},el("label",{for:"tf-motivo-fatal"},"Motivo da correção do prazo fatal"),motivoFatal,el("div",{class:"help"},"Fica no histórico da tarefa."+(t.created_by&&t.created_by!==PP.perfil?.id?" Quem abriu é avisado.":"")));
+  if(fatalOrig&&!podeFatalForm){fatalEm.disabled=true;fatalEm.title=t.status==="aberta"||t.status==="em_andamento"?"O prazo fatal desta tarefa é corrigido pelo jurídico.":"Tarefa encerrada: o prazo fatal não muda."}
+  if(podeFatalForm){const chkF=()=>{fMotivoFatal.hidden=!(fatalEm.value&&fatalEm.value!==fatalOrig)};fatalEm.addEventListener("input",chkF);fatalEm.addEventListener("change",chkF)}
   fatalEm.addEventListener("change",()=>{if(fatalEm.value&&!prazo.value)prazo.value=fatalEm.value});
   anexoForm=el("input",{type:"file",multiple:"",id:"tf-anexo",class:"np-vh",tabindex:"-1"});const anexoTxt=el("span",{class:"np-tf-anx"});anexoForm.addEventListener("change",()=>{const n=anexoForm.files.length;anexoTxt.textContent=n?(n===1?anexoForm.files[0].name:n+" arquivos"):""});
   const btAnexo=el("button",{type:"button",class:"btn sm np-tf-bt",title:"Ex.: a petição para o responsável corrigir; o despacho que gerou a tarefa. Fica no histórico da tarefa.",onclick:()=>anexoForm.click()},"+ Anexar arquivo");
@@ -739,7 +747,7 @@ function openTarefaForm(t={}){
   const mais=window.NPUI?.maisCampos?NPUI.maisCampos("Mais opções",maisItens):el("details",{class:"f full"},el("summary",{},"Mais opções"),el("div",{class:"form"},...maisItens));
   const body=el("div",{class:"form np-tf"},
     el("div",{class:"f full"},campoTipoTarefa(titulo)),
-    el("div",{class:"np-tf-l c4"},field("tf-resp","Responsável",resp),field("tf-prazo","Prazo ideal",prazo,"Meta interna. É por ela que a lista ordena."),field("tf-fatal","Prazo fatal (se houver)",fatalEm,fatalOrig?"Não muda por aqui: use Corrigir prazo fatal.":"Data-limite. Deixe vazio se não houver."),field("tf-hora","Horário (opcional)",hora)),
+    el("div",{class:"np-tf-l c4"},field("tf-resp","Responsável",resp),field("tf-prazo","Prazo ideal",prazo,"Meta interna. É por ela que a lista ordena."),field("tf-fatal","Prazo fatal (se houver)",fatalEm,fatalOrig?(podeFatalForm?"Data lançada errada? Corrija aqui e diga o motivo.":"Não muda por aqui."):"Data-limite. Deixe vazio se não houver."),field("tf-hora","Horário (opcional)",hora)),
     el("div",{class:"np-tf-l c3"},fCli,field("tf-pri","Prioridade",pri),field("tf-nat","Natureza",nat)),
     t.id?el("div",{class:"np-tf-l c3"},field("tf-status","Status",status)):null,
     linhaVinc,
@@ -747,8 +755,7 @@ function openTarefaForm(t={}){
     el("div",{class:"np-tf-pe"},btAnexo,anexoTxt,anexoForm),
     mais);
   desc.rows=2;
-  /* 09/12 (sócia): quem chega ao formulário para mudar o prazo fatal encontra o caminho ali mesmo */
-  if(fatalOrig&&t.id&&!readOnly()&&(t.status==="aberta"||t.status==="em_andamento")&&podeCorrigirFatal(t)){const fF=body.querySelector("#tf-fatal")?.closest(".f");if(fF)fF.append(el("button",{type:"button",class:"lnk",id:"tf-corrigir-fatal",style:"align-self:flex-start;margin-top:2px",onclick:()=>corrigirFatal(t)},"Corrigir prazo fatal…"))}
+  { const lF=body.querySelector("#tf-fatal")?.closest(".np-tf-l");if(lF)lF.after(fMotivoFatal);else body.append(fMotivoFatal) }
   // núcleo acompanha o responsável enquanto a pessoa não mexer nele (só na criação)
   if(!t.id){let nucMexido=false;nuc.addEventListener("change",()=>{nucMexido=true});resp.addEventListener("change",()=>{if(nucMexido)return;const c=T.colab.find(x=>x.id===resp.value);if(c?.nucleo&&[...nuc.options].some(o=>o.value===c.nucleo))nuc.value=c.nucleo})}
   /* reagendar exige justificativa (controladoria): o campo aparece quando o prazo de uma tarefa já salva muda */
@@ -773,8 +780,11 @@ function openTarefaForm(t={}){
     if(rec&&rec.value&&recAte.value&&recAte.value<prazo.value)throw new Error("A data final da repetição não pode ser antes do prazo");
     if(fatalEm.value&&!prazo.value)prazo.value=fatalEm.value;
     if(fatalEm.value&&prazo.value>fatalEm.value)throw new Error("O prazo ideal não pode ficar depois do prazo fatal");
+    const fatalMudou=podeFatalForm&&fatalEm.value!==fatalOrig;
+    if(fatalMudou&&!fatalEm.value)throw new Error("O prazo fatal não pode ser apagado por aqui. Informe a data correta.");
+    if(fatalMudou&&motivoFatal.value.trim().length<5){fMotivoFatal.hidden=false;motivoFatal.focus();throw new Error("Escreva o motivo da correção do prazo fatal")}
     const row={titulo:titulo.value.trim(),descricao:desc.value.trim()||null,cliente_id:cli.value||null,contrato_id:kon.value||null,processo_id:pro.value||null,responsavel_id:resp.value||null,nucleo:nuc.value||null,prazo:prazo.value||null,hora:prazo.value&&hora.value?hora.value:null,prazo_fatal:!!fatalEm.value,fatal_em:fatalEm.value||null,prioridade:+pri.value,status:status.value,natureza:nat.value||null};
-    if(fatalOrig){delete row.fatal_em;delete row.prazo_fatal}   // tarefa que já tem fatal: a data só muda por "Corrigir prazo fatal"
+    if(fatalOrig){delete row.prazo_fatal;if(fatalMudou)row.motivo_fatal=motivoFatal.value.trim();else delete row.fatal_em}   // tarefa que já tem fatal: a data só muda com motivo
     if(rec){row.recorrencia=rec.value||null;row.recorrencia_ate=rec.value&&recAte.value?recAte.value:null}
     let id=t.id;
     if(id){const reag=t.prazo&&row.prazo!==t.prazo;if(reag){const mv=motivoC.valor();if(!mv)throw new Error("Escolha o motivo do reagendamento (e descreva, se for “Outro”)");row.motivo_reagendamento=mv}
@@ -1074,10 +1084,20 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const recarregar=()=>{T.ok=false;carregar()};
   const p=NPUI.prazoTxt(t.prazo,t.hora);
   const cliente=t.cliente_id?el("a",{href:"#clientes/"+encodeURIComponent(t.cliente_id),onclick:()=>P.fechar(false)},t.cliente_nome||t.cliente_id):"—";
+  /* 09/12 (sócia, 15h06): o prazo fatal é corrigido dentro do próprio detalhe — a data e a caixa do motivo abrem logo abaixo dos dados, sem outra janela */
+  const podeFatal=aberta&&!readOnly()&&!!fatalDe(t)&&podeCorrigirFatal(t);
+  /* a caixa só é montada quando alguém pede a correção: fechada, não deixa campos escondidos dentro do detalhe */
+  const fatalBox=podeFatal?el("div",{class:"np-tar-fatal",id:"np-tar-fatal",hidden:""}):null;
+  const abrirFatal=()=>{if(!fatalBox)return;
+    if(!fatalBox.firstChild){const cfNova=inp("date",fatalDe(t)||""),cfMot=el("textarea",{rows:2,id:"cf-motivo",placeholder:"Ex.: data lançada errada; a intimação é de 02/12, não de 01/12"}),cfErr=el("div",{class:"er",id:"cf-erro",role:"alert"});cfNova.id="cf-nova";
+      const bS=NPUI.btn("Salvar correção",{variante:"pri",onclick:async()=>{if(bS.disabled)return;bS.disabled=true;cfErr.textContent="";try{await gravarFatal(t,cfNova.value,cfMot.value);toast("Prazo fatal corrigido");reabrirTela()}catch(err){cfErr.textContent=err.message;bS.disabled=false}}}),bC=NPUI.btn("Cancelar",{variante:"ghost",onclick:()=>{fatalBox.hidden=true;fatalBox.replaceChildren()}});bS.id="cf-salvar";bC.id="cf-cancelar";
+      fatalBox.append(el("b",{},"Corrigir prazo fatal"),el("div",{class:"c"},el("label",{for:"cf-nova"},"Prazo fatal correto"),cfNova),el("div",{class:"c"},el("label",{for:"cf-motivo"},"Motivo da correção"),cfMot),
+        el("div",{class:"pe"},bS,bC,el("span",{class:"np-rodape",style:"padding:0"},"Fica no histórico da tarefa.")),cfErr)}
+    fatalBox.hidden=false;fatalBox.scrollIntoView({block:"nearest"});setTimeout(()=>fatalBox.querySelector("#cf-nova")?.focus(),50)};
   const props=NPUI.props([
     t.numero!=null?["Número",[el("b",{class:"np-tnum-g"},numT(t)),advboxN(t)?el("span",{class:"np-sem"}," · no ADVBox: #"+advboxN(t)):null]]:null,
     [fatalDe(t)?"Prazo ideal":"Prazo",t.prazo?[p.exata," ",el("span",{class:"np-marca "+(t.faixa==="atrasada"?"late":t.faixa==="hoje"?"hoje":"")},p.rel)]:"sem prazo","serif"],
-    fatalDe(t)?["Prazo fatal",(()=>{const f=fatalTxt(t),pf=NPUI.prazoTxt(fatalDe(t));return [pf.exata," ",el("span",{class:"np-marca "+f.tom},pf.rel)]})(),"serif"]:null,
+    fatalDe(t)?["Prazo fatal",(()=>{const f=fatalTxt(t),pf=NPUI.prazoTxt(fatalDe(t));return [pf.exata," ",el("span",{class:"np-marca "+f.tom},pf.rel),podeFatal?[" ",el("button",{type:"button",class:"lnk np-tar-fatal-lnk",title:"A data-limite foi lançada errada? Corrija aqui, com motivo.",onclick:()=>abrirFatal()},"corrigir")]:null]})(),"serif"]:null,
     ["Estado",[STATUS[t.status]||t.status,t.prioridade===1?[" · ",NPUI.marca("prioridade alta","crit")]:null]],
     t.natureza?["Natureza",[NPUI.natureza(t.natureza)," ",NPUI.natureza.nome(t.natureza)]]:null,
     ["Responsável",NPUI.quem(t.responsavel_nome)],["Cliente",cliente],["Núcleo",NUCLEOS[t.nucleo]||"—"],t.numero_cnj?["Processo",t.numero_cnj]:null,
@@ -1142,7 +1162,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const mais=NPUI.btn("Mais ações",{variante:"ghost",onclick:(e)=>NPUI.pop(e.currentTarget,[
     aberta&&!readOnly()?{label:"Passar para…",onclick:()=>passarPara(t,reabrirTela)}:null,
     aberta&&!readOnly()?{label:"Editar / reagendar…",onclick:()=>openTarefaForm(t)}:null,
-    aberta&&!readOnly()&&fatalDe(t)&&podeCorrigirFatal(t)?{label:"Corrigir prazo fatal…",onclick:()=>corrigirFatal(t)}:null,
+    podeFatal?{label:"Corrigir prazo fatal…",onclick:()=>abrirFatal()}:null,
     !readOnly()?{label:"Horas manuais…",onclick:()=>window.PP_TS?window.PP_TS.lancar({tarefa:t}):openHorasForm({tarefa:t})}:null,
     t.cliente_id&&!readOnly()&&window.PP_CARTEIRA?.registrar?{label:"Registrar no dossiê do cliente…",onclick:()=>window.PP_CARTEIRA.registrar(t.cliente_id,{processo_id:t.processo_id||null,contrato_id:t.contrato_id||null,frente:({juridico:"juridico",acordos:"negocial",acompanhamento_pj:"estrategico"})[t.nucleo]||null,tarefa:t})}:null,
     !aberta&&!readOnly()?{label:"Reabrir",onclick:async()=>{try{await mudarStatus(t,"aberta");toast("Tarefa reaberta");reabrirTela()}catch(e){toast(e.message)}}}:null,
@@ -1152,7 +1172,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const trilha=[el("span",{},t.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},NUCLEOS[t.nucleo]||"—")];
   /* 09/12 (sócia): histórico do processo no detalhe da tarefa, como no ADVBox — as outras tarefas (abertas e concluídas) e as anotações da equipe naquele processo. Recolhido; abre com um clique. */
   const histProc=t.processo_id&&window.PP_PUB_TRAT?.historicoProcesso?el("section",{class:"np-tar-hist",style:"margin:14px 0 4px"},window.PP_PUB_TRAT.historicoProcesso(t.processo_id,{tarefaAtual:t.id,aoAbrir:id=>abrirTarefaCompleta(id)})):null;
-  P.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,pend,cadeia,acomp,desc,histProc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
+  P.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,fatalBox,pend,cadeia,acomp,desc,histProc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
   historico(t.id,hist);
 }
 document.head.append(el("style",{},`html.np-casca-v3 .np-ta{flex:1;min-width:0;border:1px solid var(--np-ctrl);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:400 var(--np-fs-2)/1.45 var(--np-ui);padding:8px 10px;resize:vertical}html.np-casca-v3 .np-ib.on{color:var(--np-ink);background:var(--np-sel)}`));

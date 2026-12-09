@@ -395,7 +395,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
-<li><b>Prazo fatal a partir da ficha do cliente</b> (09/12): a aba ${ui('Tarefas')} da ficha do cliente abre o mesmo detalhe das outras telas, com ${ui('Mais ações')} › ${ui('Corrigir prazo fatal…')}. Em ${ui('Editar tarefa')}, o campo do prazo fatal (que fica travado) ganhou o atalho ${ui('Corrigir prazo fatal…')} logo abaixo.</li>
+<li><b>Corrigir o prazo fatal sem sair da tarefa</b> (09/12): no detalhe da tarefa, ao lado do prazo fatal, há o atalho ${ui('corrigir')}. Ele abre ali mesmo a data e a caixa do motivo; ${ui('Salvar correção')} grava e deixa no histórico. Em ${ui('Editar tarefa')} o campo do prazo fatal também pode ser alterado: ao mudar a data, a caixa do motivo aparece logo abaixo. A aba ${ui('Tarefas')} da ficha do cliente passou a abrir esse mesmo detalhe.</li>
 <li><b>Tarefa abre sem trocar de tela</b> (09/12): ao abrir uma tarefa a partir de ${ir('hoje','Hoje')}, de ${ir('processos','Processos e pastas')}, da ${ir('agenda','Agenda')} ou de qualquer outra tela, o detalhe aparece por cima e você continua onde estava. Antes, o sistema pulava para Tarefas e prazos.</li>
 <li><b>Relógio na barra superior</b> (09/12): ao lado do sino há um relógio. Um clique liga o cronômetro; outro clique para, grava as horas e abre a janela ${ui('O que foi feito?')}, com descrição, quem participou, cliente e atividade. É o mesmo cronômetro da tarefa e da tela ${ir('horas','Horas')}.</li>
 <li><b>Horas a partir do compromisso</b> (09/12): no detalhe de um compromisso, em Hoje ou na Agenda, o botão ${ui('Lançar horas')} abre o lançamento com data, horário, cliente e título já preenchidos.</li>
@@ -629,7 +629,7 @@ ${nota('Para citar outra tarefa num comentário ou na descrição, escreva o nú
 <p>Cada tarefa pode ter duas datas. O <b>prazo ideal</b> é a meta interna: é ele que aparece em destaque, ordena a lista e conta o atraso. O <b>prazo fatal</b> é a data-limite e aparece logo abaixo, como “Fatal 10/12”. Quando o fatal está a 7 dias ou menos, ou já venceu, ele fica em vermelho.</p>
 ${tabela(['Situação','O que fazer'],[
  ['Mudar o prazo ideal',ui('Mais ações')+' › '+ui('Editar / reagendar…')+', com o motivo. O ideal nunca pode ficar depois do fatal.'],
- ['O prazo fatal foi lançado errado',ui('Mais ações')+' › '+ui('Corrigir prazo fatal…')+'. Pede a data certa e o motivo; a correção fica no histórico e quem abriu a tarefa é avisado.'],
+ ['O prazo fatal foi lançado errado','No detalhe da tarefa, '+ui('corrigir')+' ao lado do prazo fatal (ou '+ui('Mais ações')+' › '+ui('Corrigir prazo fatal…')+'). A data certa e o motivo são informados ali mesmo; a correção fica no histórico e quem abriu a tarefa é avisado.'],
  ['Quem pode corrigir o fatal','Em PROC, ADM 1 e REVI, só quem tem acesso a Publicações (Jurídico) ou a administração. Nas demais naturezas, quem edita a tarefa.']])}
 ${regra('Regra do escritório para o prazo ideal, em dias úteis: 5 dias antes do fatal em prazos de 15 dias ou mais; 3 dias antes em prazos de 8 a 14; 2 dias antes em prazos de até 7; véspera em prazos de 2 dias. Ao tratar uma publicação, o sistema sugere o ideal por essa regra e você pode trocar. Na tarefa criada à mão, as duas datas são preenchidas por quem cria.')}
 ${nota('Nas tarefas antigas marcadas como fatais, o ideal e o fatal começam iguais. Ajuste o ideal quando fizer sentido.')}
@@ -659,7 +659,7 @@ ${aviso('Concluir exige o andamento preenchido. Sem andamento, o sistema não de
 ${dupla(shot('tarefa-mais-acoes',[],'Menu Mais ações'),`<div><ul><li>${ui('Passar para…')} — encaminha a tarefa a outra pessoa, com uma nota do que falta.</li><li>${ui('Editar / reagendar…')} — muda dados e o prazo ideal (com motivo). ${ir('nova-tarefa','Ver como reagendar')}.</li><li>${ui('Corrigir prazo fatal…')} — só aparece em tarefa com prazo fatal.</li><li>${ui('Horas manuais…')} — lança horas sem cronômetro.</li><li>${ui('Registrar no dossiê do cliente…')} — leva o que foi feito para a linha do tempo.</li><li>${ui('Abrir em janela')}.</li></ul></div>`)}
 <h2>Corrigir o prazo fatal</h2>
 ${shot('tarefa-corrigir-fatal',['O prazo fatal que está na tarefa.','A data correta.','O motivo da correção (obrigatório). Fica no histórico.'],'Corrigir prazo fatal','estreita')}
-<p>O prazo fatal não se reagenda. Se foi lançado errado, use ${ui('Mais ações')} › ${ui('Corrigir prazo fatal…')}: informe a data certa e o motivo. A correção fica no histórico da tarefa e quem abriu a tarefa é avisado. Em tarefas PROC, ADM 1 e REVI, só quem tem acesso a Publicações ou a administração pode corrigir.</p>
+<p>O prazo fatal não se reagenda. Se foi lançado errado, clique em ${ui('corrigir')}, ao lado do prazo fatal (ou em ${ui('Mais ações')} › ${ui('Corrigir prazo fatal…')}): a data certa e o motivo são informados ali mesmo, dentro da tarefa, e ${ui('Salvar correção')} grava. Em ${ui('Editar tarefa')} também dá: mude a data do prazo fatal e escreva o motivo na caixa que aparece. A correção fica no histórico da tarefa e quem abriu a tarefa é avisado. Em tarefas PROC, ADM 1 e REVI, só quem tem acesso a Publicações ou a administração pode corrigir.</p>
 `});
 
 P.push({id:'nova-tarefa',g:'Meu dia',t:'Criar e reagendar tarefas',m:'Criar e reagendar',lead:'Como abrir uma tarefa ou prazo, calcular a data a partir de uma intimação e mudar um prazo com motivo.',cam:'Botão principal > Nova tarefa',sys:'tarefas',quem:'toda a equipe',kw:'nova tarefa criar prazo calcular prazo dias úteis cpc intimação reagendar motivo complemento prioridade responsável anexar núcleo horas',rel:['tarefas','tratar','motivos'],h:`
@@ -1368,7 +1368,7 @@ ${faq([
 <h2>Publicações</h2>
 ${faq([
  {q:'Li a publicação. Ela já está tratada?',r:'<p>Não. “Lida” não é “tratada”. Ela só sai da fila depois de escolher o que fazer e concluir. '+ir('tratar','Ver Tratar publicação')+'.</p>'},
- {q:'Posso mudar o prazo fatal de uma tarefa?',r:'<p>Não por reagendamento. O que se reagenda é o prazo ideal, com motivo. Se o fatal foi lançado errado, quem tem acesso a Publicações usa '+ui('Mais ações')+' › '+ui('Corrigir prazo fatal…')+'. '+ir('tarefas','Ver Tarefas e prazos')+'.</p>'},
+ {q:'Posso mudar o prazo fatal de uma tarefa?',r:'<p>Não por reagendamento. O que se reagenda é o prazo ideal, com motivo. Se o fatal foi lançado errado, quem tem acesso a Publicações clica em '+ui('corrigir')+', ao lado do prazo fatal, dentro da tarefa. '+ir('tarefas','Ver Tarefas e prazos')+'.</p>'},
  {q:'Como ligo a minha agenda do Google?',r:'<p>Em Meu perfil › '+ui('Editar meus dados')+' › '+ui('Agenda, notificações, ponto e perfil')+', marque '+ui('Sincronizar agenda com o Google Calendar')+'. '+ir('perfil','Ver o passo a passo')+'.</p>'},
  {q:'Para que servem os post-its da tela Hoje?',r:'<p>Para a pendência pequena que não precisa virar tarefa. Só você vê; a bolinha conclui. '+ir('hoje','Ver Hoje')+'.</p>'},
  {q:'O prazo sugerido pode ser marcado como fatal direto?',r:'<p>Só depois de conferir a contagem. Prazo sugerido nunca é fatal sem conferência humana.</p>'},

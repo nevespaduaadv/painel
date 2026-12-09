@@ -101,14 +101,28 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
     await pg.click('.np-tar-fora .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(400);
     const itens = await pg.evaluate(() => [...document.querySelectorAll('[role=menu] [role=menuitem], .np-pop button, .np-pop [role=menuitem]')].map(x => x.textContent.trim()));
     ok(itens.includes('Corrigir prazo fatal…'), 'Mais ações traz "Corrigir prazo fatal…" ' + JSON.stringify(itens));
-    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+    await pg.click('.np-tar-fora .np-painel .np-tar-fatal-lnk'); await pg.waitForTimeout(300);
+    const cx = await pg.evaluate(() => ({ caixa: document.querySelector('.np-tar-fora #np-tar-fatal')?.hidden === false, modal: !!document.querySelector('#modalHost .modal, #modalHost [role=dialog]'), tab: S.tab }));
+    await pg.fill('.np-tar-fora #cf-nova', dia(3)); await pg.fill('.np-tar-fora #cf-motivo', 'Data lançada errada no cadastro.');
+    await pg.screenshot({ path: path.join(OUT, 'corrigir-fatal-no-detalhe.png') });
+    const nc = req.length; await pg.click('.np-tar-fora #cf-salvar'); await pg.waitForTimeout(1200);
+    const pc = req.slice(nc).find(x => /^PATCH \/rest\/v1\/tarefas/.test(x)) || '';
+    ok(cx.caixa && !cx.modal && cx.tab === 'clientes' && pc.includes('"fatal_em":"' + dia(3) + '"') && /"motivo_fatal":"Data lançada errada no cadastro\."/.test(pc), '"corrigir" ao lado do prazo fatal abre data e motivo dentro do detalhe, sem outra janela, e grava ' + JSON.stringify(cx) + ' ' + pc.slice(0, 40));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
   } else ok(false, 'ficha do cliente: a aba Tarefas não listou a tarefa ' + JSON.stringify(fc));
-  // o formulário de edição também leva à correção do prazo fatal
+  // o formulário de edição corrige o prazo fatal ali mesmo: mudou a data, abre a caixa do motivo (sócia, 15h06)
   await pg.evaluate((id) => window.PP_TAREFAS.nova(window.PP_TAREFAS.lista().find(x => x.id === id)), T1); await pg.waitForSelector('#tf-fatal', { timeout: 8000 });
-  const ef = await pg.evaluate(() => ({ travado: document.querySelector('#tf-fatal').disabled, link: document.querySelector('#tf-corrigir-fatal')?.textContent || '' }));
-  await pg.click('#tf-corrigir-fatal'); await pg.waitForSelector('#cf-nova', { timeout: 8000 });
-  const cf = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent || '', motivo: !!document.querySelector('#cf-motivo') }));
-  ok(ef.travado && ef.link === 'Corrigir prazo fatal…' && /Corrigir prazo fatal/.test(cf.titulo) && cf.motivo, 'Editar tarefa: o prazo fatal travado traz o atalho "Corrigir prazo fatal…", que abre a correção com motivo ' + JSON.stringify({ ef, cf }));
+  const ef = await pg.evaluate(() => ({ travado: document.querySelector('#tf-fatal').disabled, motivoOculto: document.querySelector('#tf-motivo-fatal').closest('.f').hidden }));
+  await pg.evaluate((d) => { const x = document.querySelector('#tf-fatal'); x.value = d; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); }, dia(2));
+  const ef2 = await pg.evaluate(() => document.querySelector('#tf-motivo-fatal').closest('.f').hidden);
+  ok(!ef.travado && ef.motivoOculto && ef2 === false, 'Editar tarefa: o prazo fatal é editável e, ao mudar a data, a caixa do motivo abre ali mesmo ' + JSON.stringify({ ef, ef2 }));
+  await pg.click('#modalHost button.primary, #modalHost .np-f-acoes button:has-text("Salvar")'); await pg.waitForTimeout(500);
+  ok(await pg.evaluate(() => !!document.querySelector('#tf-fatal') && /Escreva o motivo da correção do prazo fatal/.test(document.querySelector('#modalHost').textContent)), 'sem motivo, a correção do prazo fatal não grava');
+  await pg.fill('#tf-motivo-fatal', 'Data lançada errada: a intimação é de outro dia.');
+  const nf = req.length; await pg.click('#modalHost button.primary, #modalHost .np-f-acoes button:has-text("Salvar")'); await pg.waitForTimeout(900);
+  const pf = req.slice(nf).find(x => /^PATCH \/rest\/v1\/tarefas/.test(x)) || '';
+  ok(pf.includes('"fatal_em":"' + dia(2) + '"') && /"motivo_fatal":"Data lançada errada/.test(pf) && !/"prazo_fatal"/.test(pf), 'com motivo, grava a data nova e o motivo no mesmo salvar ' + pf.slice(0, 40));
   await fecharModal();
 
   // ---------- 3. tarefa recorrente ----------
