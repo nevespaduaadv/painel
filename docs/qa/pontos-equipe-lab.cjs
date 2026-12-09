@@ -90,6 +90,27 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   ok(t1.tab === 'tarefas' && t1.naTarefas && !t1.aberto, 'em Tarefas e prazos nada muda: o detalhe abre no painel da própria lista ' + JSON.stringify({ tab: t1.tab, naTarefas: t1.naTarefas, solto: t1.aberto }));
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
 
+  // ---------- 2b. prazo fatal a partir da ficha do cliente (sócia, 09/12 14h58) ----------
+  await pg.evaluate(() => { location.hash = '#clientes/c1'; }); await pg.waitForTimeout(1200);
+  await pg.evaluate(() => { const b = [...document.querySelectorAll('#view-clientes button, #view-clientes [role=tab], #view-clientes a')].find(x => /^Tarefas\s*\d*$/.test(x.textContent.trim())); if (b) b.click(); }); await pg.waitForTimeout(900);
+  const fc = await pg.evaluate(() => ({ tab: S.tab, abrir: [...document.querySelectorAll('#view-clientes button')].filter(x => x.textContent.trim() === 'Abrir').length, txt: (document.querySelector('#view-clientes')?.innerText || '').replace(/\s+/g, ' ').slice(0, 400), hash: location.hash }));
+  if (fc.abrir) {
+    await pg.evaluate(() => [...document.querySelectorAll('#view-clientes button')].find(x => x.textContent.trim() === 'Abrir').click()); await pg.waitForTimeout(1300);
+    const c1p = await painelSolto();
+    ok(c1p.tab === 'clientes' && c1p.aberto && c1p.titulo === 'Contestação complexa' && c1p.pe.includes('Mais ações'), 'ficha do cliente › Tarefas › Abrir: o mesmo detalhe das outras telas, sem sair da ficha ' + JSON.stringify({ tab: c1p.tab, aberto: c1p.aberto, pe: c1p.pe }));
+    await pg.click('.np-tar-fora .np-painel .np-p-pe button:has-text("Mais ações")'); await pg.waitForTimeout(400);
+    const itens = await pg.evaluate(() => [...document.querySelectorAll('[role=menu] [role=menuitem], .np-pop button, .np-pop [role=menuitem]')].map(x => x.textContent.trim()));
+    ok(itens.includes('Corrigir prazo fatal…'), 'Mais ações traz "Corrigir prazo fatal…" ' + JSON.stringify(itens));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
+  } else ok(false, 'ficha do cliente: a aba Tarefas não listou a tarefa ' + JSON.stringify(fc));
+  // o formulário de edição também leva à correção do prazo fatal
+  await pg.evaluate((id) => window.PP_TAREFAS.nova(window.PP_TAREFAS.lista().find(x => x.id === id)), T1); await pg.waitForSelector('#tf-fatal', { timeout: 8000 });
+  const ef = await pg.evaluate(() => ({ travado: document.querySelector('#tf-fatal').disabled, link: document.querySelector('#tf-corrigir-fatal')?.textContent || '' }));
+  await pg.click('#tf-corrigir-fatal'); await pg.waitForSelector('#cf-nova', { timeout: 8000 });
+  const cf = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent || '', motivo: !!document.querySelector('#cf-motivo') }));
+  ok(ef.travado && ef.link === 'Corrigir prazo fatal…' && /Corrigir prazo fatal/.test(cf.titulo) && cf.motivo, 'Editar tarefa: o prazo fatal travado traz o atalho "Corrigir prazo fatal…", que abre a correção com motivo ' + JSON.stringify({ ef, cf }));
+  await fecharModal();
+
   // ---------- 3. tarefa recorrente ----------
   await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-tit', { timeout: 8000 });
   const f0 = await pg.evaluate(() => ({ rec: [...(document.querySelector('#tf-rec')?.options || [])].map(o => o.value + ':' + o.textContent), ateOculto: document.querySelector('#tf-rec-ate')?.closest('.f')?.hidden === true }));

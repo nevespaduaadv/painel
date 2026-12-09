@@ -157,19 +157,22 @@ function filtrar(lista,f){
     &&respOk(t,f.resp)&&(!f.nucleo||t.nucleo===f.nucleo)&&(!f.cliente||t.cliente_id===f.cliente)&&(!f.fatais||t.prazo_fatal)&&(!f.natureza||(f.natureza==="sem"?!t.natureza:t.natureza===f.natureza))&&(!f.atrasadas||t.faixa==="atrasada")&&(!f.semResp||!t.responsavel_id)
     &&(tarefasV3()||!TICKETS_ATIVOS||!f.tickets||(f.tickets==="minhas"?(ticketDe(t)&&minhasAreas().includes(ticketDe(t).aguardando_area)):!!ticketDe(t))));
 }
+/* 09/12 (sócia): a lista de tarefas dentro da ficha do cliente abria a janela antiga, sem "Corrigir prazo fatal". Fora da tela Tarefas e prazos,
+   na casca nova, a linha abre o mesmo detalhe das outras telas (Concluir, Feito, Mais ações, histórico do processo). */
+function abrirDetalhe(t,opts){if(tarefasV3()&&S.tab!=="tarefas")abrirPainelV3(t,opts);else openTarefa(t)}
 function linhaTarefa(t,{mostrarCliente=true}={}){
   const done=el("input",{type:"checkbox",title:"Concluir",style:"width:18px;height:18px;accent-color:var(--gold);cursor:pointer;flex:none;margin-top:3px"});done.checked=t.status==="concluida";
-  done.onchange=async()=>{if(done.checked){done.checked=false;openTarefa(t);setTimeout(()=>$("#modalHost textarea")?.focus(),300);return}const {error}=await SB.from("tarefas").update({status:"aberta"}).eq("id",t.id);if(error){toast("Não foi possível atualizar");done.checked=true;return}toast("Tarefa reaberta")};
+  done.onchange=async()=>{if(done.checked){done.checked=false;abrirDetalhe(t,{focoAndamento:true});setTimeout(()=>$("#modalHost textarea")?.focus(),300);return}const {error}=await SB.from("tarefas").update({status:"aberta"}).eq("id",t.id);if(error){toast("Não foi possível atualizar");done.checked=true;return}toast("Tarefa reaberta")};
   const prazo=t.prazo?el("span",{class:"pill "+(t.faixa==="atrasada"||t.faixa==="hoje"?"e3":t.faixa==="d7"?"e2":"g")},fmtD(parseD(t.prazo)),t.hora?" "+String(t.hora).slice(0,5).replace(":","h"):"",t.prazo_fatal?" · FATAL":"",t.faixa==="atrasada"?` · ${-t.dias_para_prazo}d atrás`:t.faixa==="hoje"?" · hoje":t.dias_para_prazo<=30?` · em ${t.dias_para_prazo}d`:""):el("span",{class:"note"},"sem prazo");
   const meta=[numT(t)||null,mostrarCliente?t.cliente_nome:null,t.responsavel_nome,NUCLEOS[t.nucleo],t.numero_cnj?"Proc. "+t.numero_cnj:null,t.horas_apontadas>0?horasFmt(t.horas_apontadas)+" apontadas":null].filter(Boolean).join(" · ");
   const trilha=[t.criado_por_nome?`aberta por ${t.criado_por_nome} em ${fmtDT(t.created_at)}`:t.created_at?`aberta em ${fmtDT(t.created_at)}`:null,t.status==="concluida"&&t.concluida_em?`concluída${t.concluida_por_nome?" por "+t.concluida_por_nome:""} em ${fmtDT(t.concluida_em)}`:null].filter(Boolean).join(" · ");
   return el("div",{class:"row",style:"cursor:default;align-items:flex-start"},
     el("div",{style:"display:flex;gap:10px;align-items:flex-start;min-width:0;flex:1"},done,
-      el("div",{style:"min-width:0;cursor:pointer",title:"Abrir a tarefa",onclick:()=>openTarefa(t)},el("div",{class:"n",style:t.status==="concluida"||t.status==="cancelada"?"text-decoration:line-through;color:var(--muted)":""},t.prioridade===1?el("span",{class:"pill e3",style:"margin-right:6px"},"Alta"):null,t.etapa_codigo?el("span",{class:"pill",style:"margin-right:6px;border-color:var(--line);color:var(--muted)",title:"Etapa de uma cadeia de prazo fracionado"},({analisar:"1 · Analisar",confeccionar:"Confeccionar",custas:"Custas",protocolar:"Protocolar",conferir:"Conferir protocolo"})[t.etapa_codigo]||t.etapa_codigo):null,t.titulo),
+      el("div",{style:"min-width:0;cursor:pointer",title:"Abrir a tarefa",onclick:()=>abrirDetalhe(t)},el("div",{class:"n",style:t.status==="concluida"||t.status==="cancelada"?"text-decoration:line-through;color:var(--muted)":""},t.prioridade===1?el("span",{class:"pill e3",style:"margin-right:6px"},"Alta"):null,t.etapa_codigo?el("span",{class:"pill",style:"margin-right:6px;border-color:var(--line);color:var(--muted)",title:"Etapa de uma cadeia de prazo fracionado"},({analisar:"1 · Analisar",confeccionar:"Confeccionar",custas:"Custas",protocolar:"Protocolar",conferir:"Conferir protocolo"})[t.etapa_codigo]||t.etapa_codigo):null,t.titulo),
         el("div",{class:"s"},meta),trilha?el("div",{class:"s",style:"color:var(--faint);font-size:12px"},trilha):null,t.descricao?el("div",{class:"s",style:"white-space:pre-wrap;margin-top:2px"},t.descricao):null)),
     el("div",{style:"display:flex;gap:6px;align-items:center;flex:none;flex-wrap:wrap;justify-content:flex-end"},prazo,pillTicket(t),
       t.status==="em_andamento"&&!ticketDe(t)?el("span",{class:"pill c"},"Fazendo"):null,
-      el("button",{class:"btn sm primary",onclick:()=>openTarefa(t)},"Abrir")));
+      el("button",{class:"btn sm primary",onclick:()=>abrirDetalhe(t)},"Abrir")));
 }
 function listaAgrupada(lista,opts){
   const host=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
@@ -566,6 +569,7 @@ function openTarefa(t){
     !tarefasV3()&&aberta&&TICKETS_ATIVOS&&ticketDe(t)?el("button",{class:"btn sm primary",onclick:()=>responderTicket(t,reabrirTela)},"Responder ticket ("+(AREAS_TICKET[ticketDe(t).aguardando_area]||"")+")"):null,
     el("button",{class:"btn sm",onclick:()=>window.PP_TS?window.PP_TS.lancar({tarefa:t}):openHorasForm({tarefa:t})},"+ Horas manuais"),
     t.cliente_id?el("button",{class:"btn sm",title:"Decisão, informação do cliente ou motivo de não fazer — vai para o dossiê do cliente, não fica preso na tarefa",onclick:()=>window.PP_CARTEIRA?.registrar(t.cliente_id,{processo_id:t.processo_id||null,contrato_id:t.contrato_id||null,frente:({juridico:"juridico",acordos:"negocial",acompanhamento_pj:"estrategico",pos_vendas:"estrategico"})[t.nucleo]||""})},"Registrar no cliente"):null,
+    aberta&&!readOnly()&&fatalDe(t)&&podeCorrigirFatal(t)?el("button",{class:"btn sm",title:"A data-limite foi lançada errada? Corrija aqui, com motivo. Fica no histórico.",onclick:()=>corrigirFatal(t)},"Corrigir prazo fatal…"):null,
     el("button",{class:"btn sm",onclick:()=>openTarefaForm(t)},"Editar"));
   if(!window.PP_TS&&aberta)acoes.prepend(btnFeito("btn primary"));
   /* ---- andamento: registro no topo, comentários em destaque, eventos de sistema discretos ---- */
@@ -743,6 +747,8 @@ function openTarefaForm(t={}){
     el("div",{class:"np-tf-pe"},btAnexo,anexoTxt,anexoForm),
     mais);
   desc.rows=2;
+  /* 09/12 (sócia): quem chega ao formulário para mudar o prazo fatal encontra o caminho ali mesmo */
+  if(fatalOrig&&t.id&&!readOnly()&&(t.status==="aberta"||t.status==="em_andamento")&&podeCorrigirFatal(t)){const fF=body.querySelector("#tf-fatal")?.closest(".f");if(fF)fF.append(el("button",{type:"button",class:"lnk",id:"tf-corrigir-fatal",style:"align-self:flex-start;margin-top:2px",onclick:()=>corrigirFatal(t)},"Corrigir prazo fatal…"))}
   // núcleo acompanha o responsável enquanto a pessoa não mexer nele (só na criação)
   if(!t.id){let nucMexido=false;nuc.addEventListener("change",()=>{nucMexido=true});resp.addEventListener("change",()=>{if(nucMexido)return;const c=T.colab.find(x=>x.id===resp.value);if(c?.nucleo&&[...nuc.options].some(o=>o.value===c.nucleo))nuc.value=c.nucleo})}
   /* reagendar exige justificativa (controladoria): o campo aparece quando o prazo de uma tarefa já salva muda */
