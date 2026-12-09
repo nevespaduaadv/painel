@@ -1,0 +1,173 @@
+// Laboratório de acessos de Horas e Configurações (09/12/2026, pedido da sócia):
+//  - qualquer pessoa da equipe abre Equipe e gestão › Horas e vê só as próprias horas, por dia, semana ou mês;
+//  - quem tem "horas_gestao" escolhe a pessoa, vê relatórios, aprova e mantém as atividades, sem ver valores em dinheiro;
+//  - quem tem "config_gestao" abre Configurações (motivos, medidas, cadeias e tipos de tarefa), sem as seções das sócias;
+//  - Pessoas e acessos continua fechado para os três.
+// Dados fictícios; toda chamada ao Supabase é interceptada.
+const { chromium } = require('playwright'); require('./_popup.cjs'); const fs = require('fs'); const path = require('path'); const http = require('http');
+const RAIZ = process.cwd(); const OUT = process.argv[2] || '/tmp/horas-acessos-lab'; fs.mkdirSync(OUT, { recursive: true });
+const REF = 'ksdwzljfjfucjevdqxvx';
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
+let BASE = '';
+const servir = () => new Promise((res) => { const srv = http.createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, 'http://x').pathname); const f = path.join(RAIZ, u); if (!f.startsWith(RAIZ) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }); srv.listen(0, '127.0.0.1', () => { BASE = 'http://127.0.0.1:' + srv.address().port; res(srv); }); });
+const iso = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+const HOJE = iso(new Date());
+const PERFIS = {
+  caio: { id: 'u-caio', email: 'caio@lab.exemplo', nome: 'Caio Teste', papel: 'colaborador', acessos: ['clientes', 'juridico'] },
+  eula: { id: 'u-eula', email: 'eula@lab.exemplo', nome: 'Eula Teste', papel: 'colaborador', acessos: ['clientes', 'juridico', 'horas_gestao', 'config_gestao'] },
+  luis: { id: 'u-luis', email: 'luis@lab.exemplo', nome: 'Luis Teste', papel: 'colaborador', acessos: ['clientes', 'juridico', 'config_gestao'] },
+  ana: { id: 'u-ana', email: 'ana@lab.exemplo', nome: 'Ana Teste', papel: 'admin', acessos: [] },
+};
+const COLABS = [{ id: 'c-caio', nome: 'Caio Teste', ativo: true, perfil_id: 'u-caio', nucleo: 'juridico' }, { id: 'c-eula', nome: 'Eula Teste', ativo: true, perfil_id: 'u-eula', nucleo: 'controladoria' },
+  { id: 'c-luis', nome: 'Luis Teste', ativo: true, perfil_id: 'u-luis', nucleo: 'juridico' }, { id: 'c-ana', nome: 'Ana Teste', ativo: true, perfil_id: 'u-ana', nucleo: 'socios' }];
+const ap = (id, colab, nome, x) => ({ id, colaborador_id: colab, colaborador_nome: nome, data: HOJE, inicio: '09:00:00', fim: '10:30:00', horas: 1.5, cobravel: true, tipo_atividade: 'peticao', atividade_nome: 'Petição', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', frente_nome: 'Jurídico', descricao: 'Minuta fictícia', status: 'pendente', valor_hora: 300, valor: 450, obs_gestor: null, tarefa_titulo: null, numero_cnj: null, ...x });
+const APONT = [ap('a1', 'c-caio', 'Caio Teste'), ap('a2', 'c-caio', 'Caio Teste', { status: 'aprovado', inicio: '14:00:00', fim: '15:00:00', horas: 1, valor: 300 }), ap('a3', 'c-luis', 'Luis Teste'), ap('a4', 'c-eula', 'Eula Teste', { horas: 2, valor: 600 })];
+const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: 'pj', horas_contratadas_mes: 10, honorario_mensal: 5000 }];
+(async () => {
+  const srv = await servir(); const b = await chromium.launch(); let falhas = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
+  const abrir = async (quem, vp = { width: 1440, height: 900 }) => {
+    const EU = PERFIS[quem]; const ctx = await b.newContext({ viewport: vp });
+    const sessao = { access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: EU.id, email: EU.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
+    await ctx.addInitScript(({ sessao, ref }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(sessao)); localStorage.setItem('np-casca', 'v3'); localStorage.setItem('pp-tab', 'painel'); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { sessao, ref: REF });
+    const req = [], lidas = [];
+    await ctx.route(/supabase\.co/, async (rota) => {
+      const r = rota.request(); const u = new URL(r.url()); const p = u.pathname; const m = r.method();
+      if (m !== 'GET' && m !== 'OPTIONS' && m !== 'HEAD' && !p.startsWith('/auth/v1/token')) req.push(m + ' ' + p + ' ' + (r.postData() || ''));
+      const json = (bd, status = 200) => rota.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'content-range': '0-0/' + (Array.isArray(bd) ? bd.length : 0) }, body: JSON.stringify(bd) });
+      const unico = /vnd\.pgrst\.object/.test(r.headers()['accept'] || '');
+      if (p.startsWith('/auth/v1/user')) return json(sessao.user);
+      if (p.startsWith('/auth/v1/token')) return json({ ...sessao });
+      if (p.startsWith('/realtime/')) return rota.abort();
+      if (p.startsWith('/storage/')) return json({});
+      if (p.startsWith('/rest/v1/rpc/ts_aprovar')) return json(1);
+      if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
+      if (p.startsWith('/rest/v1/perfis')) return json(unico ? EU : (u.searchParams.get('id') ? [EU] : Object.values(PERFIS)));
+      if (p.startsWith('/rest/v1/v_colaboradores') || p.startsWith('/rest/v1/colaboradores')) return json(unico ? COLABS.find(c => c.perfil_id === EU.id) : COLABS);
+      if (p.startsWith('/rest/v1/clientes') || p.startsWith('/rest/v1/v_clientes')) return json(unico ? CLIENTES[0] : CLIENTES);
+      if (p.startsWith('/rest/v1/ts_atividades')) return json([{ codigo: 'peticao', nome: 'Petição', ativa: true, cobravel_padrao: true, ordem: 1 }, { codigo: 'outro', nome: 'Outro', ativa: true, cobravel_padrao: false, ordem: 2 }]);
+      if (p.startsWith('/rest/v1/ts_tabelas_hora')) return json([{ id: 't1', nome: 'Tabela padrão', valor_hora: 300, padrao: true, ativa: true }]);
+      if (p.startsWith('/rest/v1/v_apontamentos')) { lidas.push(u.search); const sp = u.searchParams; let l = APONT.slice();
+        const c = sp.get('colaborador_id'); if (c && c.startsWith('eq.')) l = l.filter(a => a.colaborador_id === c.slice(3));
+        const st = sp.get('status'); if (st === 'neq.aprovado') l = l.filter(a => a.status !== 'aprovado');
+        /* o banco só devolve as próprias horas a quem não gere (política apont_sel) */
+        if (EU.papel !== 'admin' && !EU.acessos.includes('horas_gestao')) l = l.filter(a => a.colaborador_id === COLABS.find(x => x.perfil_id === EU.id).id);
+        return json(l); }
+      if (p.startsWith('/rest/v1/')) return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
+      return json({});
+    });
+    const pg = await ctx.newPage(); const erros = []; pg.on('pageerror', e => erros.push('pageerror: ' + e.message));
+    await pg.goto(BASE + '/index.html#painel', { waitUntil: 'load' });
+    await pg.waitForFunction(() => typeof PP !== 'undefined' && PP.perfil && document.querySelector('#login')?.hidden, null, { timeout: 15000 });
+    await pg.waitForTimeout(900);
+    return { ctx, pg, erros, req, lidas };
+  };
+  const menu = (pg) => pg.evaluate(() => { const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; const m = {}; for (const t of ['horas', 'config-gestao', 'equipe', 'visao', 'requisicoes']) { const e = [...document.querySelectorAll('[data-tab="' + t + '"]')]; m[t] = e.some(vis); } return m; });
+  const ir = async (pg, tab) => { await pg.evaluate((t) => { if (typeof irPara === 'function') irPara(t); else { S.tab = t; render(); } }, tab); await pg.waitForTimeout(1100); };
+  const abasHoras = (pg) => pg.evaluate(() => [...document.querySelectorAll('#view-horas [aria-label="Seções de horas"] button')].map(x => x.textContent.trim()));
+  const abaHoras = async (pg, rot) => { await pg.click(`#view-horas [aria-label="Seções de horas"] button:has-text("${rot}")`); await pg.waitForTimeout(900); };
+
+  // ---------- colaborador comum ----------
+  { const { ctx, pg, erros, lidas } = await abrir('caio');
+    const m = await menu(pg);
+    ok(m.horas && !m['config-gestao'] && !m.equipe && !m.visao, 'colaborador: o menu mostra Horas; Configurações, Pessoas e acessos e Visão geral não aparecem ' + JSON.stringify(m));
+    await ir(pg, 'horas');
+    const t = await pg.evaluate(() => ({ tab: S.tab, visivel: document.querySelector('#view-horas')?.hidden === false, txt: document.querySelector('#view-horas')?.innerText || '', sel: !!document.querySelector('#view-horas .np-ts-nav select') }));
+    const abas = await abasHoras(pg);
+    ok(t.tab === 'horas' && t.visivel, 'colaborador: a tela Horas abre');
+    ok(abas.join('|') === 'Minhas horas', 'colaborador: só a aba "Minhas horas" (veio ' + abas.join('|') + ')');
+    ok(!t.sel && /Caio Teste/.test(t.txt) && !/Luis Teste|Eula Teste/.test(t.txt), 'colaborador: vê só as próprias horas, sem escolher outra pessoa');
+    ok(/pendente/.test(t.txt) && /aprovado/.test(t.txt) && (await pg.locator('#view-horas .np-ts-tbl button:has-text("Editar")').count()) === 2, 'colaborador: cada lançamento mostra a situação e pode ser editado');
+    ok(/na semana/.test(t.txt), 'colaborador: abre na semana');
+    const n0 = lidas.length; await pg.click('#view-horas [aria-label="Ver por dia, semana ou mês"] button:has-text("Mês")'); await pg.waitForTimeout(900);
+    const mes = decodeURIComponent(lidas.slice(n0).pop() || ''); const d = new Date(HOJE + 'T12:00:00'); const ini = iso(new Date(d.getFullYear(), d.getMonth(), 1, 12)), fim = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12));
+    const tm = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
+    ok(mes.includes('data=gte.' + ini) && mes.includes('data=lte.' + fim) && /no mês/.test(tm) && new RegExp(d.toLocaleDateString('pt-BR', { month: 'long' }), 'i').test(tm), 'por mês: busca do primeiro ao último dia do mês e mostra o nome do mês ' + JSON.stringify({ mes: mes.slice(0, 160) }));
+    const n1 = lidas.length; await pg.click('#view-horas [aria-label="Ver por dia, semana ou mês"] button:has-text("Dia")'); await pg.waitForTimeout(900);
+    const dia = decodeURIComponent(lidas.slice(n1).pop() || ''); const td = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
+    ok(dia.includes('data=gte.' + HOJE) && dia.includes('data=lte.' + HOJE) && /no dia/.test(td), 'por dia: busca só o dia e o resumo diz "no dia"');
+    const n2 = lidas.length; await pg.click('#view-horas .np-ts-nav button[title="Período anterior"]'); await pg.waitForTimeout(900);
+    const ont = decodeURIComponent(lidas.slice(n2).pop() || ''); const ontem = iso(new Date(new Date(HOJE + 'T12:00:00').getTime() - 864e5));
+    ok(ont.includes('data=gte.' + ontem) && ont.includes('data=lte.' + ontem), 'por dia: a seta anda um dia');
+    await pg.screenshot({ path: path.join(OUT, 'horas-colaborador.png') });
+    await pg.evaluate(() => { location.hash = '#config-gestao'; }); await pg.waitForTimeout(800);
+    const c = await pg.evaluate(() => ({ tab: S.tab, oculta: document.querySelector('#view-config-gestao')?.hidden !== false }));
+    ok(c.tab !== 'config-gestao' && c.oculta, 'colaborador: Configurações continua fechada ' + JSON.stringify(c));
+    await pg.evaluate(() => { location.hash = '#equipe'; }); await pg.waitForTimeout(800);
+    const e = await pg.evaluate(() => ({ tab: S.tab, oculta: document.querySelector('#view-equipe')?.hidden !== false }));
+    ok(e.tab !== 'equipe' && e.oculta, 'colaborador: Pessoas e acessos continua fechada');
+    ok(!erros.length, 'colaborador: sem erros de página ' + erros.join(' | '));
+    await ctx.close(); }
+
+  // ---------- gestora de horas e de configurações ----------
+  { const { ctx, pg, erros, req } = await abrir('eula');
+    const m = await menu(pg);
+    ok(m.horas && m['config-gestao'] && !m.equipe && !m.visao, 'gestora: o menu mostra Horas e Configurações; Pessoas e acessos e Visão geral não ' + JSON.stringify(m));
+    await ir(pg, 'horas');
+    const abas = await abasHoras(pg);
+    ok(abas.join('|') === 'Minhas horas|Relatórios|Aprovação|Configurações', 'gestora: as quatro abas de Horas (veio ' + abas.join('|') + ')');
+    ok(await pg.evaluate(() => { const s = document.querySelector('#view-horas .np-ts-nav select'); return !!s && [...s.options].some(o => /Caio Teste/.test(o.textContent)); }), 'gestora: escolhe de quem são as horas');
+    await abaHoras(pg, 'Aprovação');
+    const apr = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
+    ok(/Caio Teste/.test(apr) && /Luis Teste/.test(apr), 'gestora: a aprovação lista os lançamentos pendentes de todos');
+    await pg.evaluate(() => { const c = document.querySelector('#view-horas .np-ts-tbl tbody input[type=checkbox]'); if (c) c.click(); }); await pg.waitForTimeout(300);
+    const n0 = req.length; await pg.click('#view-horas button:has-text("Aprovar marcados")'); await pg.waitForTimeout(900);
+    const w = req.slice(n0);
+    ok(w.length === 1 && /rpc\/ts_aprovar/.test(w[0]) && /"p_status":"aprovado"/.test(w[0]), 'gestora: aprova o lançamento marcado ' + JSON.stringify(w).slice(0, 160));
+    await abaHoras(pg, 'Relatórios'); await pg.waitForTimeout(600);
+    const rel = await pg.evaluate(() => document.querySelector('#view-horas')?.textContent || '');
+    ok(/Por colaborador/.test(rel) && /Contratadas\/mês/.test(rel) && !/Valor|Honorário|R\$/.test(rel), 'gestora sem Financeiro: relatórios sem valor por hora, sem honorário e sem R$ ' + (rel.match(/.{0,40}(Valor|Honorário|R\$).{0,40}/) || [rel.slice(0, 200)])[0]);
+    ok((await pg.locator('#view-horas button:has-text("Relatório para o cliente")').count()) === 0, 'gestora sem Financeiro: sem o relatório com valores para o cliente');
+    await abaHoras(pg, 'Configurações');
+    const cfg = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
+    ok(/Atividades/.test(cfg) && !/Tabelas de valor por hora|Honorário/.test(cfg), 'gestora sem Financeiro: mantém as atividades; tabelas de valor e honorário não aparecem');
+    await pg.screenshot({ path: path.join(OUT, 'horas-gestora.png') });
+    await ir(pg, 'config-gestao');
+    const c = await pg.evaluate(() => ({ tab: S.tab, visivel: document.querySelector('#view-config-gestao')?.hidden === false, secoes: [...document.querySelectorAll('#view-config-gestao [aria-label="Seções de configurações"] button')].map(x => x.textContent.trim()), novo: [...document.querySelectorAll('#view-config-gestao button')].some(x => /\+ Motivo/.test(x.textContent)) }));
+    ok(c.tab === 'config-gestao' && c.visivel && c.novo, 'gestora: Configurações abre com o botão de cadastrar');
+    ok(c.secoes.join('|') === 'Motivos de reagendamento|Medidas de proteção|Tipos de prazo (cadeias)|Tipos de tarefa', 'gestora: quatro seções; Base de acordos, Regras de projeção e Calibração seguem só das sócias (veio ' + c.secoes.join('|') + ')');
+    await pg.evaluate(() => { location.hash = '#regras'; }); await pg.waitForTimeout(800);
+    ok(await pg.evaluate(() => S.tab !== 'regras'), 'gestora: Regras de projeção continua fechada');
+    await pg.evaluate(() => { location.hash = '#equipe'; }); await pg.waitForTimeout(800);
+    ok(await pg.evaluate(() => S.tab !== 'equipe'), 'gestora: Pessoas e acessos continua fechada');
+    ok(!erros.length, 'gestora: sem erros de página ' + erros.join(' | '));
+    await ctx.close(); }
+
+  // ---------- só Configurações ----------
+  { const { ctx, pg, erros } = await abrir('luis');
+    const m = await menu(pg);
+    ok(m.horas && m['config-gestao'] && !m.equipe, 'config_gestao: o menu mostra Horas e Configurações ' + JSON.stringify(m));
+    await ir(pg, 'horas');
+    const abas = await abasHoras(pg);
+    ok(abas.join('|') === 'Minhas horas', 'config_gestao: em Horas, só as próprias (veio ' + abas.join('|') + ')');
+    await ir(pg, 'config-gestao');
+    await pg.click('#view-config-gestao [aria-label="Seções de configurações"] button:has-text("Tipos de tarefa")').catch(() => {}); await pg.waitForTimeout(500);
+    const c = await pg.evaluate(() => ({ tab: S.tab, novo: [...document.querySelectorAll('#view-config-gestao button')].some(x => /\+ Tipo de tarefa/.test(x.textContent)) }));
+    ok(c.tab === 'config-gestao' && c.novo, 'config_gestao: cadastra tipos de tarefa em Configurações');
+    ok(!erros.length, 'config_gestao: sem erros de página ' + erros.join(' | '));
+    await ctx.close(); }
+
+  // ---------- sócia: nada muda ----------
+  { const { ctx, pg, erros } = await abrir('ana');
+    const m = await menu(pg);
+    ok(m.horas && m['config-gestao'] && m.equipe, 'sócia: menu completo ' + JSON.stringify(m));
+    await ir(pg, 'horas'); await abaHoras(pg, 'Relatórios'); await pg.waitForTimeout(600);
+    const rel = await pg.evaluate(() => document.querySelector('#view-horas')?.textContent || '');
+    ok(/Valor \(tabela\/hora\)/.test(rel) && /Honorário mensal/.test(rel), 'sócia: relatórios continuam com valor por hora e honorário ' + rel.slice(0, 300));
+    await abaHoras(pg, 'Configurações');
+    ok(/Tabelas de valor por hora/.test(await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '')), 'sócia: configurações de Horas completas');
+    await ir(pg, 'config-gestao');
+    const s = await pg.evaluate(() => [...document.querySelectorAll('#view-config-gestao [aria-label="Seções de configurações"] button')].map(x => x.textContent.trim()));
+    ok(s.length === 7 && s.includes('Regras de projeção'), 'sócia: Configurações com as sete seções');
+    ok(!erros.length, 'sócia: sem erros de página ' + erros.join(' | '));
+    await ctx.close(); }
+
+  // ---------- celular ----------
+  { const { ctx, pg, erros } = await abrir('caio', { width: 390, height: 844 });
+    await ir(pg, 'horas');
+    const lat = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await pg.screenshot({ path: path.join(OUT, 'horas-colaborador-390.png'), fullPage: true });
+    ok(lat <= 0 && !erros.length, 'celular (390 px): Horas sem rolagem lateral e sem erro ' + JSON.stringify({ lat, erros: erros.slice(0, 2) }));
+    await ctx.close(); }
+
+  console.log(falhas ? `${falhas} falha(s)` : 'tudo certo'); await b.close(); srv.close(); process.exit(falhas ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });

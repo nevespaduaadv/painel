@@ -13,7 +13,13 @@
     sem: { data: null, colab: null, lista: [], ok: false },
     rel: { ini: null, fim: null, colabs: [], clis: [], ativ: "", cobr: "", status: "", lista: [], tarefas: [], ok: false },
     apr: { lista: [], sel: new Set(), ok: false, colab: "" } };
-  const admin = () => PP.perfil?.papel === "admin";
+  /* 09/12 (sócia): a tela abre para toda a equipe (cada um vê e lança as próprias horas, por dia, semana ou mês). Quem gere as horas são as
+     sócias e quem tem o acesso "horas_gestao": escolhe a pessoa, vê relatórios, aprova e mantém as atividades. Valor por hora e honorário
+     continuam só de quem tem o Financeiro. */
+  const gestor = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("horas_gestao");
+  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro");
+  const MODOS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]];
+  const modo = () => (MODOS.some(([k]) => k === H.sem.modo) ? H.sem.modo : "semana");
   const meu = () => H.colab.find((c) => c.perfil_id === PP.perfil?.id);
   const iso = (d) => d.toISOString().slice(0, 10);
   const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return iso(d); };
@@ -38,8 +44,15 @@
     if (!H.sem.data) { H.sem.data = hoje(); H.sem.colab = m?.id || null; }
     if (!H.rel.ini) { const d = new Date(); d.setDate(1); H.rel.ini = iso(d); d.setMonth(d.getMonth() + 1); d.setDate(0); H.rel.fim = iso(d); }
   }
+  const periodo = () => { const d = H.sem.data, m = modo(); if (m === "dia") return { ini: d, fim: d };
+    if (m === "mes") { const x = new Date(d + "T12:00:00"); return { ini: iso(new Date(x.getFullYear(), x.getMonth(), 1, 12)), fim: iso(new Date(x.getFullYear(), x.getMonth() + 1, 0, 12)) }; }
+    return semanaDe(d); };
+  const andar = (n) => { const m = modo(); if (m === "mes") { const x = new Date(H.sem.data + "T12:00:00"); x.setDate(1); x.setMonth(x.getMonth() + n); H.sem.data = iso(x); } else H.sem.data = addD(H.sem.data, n * (m === "dia" ? 1 : 7)); H.sem.ok = false; render(); };
+  const rotuloPeriodo = (s) => { const m = modo(); if (m === "dia") return new Date(s.ini + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+    if (m === "mes") return new Date(s.ini + "T12:00:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return `${fmt(s.ini)} – ${fmt(s.fim)}`; };
+  const noPeriodo = () => ({ dia: "no dia", semana: "na semana", mes: "no mês" })[modo()];
   async function carregarSemana() {
-    const s = semanaDe(H.sem.data); const q = H.sem.colab ? SB.from("v_apontamentos").select("*").eq("colaborador_id", H.sem.colab).gte("data", s.ini).lte("data", s.fim).order("data").order("inicio", { nullsFirst: true }).order("created_at") : Promise.resolve({ data: [] });
+    const s = periodo(); const q = H.sem.colab ? SB.from("v_apontamentos").select("*").eq("colaborador_id", H.sem.colab).gte("data", s.ini).lte("data", s.fim).order("data").order("inicio", { nullsFirst: true }).order("created_at") : Promise.resolve({ data: [] });
     const { data } = await q; H.sem.lista = data || []; H.sem.ok = true; render();
   }
   async function carregarRel() {
@@ -55,7 +68,7 @@
     if (!H.ok) { carregarBase().then(() => lancar({ ap, tarefa, data })); return; }
     const v3 = tsV3();
     const a = ap || {}; const m = meu();
-    const colab = admin() ? selColab(a.colaborador_id || H.sem.colab || m?.id) : null;
+    const colab = gestor() ? selColab(a.colaborador_id || H.sem.colab || m?.id) : null;
     const dt = inp("date", a.data || data || hoje()), ini = inp("time", a.inicio ? a.inicio.slice(0, 5) : ""), fim = inp("time", a.fim ? a.fim.slice(0, 5) : ""), hr = inp("number", a.horas || "", { step: "0.05", min: "0.05", max: 24, placeholder: "Ex.: 1,5 (1h30)" });
     const cli = selCliente(a.cliente_id || tarefa?.cliente_id), tar = sel({ "": "— sem tarefa —" }, ""), proc = sel({ "": "— sem processo —" }, ""), ativ = selAtiv(a.tipo_atividade || (tarefa ? "outro" : "outro"));
     const cobr = el("input", { type: "checkbox", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }); cobr.checked = a.id ? !!a.cobravel : (H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true);
@@ -147,7 +160,7 @@
     const nav = el("div", { class: "actions", style: "justify-content:flex-start;align-items:center" },
       el("button", { class: "btn sm", onclick: () => { H.sem.data = addD(H.sem.data, -7); H.sem.ok = false; render(); } }, "‹"), el("b", {}, `${fmt(s.ini)} – ${fmt(s.fim)}`), el("button", { class: "btn sm", onclick: () => { H.sem.data = addD(H.sem.data, 7); H.sem.ok = false; render(); } }, "›"),
       el("button", { class: "btn sm", onclick: () => { H.sem.data = hoje(); H.sem.ok = false; render(); } }, "Hoje"),
-      admin() ? Object.assign(selColab(H.sem.colab), { onchange: (e) => { H.sem.colab = e.target.value || null; H.sem.ok = false; render(); } }) : el("span", { class: "note" }, meu()?.nome || "—"));
+      gestor() ? Object.assign(selColab(H.sem.colab), { onchange: (e) => { H.sem.colab = e.target.value || null; H.sem.ok = false; render(); } }) : el("span", { class: "note" }, meu()?.nome || "—"));
     const L = H.sem.lista, tot = L.reduce((x, a) => x + +a.horas, 0), cob = L.filter((a) => a.cobravel).reduce((x, a) => x + +a.horas, 0);
     const sec = el("section", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Semana"), el("span", { class: "note" }, `${hFmt(tot)} na semana · ${hFmt(cob)} cobráveis`)), nav);
     if (!H.sem.colab) sec.append(el("div", { class: "empty" }, "Seu usuário ainda não está vinculado a um colaborador. Peça ao administrador para salvar seu perfil na aba Usuários."));
@@ -198,13 +211,13 @@
     if (!r.ok) { v.append(el("div", { class: "note" }, "Carregando…")); return; }
     const L = r.lista, tot = L.reduce((x, a) => x + +a.horas, 0), cob = L.filter((a) => a.cobravel).reduce((x, a) => x + +a.horas, 0), val = L.reduce((x, a) => x + +a.valor, 0);
     const kpi = (l, v2, n) => el("div", { class: "card kpi" }, el("div", { class: "l" }, l), el("div", { class: "v" }, v2), n ? el("div", { class: "note" }, n) : null);
-    v.append(el("div", { class: "kpis" }, kpi("Horas", hFmt(tot), `${L.length} lançamento(s)`), kpi("Cobráveis", hFmt(cob), tot ? Math.round(100 * cob / tot) + "% do total" : ""), kpi("Valor (tabela/hora)", BRL2(val), "só cobráveis"), kpi("Pendentes de aprovação", String(L.filter((a) => a.status !== "aprovado").length))));
+    v.append(el("div", { class: "kpis" }, kpi("Horas", hFmt(tot), `${L.length} lançamento(s)`), kpi("Cobráveis", hFmt(cob), tot ? Math.round(100 * cob / tot) + "% do total" : ""), (dinheiro() ? kpi("Valor (tabela/hora)", BRL2(val), "só cobráveis") : null), kpi("Pendentes de aprovação", String(L.filter((a) => a.status !== "aprovado").length))));
     const grupo = (chave, rotulo, extra) => { const m = new Map(); for (const a of L) { const k = a[chave] || "—"; const g = m.get(k) || { h: 0, c: 0, v: 0, n: 0 }; g.h += +a.horas; if (a.cobravel) g.c += +a.horas; g.v += +a.valor; g.n++; m.set(k, g); }
       const rows = [...m.entries()].sort((a, b) => b[1].h - a[1].h);
-      return el("div", { class: "card section", style: "flex:1;min-width:300px" }, el("h2", {}, rotulo), el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, rotulo), el("th", { class: "r" }, "Horas"), el("th", { class: "r" }, "Cobráveis"), el("th", { class: "r" }, "Valor"), el("th", { class: "r" }, "%"), ...(extra ? extra.cab.map((h) => el("th", { class: "r" }, h)) : []))),
+      return el("div", { class: "card section", style: "flex:1;min-width:300px" }, el("h2", {}, rotulo), el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, rotulo), el("th", { class: "r" }, "Horas"), el("th", { class: "r" }, "Cobráveis"), dinheiro() ? el("th", { class: "r" }, "Valor") : null, el("th", { class: "r" }, "%"), ...(extra ? extra.cab.map((h) => el("th", { class: "r" }, h)) : []))),
         el("tbody", {}, ...rows.map(([k, g]) => el("tr", {}, el("td", {}, k), el("td", { class: "r num" }, hFmt(g.h)), el("td", { class: "r num" }, hFmt(g.c)), el("td", { class: "r num" }, BRL2(g.v)), el("td", { class: "r num" }, tot ? Math.round(100 * g.h / tot) + "%" : "—"), ...(extra ? extra.cel(k, g) : []))), rows.length ? el("tr", {}, el("td", {}, el("b", {}, "Total")), el("td", { class: "r num" }, el("b", {}, hFmt(tot))), el("td", { class: "r num" }, el("b", {}, hFmt(cob))), el("td", { class: "r num" }, el("b", {}, BRL2(val))), el("td", {}), ...(extra ? extra.cab.map(() => el("td", {})) : [])) : el("tr", {}, el("td", { colspan: 5, class: "note" }, "Sem lançamentos")))))); };
     // cliente: horas × contratadas × honorário (do cadastro do cliente)
-    const cliExtra = { cab: ["Contratadas/mês", "Saldo", "Honorário mensal", "R$/h efetivo"], cel: (nome, g) => { const c = S.clientes.find((x) => x.nome === nome); const hc = c?.horas_contratadas_mes, hm = c?.honorario_mensal;
+    const cliExtra = { cab: dinheiro() ? ["Contratadas/mês", "Saldo", "Honorário mensal", "R$/h efetivo"] : ["Contratadas/mês", "Saldo"], cel: (nome, g) => { const c = S.clientes.find((x) => x.nome === nome); const hc = c?.horas_contratadas_mes, hm = c?.honorario_mensal;
       return [el("td", { class: "r num" }, hc != null ? hFmt(hc) : "—"), el("td", { class: "r num", style: hc != null && hc - g.c < 0 ? "color:var(--crit);font-weight:600" : "" }, hc != null ? hFmt(hc - g.c) : "—"), el("td", { class: "r num" }, hm != null ? BRL2(hm) : "—"), el("td", { class: "r num" }, hm != null && g.c > 0 ? BRL2(hm / g.c) : "—")]; } };
     v.append(el("div", { style: "display:flex;gap:16px;flex-wrap:wrap" }, grupo("frente_nome", "Por frente de trabalho"), grupo("colaborador_nome", "Por colaborador"), grupo("atividade_nome", "Por atividade")));
     v.append(grupo("cliente_nome", "Por cliente", cliExtra));
@@ -214,12 +227,12 @@
     v.append(el("div", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Por tarefa"), el("span", { class: "note" }, "tempo gasto em cada tarefa no período")), el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Tarefa"), el("th", {}, "Cliente"), el("th", {}, "Frente"), el("th", {}, "Processo"), el("th", {}, "Quem"), el("th", { class: "r" }, "Lançamentos"), el("th", { class: "r" }, "Horas"))),
       el("tbody", {}, ...(rowsT.length ? rowsT.map(([id, g]) => el("tr", {}, el("td", {}, el("a", { href: "#tarefas/" + id, onclick: (ev) => { ev.preventDefault(); window.PP_TAREFAS?.abrir(id); } }, g.t || "(sem título)")), el("td", {}, g.c || "—"), el("td", { class: "note" }, g.f || "—"), el("td", { class: "note" }, g.p || "—"), el("td", { class: "note" }, [...g.quem].join(", ")), el("td", { class: "r num" }, String(g.n)), el("td", { class: "r num" }, hFmt(g.h)))) : [el("tr", {}, el("td", { colspan: 7, class: "note" }, "Nenhum lançamento vinculado a tarefa"))]))))));
     // detalhado + exportar
-    v.append(el("div", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Lançamentos"), el("div", { class: "actions" }, el("button", { class: "btn sm", onclick: () => exportarCSV(L) }, "Exportar CSV"), r.colabs.length ? el("button", { class: "btn sm primary", onclick: () => relatorioColaborador(L) }, r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…") : null, r.clis.length ? el("button", { class: "btn sm primary", onclick: () => relatorioCliente() }, r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…") : null, !r.colabs.length && !r.clis.length ? el("span", { class: "note" }, "Filtre por colaborador ou cliente para gerar o relatório imprimível") : null)),
+    v.append(el("div", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Lançamentos"), el("div", { class: "actions" }, el("button", { class: "btn sm", onclick: () => exportarCSV(L) }, "Exportar CSV"), r.colabs.length ? el("button", { class: "btn sm primary", onclick: () => relatorioColaborador(L) }, r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…") : null, r.clis.length && dinheiro() ? el("button", { class: "btn sm primary", onclick: () => relatorioCliente() }, r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…") : null, !r.colabs.length && !r.clis.length ? el("span", { class: "note" }, "Filtre por colaborador ou cliente para gerar o relatório imprimível") : null)),
       el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Data"), el("th", {}, "Colaborador"), el("th", {}, "Cliente"), el("th", {}, "Frente"), el("th", {}, "Processo"), el("th", {}, "Tarefa"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Cobrável"), el("th", {}, "Status"), el("th", {}, ""))),
-        el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", {}, fmt(a.data), a.inicio ? el("div", { class: "note" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", { class: "note" }, a.frente_nome || "—"), el("td", { class: "note" }, a.numero_cnj ? el("a", { href: "#processos/" + a.processo_id, onclick: (ev) => { ev.preventDefault(); window.PP_PROCESSOS?.abrir?.(a.processo_id); } }, a.numero_cnj) : "—", a.pasta_codigo ? el("div", { class: "note" }, "Pasta " + a.pasta_codigo) : null), el("td", { class: "note" }, a.tarefa_titulo ? el("a", { href: "#tarefas/" + a.tarefa_id, onclick: (ev) => { ev.preventDefault(); window.PP_TAREFAS?.abrir(a.tarefa_id); } }, a.tarefa_titulo) : "—"), el("td", {}, a.atividade_nome), el("td", { class: "note" }, a.descricao || ""), el("td", { class: "r num" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, el("span", { class: "pill " + STATUS[a.status][1], title: a.obs_gestor || "" }, STATUS[a.status][0])), el("td", {}, admin() || a.colaborador_id === meu()?.id ? el("button", { class: "btn sm", onclick: () => lancar({ ap: a }) }, "Editar") : null))))))));
+        el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", {}, fmt(a.data), a.inicio ? el("div", { class: "note" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", { class: "note" }, a.frente_nome || "—"), el("td", { class: "note" }, a.numero_cnj ? el("a", { href: "#processos/" + a.processo_id, onclick: (ev) => { ev.preventDefault(); window.PP_PROCESSOS?.abrir?.(a.processo_id); } }, a.numero_cnj) : "—", a.pasta_codigo ? el("div", { class: "note" }, "Pasta " + a.pasta_codigo) : null), el("td", { class: "note" }, a.tarefa_titulo ? el("a", { href: "#tarefas/" + a.tarefa_id, onclick: (ev) => { ev.preventDefault(); window.PP_TAREFAS?.abrir(a.tarefa_id); } }, a.tarefa_titulo) : "—"), el("td", {}, a.atividade_nome), el("td", { class: "note" }, a.descricao || ""), el("td", { class: "r num" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, el("span", { class: "pill " + STATUS[a.status][1], title: a.obs_gestor || "" }, STATUS[a.status][0])), el("td", {}, gestor() || a.colaborador_id === meu()?.id ? el("button", { class: "btn sm", onclick: () => lancar({ ap: a }) }, "Editar") : null))))))));
   }
   function exportarCSV(L) {
-    const cols = ["data", "inicio", "fim", "colaborador_nome", "cliente_nome", "frente_nome", "numero_cnj", "pasta_codigo", "tarefa_titulo", "atividade_nome", "descricao", "horas", "cobravel", "valor_hora", "valor", "status"];
+    const cols = ["data", "inicio", "fim", "colaborador_nome", "cliente_nome", "frente_nome", "numero_cnj", "pasta_codigo", "tarefa_titulo", "atividade_nome", "descricao", "horas", "cobravel", ...(dinheiro() ? ["valor_hora", "valor"] : []), "status"];
     const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"'; const txt = [cols.join(";"), ...L.map((a) => cols.map((c) => esc(typeof a[c] === "number" ? String(a[c]).replace(".", ",") : a[c])).join(";"))].join("\n");
     const u = URL.createObjectURL(new Blob(["﻿" + txt], { type: "text/csv;charset=utf-8" })); const a = el("a", { href: u, download: `timesheet_${H.rel.ini}_${H.rel.fim}.csv` }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u);
   }
@@ -313,7 +326,7 @@
       el("div", { class: "tbl", style: "margin-top:8px" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Cliente"), el("th", {}, "Tabela de hora"), el("th", {}, "Horas contratadas/mês"), el("th", {}, "Honorário mensal (R$)"))), el("tbody", {}, ...clis.map((c) => { const st = sel({ "": "— padrão —", ...Object.fromEntries(H.tabelas.filter((t) => t.ativa).map((t) => [t.id, t.nome + " (" + BRL2(t.valor_hora) + ")"])) }, c.tabela_hora_id || ""), hc = inp("number", c.horas_contratadas_mes ?? "", { step: "0.5", min: 0, style: "width:110px" }), hm = inp("number", c.honorario_mensal ?? "", { step: "0.01", min: 0, style: "width:140px" });
         const salvar = async () => { const row = { tabela_hora_id: st.value || null, horas_contratadas_mes: hc.value === "" ? null : +hc.value, honorario_mensal: hm.value === "" ? null : +hm.value }; const { error } = await SB.from("clientes").update(row).eq("id", c.id); if (error) toast(error.message); else { Object.assign(c, row); toast("Salvo"); } }; st.onchange = hc.onchange = hm.onchange = salvar;
         return el("tr", {}, el("td", {}, c.nome), el("td", {}, st), el("td", {}, hc), el("td", {}, hm)); })))));
-    v.append(ativ, tabs, porCli);
+    v.append(...(dinheiro() ? [ativ, tabs, porCli] : [ativ]));
   }
 
   // ---------- V3.1 (Onda 3A · cronômetro integrado, NPUI.seg, tipografia editorial sem pílulas, tabular-nums) ----------
@@ -364,27 +377,30 @@
     );
   }
   function renderSemanaV3(v) {
-    const s = semanaDe(H.sem.data); if (!H.sem.ok) { carregarSemana(); }
+    const s = periodo(); if (!H.sem.ok) { carregarSemana(); }
     const bar = barCronometroV3(); if (bar) v.append(bar);
     const L = H.sem.lista, tot = L.reduce((x, a) => x + +a.horas, 0), cob = L.filter((a) => a.cobravel).reduce((x, a) => x + +a.horas, 0);
-    const selC = admin() ? Object.assign(selColab(H.sem.colab), { className: "np-tb-sel", onchange: (e) => { H.sem.colab = e.target.value || null; H.sem.ok = false; render(); } }) : el("span", { class: "np-cron-meta" }, meu()?.nome || "—");
+    const selC = gestor() ? Object.assign(selColab(H.sem.colab), { className: "np-tb-sel", onchange: (e) => { H.sem.colab = e.target.value || null; H.sem.ok = false; render(); } }) : el("span", { class: "np-cron-meta" }, meu()?.nome || "—");
     v.append(el("div", { class: "np-ts-nav" },
       el("div", { class: "np-ts-nav-l" },
-        NPUI.btn("‹", { onclick: () => { H.sem.data = addD(H.sem.data, -7); H.sem.ok = false; render(); } }),
-        el("span", { class: "np-ts-nav-lbl" }, `${fmt(s.ini)} – ${fmt(s.fim)}`),
-        NPUI.btn("›", { onclick: () => { H.sem.data = addD(H.sem.data, 7); H.sem.ok = false; render(); } }),
+        NPUI.seg(MODOS, modo(), (k) => { H.sem.modo = k; H.sem.ok = false; render(); }, "Ver por dia, semana ou mês"),
+        NPUI.btn("‹", { title: "Período anterior", onclick: () => andar(-1) }),
+        el("span", { class: "np-ts-nav-lbl" }, rotuloPeriodo(s)),
+        NPUI.btn("›", { title: "Próximo período", onclick: () => andar(1) }),
         NPUI.btn("Hoje", { variante: "ghost", onclick: () => { H.sem.data = hoje(); H.sem.ok = false; render(); } }),
         selC
       ),
       el("div", { class: "np-resumo" },
-        el("span", {}, el("b", {}, hFmt(tot)), "na semana"),
+        el("span", {}, el("b", {}, hFmt(tot)), noPeriodo()),
         el("span", {}, el("b", {}, hFmt(cob)), "cobráveis")
       )
     ));
     if (!H.sem.colab) { v.append(NPUI.vazio({ titulo: "Usuário sem colaborador vinculado", texto: "Peça ao administrador para vincular seu perfil na aba Usuários." })); return; }
     if (!H.sem.ok) { v.append(NPUI.carregando(5)); return; }
-    const dias = [0, 1, 2, 3, 4, 5, 6].map((i) => addD(s.ini, i));
     const hojeStr = hoje();
+    /* dia: só ele; semana: os sete dias; mês: os dias com lançamento (e hoje, se for deste mês), para a lista não virar trinta linhas vazias */
+    const dias = modo() === "dia" ? [s.ini] : modo() === "mes" ? [...new Set([...L.map((a) => a.data), ...(hojeStr >= s.ini && hojeStr <= s.fim ? [hojeStr] : [])])].sort() : [0, 1, 2, 3, 4, 5, 6].map((i) => addD(s.ini, i));
+    if (!dias.length) { v.append(NPUI.vazio({ titulo: "Sem lançamentos neste mês", texto: "Use “+ Lançar horas” para registrar." })); return; }
     const tb = el("table", { class: "np-ts-tbl" },
       el("thead", {}, el("tr", {}, el("th", {}, "Dia"), el("th", {}, "Horário"), el("th", {}, "Cliente / processo"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Status"), el("th", { class: "r" }, ""))),
       el("tbody", {}, ...dias.flatMap((d) => {
@@ -432,7 +448,7 @@
     v.append(el("div", { class: "np-gestao-kpi-band", style: "margin-bottom:12px" }, [
       ["Horas", hFmt(tot), `${L.length} lançamento(s)`],
       ["Cobráveis", hFmt(cob), tot ? Math.round(100 * cob / tot) + "% do total" : "—"],
-      ["Valor (tabela/hora)", BRL2(val), "só cobráveis"],
+      ...(dinheiro() ? [["Valor (tabela/hora)", BRL2(val), "só cobráveis"]] : []),
       ["Pendentes de aprovação", String(pendN), pendN ? "aguardando revisão" : "tudo aprovado", pendN ? "att" : "ok"]
     ].map(([l, v2, h, cls]) => el("div", {}, el("div", { class: "k" }, l), el("div", { class: "v" + (cls ? " " + cls : "") }, v2), h ? el("div", { class: "h" }, h) : null))));
     const grupo = (chave, rotulo, extra) => {
@@ -440,23 +456,23 @@
       const rows = [...m.entries()].sort((a, b) => b[1].h - a[1].h);
       return el("div", { class: "np-gestao-card" }, el("h3", {}, rotulo),
         el("div", { class: "np-ts-tbl-wrap", style: "margin:0;border:0" }, el("table", { class: "np-ts-tbl" },
-          el("thead", {}, el("tr", {}, el("th", {}, rotulo), el("th", { class: "r" }, "Horas"), el("th", { class: "r" }, "Cobráveis"), el("th", { class: "r" }, "Valor"), el("th", { class: "r" }, "%"), ...(extra ? extra.cab.map((h) => el("th", { class: "r" }, h)) : []))),
-          el("tbody", {}, ...rows.map(([k, g]) => el("tr", {}, el("td", {}, k), el("td", { class: "r" }, hFmt(g.h)), el("td", { class: "r" }, hFmt(g.c)), el("td", { class: "r" }, BRL2(g.v)), el("td", { class: "r" }, tot ? Math.round(100 * g.h / tot) + "%" : "—"), ...(extra ? extra.cel(k, g) : []))),
-            rows.length ? el("tr", { class: "np-ts-tot" }, el("td", {}, "Total"), el("td", { class: "r" }, hFmt(tot)), el("td", { class: "r" }, hFmt(cob)), el("td", { class: "r" }, BRL2(val)), el("td", {}), ...(extra ? extra.cab.map(() => el("td", {})) : [])) : el("tr", {}, el("td", { colspan: 5 + (extra ? extra.cab.length : 0), class: "np-ts-sub" }, "Sem lançamentos"))))));
+          el("thead", {}, el("tr", {}, el("th", {}, rotulo), el("th", { class: "r" }, "Horas"), el("th", { class: "r" }, "Cobráveis"), dinheiro() ? el("th", { class: "r" }, "Valor") : null, el("th", { class: "r" }, "%"), ...(extra ? extra.cab.map((h) => el("th", { class: "r" }, h)) : []))),
+          el("tbody", {}, ...rows.map(([k, g]) => el("tr", {}, el("td", {}, k), el("td", { class: "r" }, hFmt(g.h)), el("td", { class: "r" }, hFmt(g.c)), dinheiro() ? el("td", { class: "r" }, BRL2(g.v)) : null, el("td", { class: "r" }, tot ? Math.round(100 * g.h / tot) + "%" : "—"), ...(extra ? extra.cel(k, g) : []))),
+            rows.length ? el("tr", { class: "np-ts-tot" }, el("td", {}, "Total"), el("td", { class: "r" }, hFmt(tot)), el("td", { class: "r" }, hFmt(cob)), dinheiro() ? el("td", { class: "r" }, BRL2(val)) : null, el("td", {}), ...(extra ? extra.cab.map(() => el("td", {})) : [])) : el("tr", {}, el("td", { colspan: 5 + (extra ? extra.cab.length : 0), class: "np-ts-sub" }, "Sem lançamentos"))))));
     };
-    const cliExtra = { cab: ["Contratadas/mês", "Saldo", "Honorário mensal", "R$/h efetivo"], cel: (nome, g) => { const c = S.clientes.find((x) => x.nome === nome); const hc = c?.horas_contratadas_mes, hm = c?.honorario_mensal;
-      return [el("td", { class: "r" }, hc != null ? hFmt(hc) : "—"), el("td", { class: "r", style: hc != null && hc - g.c < 0 ? "color:var(--np-crit);font-weight:600" : "" }, hc != null ? hFmt(hc - g.c) : "—"), el("td", { class: "r" }, hm != null ? BRL2(hm) : "—"), el("td", { class: "r" }, hm != null && g.c > 0 ? BRL2(hm / g.c) : "—")]; } };
+    const cliExtra = { cab: dinheiro() ? ["Contratadas/mês", "Saldo", "Honorário mensal", "R$/h efetivo"] : ["Contratadas/mês", "Saldo"], cel: (nome, g) => { const c = S.clientes.find((x) => x.nome === nome); const hc = c?.horas_contratadas_mes, hm = c?.honorario_mensal;
+      return [el("td", { class: "r" }, hc != null ? hFmt(hc) : "—"), el("td", { class: "r", style: hc != null && hc - g.c < 0 ? "color:var(--np-crit);font-weight:600" : "" }, hc != null ? hFmt(hc - g.c) : "—"), ...(dinheiro() ? [el("td", { class: "r" }, hm != null ? BRL2(hm) : "—"), el("td", { class: "r" }, hm != null && g.c > 0 ? BRL2(hm / g.c) : "—")] : [])]; } };
     v.append(el("div", { class: "np-ts-rel-grid" }, grupo("frente_nome", "Por frente de trabalho"), grupo("colaborador_nome", "Por colaborador"), grupo("atividade_nome", "Por atividade")));
     v.append(el("div", { style: "margin-bottom:12px" }, grupo("cliente_nome", "Por cliente", cliExtra)));
     const acoes = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px" },
       NPUI.btn("Exportar CSV", { onclick: () => exportarCSV(L) }),
       r.colabs.length ? NPUI.btn(r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…", { variante: "pri", onclick: () => relatorioColaborador(L) }) : null,
-      r.clis.length ? NPUI.btn(r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…", { variante: "pri", onclick: () => relatorioCliente() }) : null,
+      r.clis.length && dinheiro() ? NPUI.btn(r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…", { variante: "pri", onclick: () => relatorioCliente() }) : null,
       !r.colabs.length && !r.clis.length ? el("span", { class: "np-ts-sub" }, "Filtre por colaborador ou cliente para gerar o relatório imprimível") : null);
     v.append(el("div", { class: "np-gestao-card" }, el("h3", {}, `Lançamentos (${L.length})`), acoes,
       el("div", { class: "np-ts-tbl-wrap", style: "margin:0" }, el("table", { class: "np-ts-tbl" },
         el("thead", {}, el("tr", {}, el("th", {}, "Data"), el("th", {}, "Colaborador"), el("th", {}, "Cliente"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Cobrável"), el("th", {}, "Status"), el("th", { class: "r" }, ""))),
-        el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", { class: "np-num" }, fmt(a.data), a.inicio ? el("div", { class: "np-ts-sub" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", {}, a.atividade_nome), el("td", { class: "np-ts-sub" }, a.descricao || ""), el("td", { class: "r" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, statusEditorial(a)), el("td", { class: "r" }, admin() || a.colaborador_id === meu()?.id ? NPUI.btn("Editar", { variante: "ghost", onclick: () => lancar({ ap: a }) }) : null))))))));
+        el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", { class: "np-num" }, fmt(a.data), a.inicio ? el("div", { class: "np-ts-sub" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", {}, a.atividade_nome), el("td", { class: "np-ts-sub" }, a.descricao || ""), el("td", { class: "r" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, statusEditorial(a)), el("td", { class: "r" }, gestor() || a.colaborador_id === meu()?.id ? NPUI.btn("Editar", { variante: "ghost", onclick: () => lancar({ ap: a }) }) : null))))))));
   }
   function renderAprV3(v) {
     const A = H.apr; if (!A.ok) carregarApr();
@@ -504,16 +520,16 @@
       carregarBase().then(render);
       return;
     }
-    const eq = typeof PP.temAcesso === "function" ? PP.temAcesso("equipe") : admin();
+    const eq = gestor() || (typeof PP.temAcesso === "function" && PP.temAcesso("equipe"));
     if (H.aba === "rel" && !eq) H.aba = "semana";
-    if ((H.aba === "apr" || H.aba === "cfg") && !admin()) H.aba = "semana";
-    const abas = [["semana", "Minha semana"]];
+    if ((H.aba === "apr" || H.aba === "cfg") && !gestor()) H.aba = "semana";
+    const abas = [["semana", "Minhas horas"]];
     if (eq) abas.push(["rel", "Relatórios"]);
-    if (admin()) abas.push(["apr", "Aprovação"], ["cfg", "Configurações"]);
+    if (gestor()) abas.push(["apr", "Aprovação"], ["cfg", "Configurações"]);
     const L = H.sem.lista || [];
     const totSem = L.reduce((x, a) => x + +a.horas, 0);
     const resumo = NPUI.resumo(H.aba === "semana"
-      ? [{ n: hFmt(totSem), label: "na semana" }, H.cron ? { n: "ativo", label: "cronômetro", tom: "att" } : { n: "parado", label: "cronômetro", tom: "zero" }]
+      ? [{ n: hFmt(totSem), label: noPeriodo() }, H.cron ? { n: "ativo", label: "cronômetro", tom: "att" } : { n: "parado", label: "cronômetro", tom: "zero" }]
       : H.aba === "apr" ? [{ n: String((H.apr.lista || []).length), label: "pendentes", tom: (H.apr.lista || []).length ? "att" : "zero" }]
       : [{ n: String((H.rel.lista || []).length), label: "lançamentos" }]);
     v.append(NPUI.toolbar({
@@ -533,9 +549,9 @@
     v.append(el("div", { class: "head" }, el("div", {}, el("div", { class: "eyebrow" }, "Equipe"), el("h1", {}, "Timesheet"), el("div", { class: "sub" }, "Horas por colaborador, cliente, atividade e tarefa — com cronômetro, cobrável × não cobrável e aprovação do gestor.")),
       el("div", { class: "actions" }, el("button", { class: "btn primary", onclick: () => lancar({}) }, "+ Lançar horas"))));
     const b = (k, l) => el("button", { class: "btn sm" + (H.aba === k ? " primary" : ""), onclick: () => { H.aba = k; render(); } }, l);
-    const eq = typeof PP.temAcesso === "function" ? PP.temAcesso("equipe") : admin();
-    v.append(el("div", { class: "actions", style: "justify-content:flex-start;margin:-6px 0 10px" }, b("semana", "Minha semana"), eq ? b("rel", "Relatórios") : null, admin() ? b("apr", "Aprovação") : null, admin() ? b("cfg", "Configurações") : null));
-    if (H.aba === "rel" && !eq) H.aba = "semana"; if ((H.aba === "apr" || H.aba === "cfg") && !admin()) H.aba = "semana";
+    const eq = gestor() || (typeof PP.temAcesso === "function" && PP.temAcesso("equipe"));
+    v.append(el("div", { class: "actions", style: "justify-content:flex-start;margin:-6px 0 10px" }, b("semana", "Minhas horas"), eq ? b("rel", "Relatórios") : null, gestor() ? b("apr", "Aprovação") : null, gestor() ? b("cfg", "Configurações") : null));
+    if (H.aba === "rel" && !eq) H.aba = "semana"; if ((H.aba === "apr" || H.aba === "cfg") && !gestor()) H.aba = "semana";
     ({ semana: renderSemana, rel: renderRel, apr: renderApr, cfg: renderCfg })[H.aba](v);
   }
   { const _r = render; render = function () { _r(); if (S.tab === "horas") renderHoras(); }; }

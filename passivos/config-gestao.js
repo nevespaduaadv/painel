@@ -8,7 +8,8 @@ const G={motivos:null,slas:null,wf:null,carregando:false};
 const AREAS={juridico:"Jurídico",comercial:"Comercial",marketing:"Marketing",financeiro:"Financeiro",atendimento:"Atendimento",administrativo:"Administrativo",socios:"Sócias"};
 //
 const check=(label,checked,help)=>{const i=el("input",{type:"checkbox",style:"width:16px;height:16px;flex:none;margin:0;accent-color:var(--gold)"});i.checked=!!checked;const w=el("div",{class:"f",style:"justify-content:center"},el("label",{style:"display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;color:var(--fg);cursor:pointer;min-height:38px"},i,label),help?el("div",{class:"help"},help):null);return {wrap:w,input:i}};
-const pode=()=>PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("equipe");
+const pode=()=>PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("equipe")||(PP.perfil?.acessos||[]).includes("config_gestao");
+const souAdm=()=>PP.perfil?.papel==="admin";
 async function carregar(){
   if(G.carregando)return;G.carregando=true;
   try{const [m,s,md,wf]=await Promise.all([SB.from("motivos_reagendamento").select("*").order("ordem").order("motivo"),SB.from("sla_tickets").select("*"),SB.from("medidas_operacionais").select("*").order("ordem"),SB.from("workflows_prazo").select("*").order("ordem")]);{const tt=await SB.from("tipos_tarefa").select("*").order("ordem").order("nome");G.tipos=tt.error?[]:(tt.data||[]);G.tiposErro=tt.error?"A lista de tipos de tarefa ainda não foi criada no banco (migração 0121).":null}G.motivos=m.data||[];G.slas=s.data||[];G.medidas=md.data||[];G.wf=wf.error?[]:(wf.data||[]);G.wfErro=wf.error?.message||null;if(m.error||s.error)toast((m.error||s.error).message)}
@@ -74,7 +75,7 @@ function renderTelaV3(v){
   if(!G.motivos||!G.slas||!G.medidas){if(!G.carregando)carregar();v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"—",label:"carregando"}])}),NPUI.carregando(5));return}
   const ctaCfg={motivos:["+ Motivo",()=>formMotivo()],medidas:["+ Medida",()=>formMedida()],wf:["+ Tipo de prazo",()=>formWf(null)],tipos:["+ Tipo de tarefa",()=>formTipoTarefa(null)]}[C3.aba];
   const btnCta=NPUI.btn(ctaCfg[0],{variante:"pri",onclick:ctaCfg[1]});
-  const abas=[...ABAS_CFG,...SECOES_FORA];
+  const abas=souAdm()?[...ABAS_CFG,...SECOES_FORA]:ABAS_CFG;   /* Base de acordos, Regras de projeção e Calibração continuam só das sócias */
   const novoNaSecao=NPUI.btn(ctaCfg[0],{variante:"pri",onclick:ctaCfg[1]});   /* 26/11: o botão de cadastrar item novo fica também no cabeçalho de cada seção, à vista */
   v.append(NPUI.toolbar({
     resumo:NPUI.resumo([
@@ -141,6 +142,6 @@ function renderTela(){
       el("tbody",{},(G.wf||[]).length?G.wf.map(w=>el("tr",{},el("td",{class:"num"},String(w.ordem)),el("td",{},el("b",{},w.nome),el("div",{class:"note"},w.codigo)),el("td",{class:"num"},w.dias_legais+" "+(w.tipo_contagem==="corridos"?"corr.":"úteis")),el("td",{class:"num"},String(w.dias_internos)),el("td",{class:"num"},D(w.confeccionar_offset)),el("td",{},w.custas?"D-3":"—"),el("td",{class:"num"},D(w.protocolar_offset)),el("td",{class:"num"},D(w.conferir_offset)),el("td",{class:"note"},w.decisao_inicial||"—"),el("td",{},el("span",{class:"pill "+(w.ativo?"g":"")},w.ativo?"Ativo":"Inativo")),el("td",{class:"r"},el("button",{class:"btn sm",onclick:()=>formWf(w)},"Editar")))):el("tr",{},el("td",{colspan:"11",class:"note"},"Nenhum tipo cadastrado. Use “+ Tipo de prazo”.")))))));
   // SLAs dos tickets: seção ocultada (tickets desativados em 05/11/2026)
 }
-{const _r=render;render=function(){_r();try{faixaNasSecoes()}catch(_){}const v=$("#view-config-gestao");if(!v)return;const eq=typeof equipe==="function"&&equipe();if(!eq&&S.tab==="config-gestao")S.tab="clientes";v.hidden=S.tab!=="config-gestao";if(S.tab==="config-gestao")renderTela()}}
+{const _r=render;render=function(){_r();try{faixaNasSecoes()}catch(_){}const v=$("#view-config-gestao");if(!v)return;const eq=typeof equipe==="function"&&equipe()&&pode();if(!eq&&S.tab==="config-gestao")S.tab="painel";v.hidden=S.tab!=="config-gestao";if(S.tab==="config-gestao")renderTela()}}
 window.PP_CONFIG_GESTAO={invalidar};
 })();
