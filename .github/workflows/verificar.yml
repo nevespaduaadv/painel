@@ -72,6 +72,8 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node docs/qa/horas-acessos-lab.cjs "$RUNNER_TEMP/casca-lab/horas-acessos"
       - name: Laboratório dos pontos da equipe (tarefa sem trocar de tela, relógio, horas do compromisso, recorrência)
         run: NODE_PATH="$(npm root -g)" node docs/qa/pontos-equipe-lab.cjs "$RUNNER_TEMP/casca-lab/pontos-equipe"
+      - name: Produção de conteúdo, puxar da pauta
+        run: NODE_PATH="$(npm root -g)" node docs/qa/marketing-producao-lab.cjs "$RUNNER_TEMP/casca-lab/marketing-producao"
       - name: Guardar relatório e capturas do laboratório
         if: always()
         uses: actions/upload-artifact@v4

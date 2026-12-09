@@ -44,7 +44,7 @@ async function carregar(){
 }
 const garantir=()=>{if(!P.ok&&!P.carregando)carregar();return P.ok};
 async function salvar(id,patch){const {error}=await SB.from("mkt_producao").update({...patch,updated_at:new Date().toISOString()}).eq("id",id);if(error){toast("Não foi possível salvar");throw error}const c=P.lista.find(x=>x.id===id);if(c)Object.assign(c,patch)}
-async function mover(c,coluna){if(ro()||colDe(c)===coluna)return;const ult=Math.max(0,...P.lista.filter(x=>colDe(x)===coluna).map(x=>x.ordem||0))+10;try{const de=COL_R[colDe(c)];await salvar(c.id,{coluna,ordem:ult});registrar(c.id,`moveu de ${de} para ${COL_R[coluna]}`);toast(COL_R[coluna]);render();if(P.aberto===c.id)abrirCartao(c.id,null,true)}catch(_){}}
+async function mover(c,coluna){if(ro()||colDe(c)===coluna)return;const ult=Math.max(0,...P.lista.filter(x=>colDe(x)===coluna).map(x=>x.ordem||0))+10;try{const de=COL_R[colDe(c)];await salvar(c.id,{coluna,ordem:ult});registrar(c.id,`moveu de ${de} para ${COL_R[coluna]}`);const pst=await sincPauta(c,coluna);toast(COL_R[coluna]+(pst?" · pauta: "+(ST_PAUTA[pst]||pst):""));render();if(P.aberto===c.id)abrirCartao(c.id,null,true)}catch(_){}}
 
 /* ---------- novo cartão: direto na coluna, como no Trello (26/11, 14h39) ---------- */
 async function criarCartao(coluna,titulo){
@@ -61,7 +61,58 @@ function blocoAdd(k){
   const ta=el("textarea",{rows:"2",placeholder:"Insira um título para o cartão…","aria-label":"Título do novo cartão em "+COL_R[k],maxlength:"200"});
   const criar=async()=>{const t=ta.value.trim();if(!t){ta.focus();return}ta.disabled=true;const c=await criarCartao(k,t);if(c)abrirAdd(k);else{ta.disabled=false;ta.focus()}};
   ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();criar()}else if(e.key==="Escape"){e.stopPropagation();P.add=null;render()}};
-  return el("div",{class:"np-mp-novo"},ta,el("div",{class:"l"},NPUI.btn("Adicionar cartão",{variante:"pri",onclick:criar}),el("button",{type:"button",class:"np-mp-x","aria-label":"Cancelar",title:"Cancelar",onclick:()=>{P.add=null;render()}},"×")));
+  return el("div",{class:"np-mp-novo"},ta,el("div",{class:"l"},NPUI.btn("Adicionar cartão",{variante:"pri",onclick:criar}),NPUI.btn("Puxar da pauta",{variante:"ghost",onclick:()=>puxarDaPauta(k)}),el("button",{type:"button",class:"np-mp-x","aria-label":"Cancelar",title:"Cancelar",onclick:()=>{P.add=null;render()}},"×")));
+}
+
+/* ---------- puxar da pauta (09/12, pedido da sócia) ----------
+   A pauta que já está na Pauta de conteúdo vira cartão na lista escolhida, com título, descrição, legenda, data, formato e responsável,
+   e fica ligada a ele (pauta_id). A partir daí a situação da pauta acompanha a lista do cartão: em “Em produção” a pauta passa a
+   “em produção”; em “Aguardando aprovação”, a “aguardando aprovação” (o banco avisa as sócias). Nunca mexe em pauta agendada,
+   publicada ou cancelada e nunca marca “aprovado” — isso continua sendo só das sócias, na Pauta de conteúdo. */
+const FMT_COR={reels:"roxo",carrossel:"azul",estatico:"verde",story:"laranja",artigo:"céu",email:"cinza",video:"vermelho",live:"rosa",outro:"cinza"};
+const stDaLista=k=>k==="aprovacao"?"em_aprovacao":(k==="producao"||/^em produ[çc][ãa]o$/i.test(String(COL_R[k]||"").trim()))?"em_producao":null;
+const ST_DE={em_producao:["ideia","aprovado","em_aprovacao"],em_aprovacao:["ideia","ajustar","aprovado","em_producao"]};
+async function sincPauta(c,coluna){
+  const alvo=stDaLista(coluna);if(!alvo||!c.pauta_id)return null;
+  let pa=P.pautas?.get(c.pauta_id)||null;
+  try{const r=await SB.from("pautas").select("id,status,data_prevista").eq("id",c.pauta_id).maybeSingle();if(r.data)pa=r.data}catch(_){}
+  if(!pa||pa.status===alvo||!ST_DE[alvo].includes(pa.status))return null;
+  const {error}=await SB.from("pautas").update({status:alvo}).eq("id",c.pauta_id);
+  if(error){toast("O cartão mudou de lista, mas a situação da pauta não foi atualizada");return null}
+  pa.status=alvo;(P.pautas=P.pautas||new Map()).set(pa.id,pa);try{window.PP_MARKETING?.invalidar?.()}catch(_){}
+  return alvo;
+}
+async function criarDaPauta(coluna,p){
+  const ult=Math.max(0,...P.lista.filter(x=>x.coluna===coluna).map(x=>x.ordem||0))+10;
+  const etq=p.formato&&FORMATO[p.formato]?{nome:FORMATO[p.formato],cor:FMT_COR[p.formato]||"cinza"}:null;
+  const desc=[p.descricao||"",p.legenda?"Legenda:\n"+p.legenda:""].filter(Boolean).join("\n\n")||null;
+  const {data,error}=await SB.from("mkt_producao").insert({titulo:String(p.titulo||"Pauta sem título").slice(0,200),coluna,ordem:ult,descricao:desc,data_entrega:p.data_prevista||null,hora_entrega:p.hora_prevista||null,etiquetas:etq?[etq]:[],membros:p.responsavel_id?[p.responsavel_id]:[],pauta_id:p.id}).select("*").single();
+  if(error)throw new Error("Não foi possível criar o cartão de “"+p.titulo+"”: "+error.message);
+  P.lista.push(data);(P.pautas=P.pautas||new Map()).set(p.id,{id:p.id,status:p.status,data_prevista:p.data_prevista});
+  if(etq&&!(P.catalogo||[]).some(x=>chaveE(x)===chaveE(etq))){(P.catalogo=P.catalogo||[]).push(etq);SB.from("mkt_etiquetas").insert({nome:etq.nome,cor:etq.cor}).then(()=>{},()=>{})}
+  registrar(data.id,"puxou este cartão da Pauta de conteúdo para "+COL_R[data.coluna]);
+  await sincPauta(data,coluna);return data;
+}
+async function puxarDaPauta(k){
+  if(ro())return;
+  const {data,error}=await SB.from("pautas").select("id,titulo,descricao,legenda,formato,canais,data_prevista,hora_prevista,status,responsavel_id").not("status","in","(publicado,cancelado)").order("data_prevista",{ascending:true,nullsFirst:false}).limit(300);
+  if(error){toast("Não foi possível carregar a pauta");return}
+  const usadas=new Set(P.lista.map(c=>c.pauta_id).filter(Boolean));const livres=(data||[]).filter(p=>!usadas.has(p.id));
+  const lista=sel(Object.fromEntries(COLS),COL_R[k]?k:COLS[0][0]);lista.id="mp-px-lista";
+  const busca=inp("search","",{placeholder:"Buscar pelo título…","aria-label":"Buscar pauta",id:"mp-px-busca"});
+  const marc=new Set();const ul=el("ul",{class:"np-mp-px","aria-label":"Pautas que ainda não têm cartão"});
+  const aviso=el("div",{class:"help",id:"mp-px-aviso","aria-live":"polite"});
+  const pintarAviso=()=>{const st=stDaLista(lista.value);aviso.textContent=st==="em_producao"?"Nesta lista, a pauta passa a “em produção”.":st==="em_aprovacao"?"Nesta lista, a pauta passa a “aguardando aprovação” e as sócias são avisadas.":"Nesta lista, a situação da pauta não muda."};
+  const pintar=()=>{const q=busca.value.trim().toLowerCase();const vis=livres.filter(p=>!q||String(p.titulo||"").toLowerCase().includes(q));
+    ul.replaceChildren(...(vis.length?vis.map(p=>{const cb=el("input",{type:"checkbox",value:p.id,"aria-label":"Puxar “"+p.titulo+"”"});cb.checked=marc.has(p.id);cb.onchange=()=>{if(cb.checked)marc.add(p.id);else marc.delete(p.id)};
+      return el("li",{},el("label",{},cb,el("span",{class:"t"},p.titulo||"(sem título)"),el("span",{class:"m"},[p.data_prevista?dBR(p.data_prevista):"sem data",FORMATO[p.formato]||null,ST_PAUTA[p.status]||p.status].filter(Boolean).join(" · "))))}):[el("li",{class:"vz"},livres.length?"Nenhuma pauta com esse título.":"Todas as pautas em aberto já têm cartão no quadro.")]))};
+  busca.oninput=pintar;lista.onchange=pintarAviso;pintar();pintarAviso();
+  const body=el("div",{class:"form"},el("div",{class:"f full"},el("div",{class:"help"},"Escolha as pautas que entram no quadro. Cada uma vira um cartão com o título, a descrição, a legenda, a data e o formato, e fica ligada à pauta.")),
+    field("mp-px-lista","Lista do quadro",lista),el("div",{class:"f full"},aviso),el("div",{class:"f full"},busca,ul));
+  modal("Puxar da pauta",body,async()=>{
+    const esc=livres.filter(p=>marc.has(p.id));if(!esc.length)throw new Error("Marque pelo menos uma pauta");
+    let n=0;try{for(const p of esc){await criarDaPauta(lista.value,p);n++;marc.delete(p.id);livres.splice(livres.indexOf(p),1)}}finally{if(n){P.add=null;render();pintar()}}
+    toast(n===1?"1 pauta puxada para "+COL_R[lista.value]:n+" pautas puxadas para "+COL_R[lista.value])},null,{confirmar:"Puxar para o quadro"});
 }
 
 /* ---------- datas ---------- */
@@ -128,7 +179,7 @@ function renderProducao(){
   if(P.verArq){renderArquivados(v);return}
   const n=k=>P.lista.filter(c=>colDe(c)===k).length;const atras=P.lista.filter(atrasado).length;const naPauta=P.lista.filter(c=>c.pauta_id).length;
   v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:P.lista.length,label:P.lista.length===1?"cartão":"cartões"},{n:n("aprovacao"),label:"aguardando aprovação",tom:n("aprovacao")?"att":"zero"},atras?{n:atras,label:atras===1?"entrega atrasada":"entregas atrasadas",tom:"late"}:null,naPauta?{n:naPauta,label:"na pauta",tom:""}:null],{quadros:true}),
-    direita:[NPUI.btn("Arquivados",{variante:"ghost",onclick:()=>{P.verArq=true;P.arq=null;render()}}),NPUI.btn("Ver a pauta",{variante:"ghost",onclick:()=>irPara("marketing")}),ro()?null:NPUI.btn("Novo cartão",{variante:"pri",icone:"mais",onclick:()=>abrirAdd("ideias")})]}));
+    direita:[NPUI.btn("Arquivados",{variante:"ghost",onclick:()=>{P.verArq=true;P.arq=null;render()}}),NPUI.btn("Ver a pauta",{variante:"ghost",onclick:()=>irPara("marketing")}),ro()?null:NPUI.btn("Puxar da pauta",{variante:"ghost",onclick:()=>puxarDaPauta(COL_R.producao?"producao":COLS[0][0])}),ro()?null:NPUI.btn("Novo cartão",{variante:"pri",icone:"mais",onclick:()=>abrirAdd("ideias")})]}));
   const obra=el("div",{class:"np-obra"});P.obra=obra;
   const quadro=el("div",{class:"np-mp-quadro"},...COLS.map(([k,l],idx)=>{const itens=P.lista.filter(c=>colDe(c)===k).sort((a,b)=>(a.ordem||0)-(b.ordem||0));const fixa=k==="aprovacao";const livre=!ro()&&!!P.listas;
     let cab;
@@ -356,7 +407,12 @@ html.np-casca-v3 .np-mp-addlista:hover{border-color:var(--np-ink);color:var(--np
 html.np-casca-v3 .np-mp-addbtn{appearance:none;border:0;background:transparent;width:100%;text-align:left;cursor:pointer;color:var(--np-text-2);font:500 var(--np-fs-2)/1.3 var(--np-ui);padding:10px 8px;border-radius:var(--np-r);min-height:44px;margin-top:6px}
 html.np-casca-v3 .np-mp-addbtn:hover{background:var(--np-surface);color:var(--np-text)}html.np-casca-v3 .np-mp-addbtn:focus-visible{outline:none;box-shadow:var(--np-focus)}
 html.np-casca-v3 .np-mp-novo{display:flex;flex-direction:column;gap:8px;margin-top:8px}html.np-casca-v3 .np-mp-novo textarea{width:100%;box-sizing:border-box;border:1px solid var(--np-line);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:400 var(--np-fs-3)/1.35 var(--np-ui);padding:10px 12px;resize:none;box-shadow:var(--np-sh-ctrl)}
-html.np-casca-v3 .np-mp-novo .l{display:flex;gap:8px;align-items:center}html.np-casca-v3 .np-mp-novo .np-mp-x{font-size:20px;min-width:44px;min-height:44px}
+html.np-casca-v3 .np-mp-novo .l{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.np-mp-px{list-style:none;margin:8px 0 0;padding:0;max-height:min(46vh,380px);overflow:auto;border:1px solid var(--np-line,#d9d9d9);border-radius:var(--np-r,8px)}
+.np-mp-px li+li{border-top:1px solid var(--np-line,#e6e6e6)}.np-mp-px li.vz{padding:14px 12px;color:var(--np-text-2,#666)}
+.np-mp-px label{display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:2px;align-items:start;padding:10px 12px;min-height:44px;cursor:pointer;box-sizing:border-box}
+.np-mp-px label:hover{background:var(--np-surface-2,#f5f5f5)}.np-mp-px input{margin-top:3px;width:16px;height:16px}
+.np-mp-px .t{font-weight:500;overflow-wrap:anywhere}.np-mp-px .m{grid-column:2;color:var(--np-text-2,#666);font-size:var(--np-fs-1,12px)}html.np-casca-v3 .np-mp-novo .np-mp-x{font-size:20px;min-width:44px;min-height:44px}
 html.np-casca-v3 .np-mp-lista{min-height:0}html.np-casca-v3 p.np-mp-vazio{margin:0}
 html.np-casca-v3 .np-mp-ind{display:inline-flex;align-items:center;gap:4px;font:500 var(--np-fs-1)/1 var(--np-ui);color:var(--np-text-2)}
 html.np-casca-v3 .np-mp-h2{font:600 var(--np-fs-5)/1.3 var(--np-ui);margin:0}
