@@ -329,10 +329,23 @@
     if (!url) { if (t) t.hidden = true; return; }
     if (!t) {
       t = el("button", { type: "button", id: "np-eu-topo", class: "np-eu-topo", title: "Meu perfil", "aria-label": "Meu perfil", onclick: () => { if (typeof irPara === "function") irPara("perfil"); } });
-      const sino = ub.querySelector(".ntf-wrap"); if (sino) sino.after(t); else ub.insertBefore(t, ub.firstChild);
+      ub.insertBefore(t, ub.firstChild);
     }
     t.hidden = false; t.style.backgroundImage = `url("${url}")`;
+    ordenarBarra();
   }
+  /* 09/12 (sócia): os ícones da barra entram em momentos diferentes (chat, relógio, sino, foto) e cada um se punha "em primeiro": a ordem variava e a foto
+     caía no meio. Ordem fixa: chat, relógio, sino, foto. Só mexe no DOM quando a ordem está errada. */
+  function ordenarBarra() {
+    const ub = $("#userbox"); if (!ub) return;
+    const w = (q) => ub.querySelector(q)?.closest(".ntf-wrap") || null;
+    const ordem = [w('button[aria-label="Chat da equipe"]'), w("#np-relogio"), w('button[aria-label="Notificações"]'), $("#np-eu-topo")].filter(Boolean);
+    const atual = [...ub.children].slice(0, ordem.length);
+    if (ordem.every((e, i) => atual[i] === e)) return;
+    for (let i = ordem.length - 1; i >= 0; i--) ub.insertBefore(ordem[i], ub.firstChild);
+  }
+  window.NP_ORDENAR_BARRA = ordenarBarra;
+  for (const ms of [400, 1500, 4000, 9000]) setTimeout(() => { try { ordenarBarra(); } catch (_) {} }, ms);
   document.addEventListener("np-fotos", () => { try { pintarFotoUsuario(); } catch (_) {} });
 
   /* ---------- render da árvore (chamado por renderNav) ---------- */

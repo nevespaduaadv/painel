@@ -63,7 +63,7 @@ function montar(){
   badge=el("span",{class:"ntf-badge",hidden:""});
   btn=el("button",{class:"ntf-btn",title:"Chat da equipe","aria-label":"Chat da equipe",onclick:e=>{e.stopPropagation();toggle()}},
     el("span",{html:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'}),badge);
-  ub.insertBefore(el("div",{class:"ntf-wrap"},btn),ub.firstChild);
+  ub.insertBefore(el("div",{class:"ntf-wrap"},btn),ub.firstChild);try{window.NP_ORDENAR_BARRA?.()}catch(_){}
   const ta=el("textarea",{rows:"2",placeholder:"Escreva e pressione Enter (Shift+Enter quebra linha)"});
   ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();const t=ta.value;ta.value="";enviar(t)}};
   panel=el("aside",{class:"ch-panel",hidden:""},

@@ -142,6 +142,8 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   // ---------- 4. relógio na barra superior ----------
   const r0 = await pg.evaluate(() => { const b = document.querySelector('#userbox #np-relogio'); return { existe: !!b, rot: b?.getAttribute('aria-label'), tempo: document.querySelector('.np-relogio-t')?.hidden }; });
   ok(r0.existe && r0.rot === 'Iniciar o cronômetro' && r0.tempo === true, 'barra superior: relógio do cronômetro, parado ' + JSON.stringify(r0));
+  const barra = await pg.evaluate(() => [...document.querySelectorAll('#userbox > .ntf-wrap, #userbox > #np-eu-topo')].map(x => x.id === 'np-eu-topo' ? 'foto' : (x.querySelector('button')?.getAttribute('aria-label') || '?')));
+  ok(barra.filter(x => x !== 'foto').join(' > ') === 'Chat da equipe > Iniciar o cronômetro > Notificações' && (barra.indexOf('foto') < 0 || barra.indexOf('foto') === barra.length - 1), 'barra superior em ordem fixa: chat, relógio, sino (e a foto, quando há, por último) ' + JSON.stringify(barra));
   let n1 = req.length; await pg.click('#np-relogio'); await pg.waitForTimeout(1500);
   const r1 = await pg.evaluate(() => { const b = document.querySelector('#np-relogio'), t = document.querySelector('.np-relogio-t'); return { rot: b.getAttribute('aria-label'), press: b.getAttribute('aria-pressed'), tempo: t.hidden ? '' : t.textContent }; });
   ok(req.slice(n1).some(x => /rpc\/ts_cronometro_iniciar/.test(x)) && r1.press === 'true' && /^00:01:\d\d$/.test(r1.tempo) && /Parar/.test(r1.rot), 'um clique liga o cronômetro e o tempo aparece ao lado do relógio ' + JSON.stringify(r1));

@@ -591,7 +591,7 @@
     REL.txt = el("span", { class: "np-relogio-t", hidden: "", "aria-live": "off" }, "00:00:00");
     REL.btn = el("button", { type: "button", class: "ntf-btn np-rel-btn", id: "np-relogio", "aria-pressed": "false", onclick: (e) => { e.stopPropagation(); relClique(); } },
       el("span", { html: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>' }));
-    ub.insertBefore(el("div", { class: "ntf-wrap np-relogio-w" }, REL.btn, REL.txt), ub.firstChild);
+    ub.insertBefore(el("div", { class: "ntf-wrap np-relogio-w" }, REL.btn, REL.txt), ub.firstChild); try { window.NP_ORDENAR_BARRA?.(); } catch (_) {}
     relPintar(); cronAtual().then(relPintar).catch(() => {});
     setInterval(() => { if ((H.cron?.inicio || null) !== REL.visto) relPintar(); }, 1000); // a tarefa e a tela Horas ligam e param o mesmo cronômetro
   }
