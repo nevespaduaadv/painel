@@ -395,6 +395,8 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Horas para toda a equipe, por dia, semana ou mês</b> (09/12): ${ir('horas','Equipe e gestão › Horas')} aparece no menu de todas as pessoas. Cada um vê e edita só as próprias horas, em ${ui('Minhas horas')}, e escolhe ver por ${ui('Dia')}, ${ui('Semana')} ou ${ui('Mês')}. Todo lançamento novo ou editado fica “pendente” até a controller ou uma sócia aprovar; editar um lançamento já aprovado devolve para a aprovação. Quem tem o acesso “Gestão de horas” (a controller) escolhe a pessoa, vê os relatórios, aprova e mantém as atividades. Valor por hora, honorário e relatório com valores continuam com as sócias e o Financeiro.</li>
+<li><b>Configurações para a controladoria e o líder jurídico</b> (09/12): quem tem o acesso “Configurações da gestão” abre ${ir('configuracoes','Equipe e gestão › Configurações')} e mantém motivos de reagendamento, medidas de proteção, tipos de prazo (cadeias) e tipos de tarefa. Base de acordos, Regras de projeção e Calibração seguem só com as sócias. Os dois acessos novos ficam em ${ir('equipe','Pessoas e acessos')}, no grupo Administrativo.</li>
 <li><b>Intimações do CPF/CNPJ só no Monitoramento</b> (08/12): a intimação capturada em processo achado pelo monitoramento do CPF ou CNPJ do cliente não entra mais em Publicações. Ela aparece em ${ir('monitoramento','Jurídico › Monitoramento')}, na seção “Movimentações nos processos dos clientes”, por cliente. Quem responde pelo monitoramento recebe um aviso no sino, de hora em hora (8h29 às 19h29), quando há movimentação ou processo novo. A intimação feita no portal em processo do escritório continua em Publicações.</li>
 <li><b>Aviso de publicações novas para a controladoria</b> (07/12): a responsável pelas publicações é a controller. De hora em hora, das 8h27 às 19h27, se chegou publicação nova sem tratamento, ela recebe um aviso no sino com a quantidade e o tamanho da fila. O aviso abre a aba ${ir('publicacoes','Publicações')}.</li>
 <li><b>Convidar participantes para um compromisso</b> (07/12): no formulário de compromisso da ${ir('agenda','Agenda')} há o campo ${ui('Participantes')}. Cada pessoa marcada recebe um aviso no sino e o compromisso na própria agenda (e na Agenda Google, se a sincronização dela estiver ligada). Mudar o horário ou cancelar avisa todos.</li>
@@ -968,19 +970,24 @@ ${regra('Ninguém do escritório define ou vê a senha de outra pessoa. O link d
 ${shot('usuarios-acessos',['Resumo de usuários.','Filtros e busca.','Administradores têm acesso integral; Tarefas, Agenda e Hoje ficam para toda a equipe.','Nome.','Perfil de acesso.','Empresa — só para usuário cliente.'],'Usuários e permissões')}
 ${shot('usuarios-areas',['Áreas liberadas para o colaborador.','Acesso restrito a uma parte (ex.: só a calculadora).','Salvar a linha.','Perfil.'],'Áreas de acesso')}
 ${passos(['Em '+ui('Usuários e acessos')+', ache a pessoa pelo nome ou e-mail.','Escolha o '+ui('Perfil')+' (Administrador ou Colaborador).','Marque as áreas do colaborador.','Clique em '+ui('Salvar')+' na linha.'])}
+${nota('No grupo Administrativo há dois acessos separados da área Equipe: “Gestão de horas” (aprova lançamentos, vê e corrige as horas de todos, relatórios e atividades) e “Configurações da gestão” (tipos de tarefa, cadeias de prazo, motivos de reagendamento e medidas). Nenhum dos dois abre Pessoas e acessos nem a Visão geral.')}
 ${aviso('Liberar login e mudar perfis é decisão das sócias. Funções críticas (papel de administradora, integrações, automações financeiras) são reservadas a elas.')}
 `});
 
-P.push({id:'horas',g:'Equipe e gestão',t:'Horas',lead:'O registro de horas da equipe: cronômetro, lançamentos da semana, relatórios e aprovação.',cam:'Equipe e gestão > Horas',sys:'horas',quem:'toda a equipe (lançar) e gestão (aprovar)',kw:'horas timesheet cronômetro lançar horas semana relatórios aprovação devolver cobrável atividade frente de trabalho',rel:['tarefas','gestao-visao'],h:`
-<h2>Minha semana</h2>
-${shot('horas-semana',['Horas da semana e situação do cronômetro.','Minha semana, Relatórios, Aprovação e Configurações.','Cronômetro: iniciar e parar.','Semana e pessoa.','Totais: na semana e cobráveis.','Lançamento: horário, cliente ou processo, atividade, descrição e horas.','Status e Editar.','Lançar horas no dia.','Botão principal: lançar horas.'],'Minha semana')}
+P.push({id:'horas',g:'Equipe e gestão',t:'Horas',lead:'O registro de horas da equipe: cronômetro, lançamentos por dia, semana ou mês, relatórios e aprovação.',cam:'Equipe e gestão > Horas',sys:'horas',quem:'toda a equipe (lançar e editar as próprias horas); controller e sócias (aprovar)',kw:'horas timesheet cronômetro lançar horas minhas horas dia semana mês relatórios aprovação devolver cobrável atividade frente de trabalho',rel:['tarefas','gestao-visao'],h:`
+<h2>Minhas horas</h2>
+${shot('horas-semana',['Horas da semana e situação do cronômetro.','Minhas horas, Relatórios, Aprovação e Configurações (as três últimas só para quem gere as horas).','Cronômetro: iniciar e parar.','Semana e pessoa.','Totais: na semana e cobráveis.','Lançamento: horário, cliente ou processo, atividade, descrição e horas.','Status e Editar.','Lançar horas no dia.','Botão principal: lançar horas.'],'Minhas horas')}
 <p>O cronômetro também liga quando você clica em ${ui('Iniciar trabalho')} numa tarefa. Sem cronômetro, lance pelo ${ui('+')} do dia ou por ${ui('Horas manuais…')} na tarefa.</p>
+<p>Acima da lista, escolha ${ui('Dia')}, ${ui('Semana')} ou ${ui('Mês')}; as setas andam um dia, uma semana ou um mês, e ${ui('Hoje')} volta ao período atual. No mês aparecem só os dias com lançamento.</p>
+${nota('Cada pessoa vê e edita apenas as próprias horas. Todo lançamento entra como “pendente” e só conta como fechado depois de aprovado pela controller ou por uma sócia. Se você editar um lançamento já aprovado, ele volta para a aprovação.')}
 <h2>Relatórios</h2>
+<p>Para quem tem o acesso “Gestão de horas” e para as sócias. Valores em dinheiro (valor por hora, honorário mensal e o relatório para o cliente) aparecem só para as sócias e para quem tem a área Financeiro.</p>
 ${shot('horas-relatorios',['Período: mês atual, mês anterior ou datas.','Colaboradores e clientes.','Atividade, cobráveis e status.','Totais: horas, cobráveis, valor e pendentes.','Pendentes de aprovação.','Por frente de trabalho.','Por colaborador.','Por atividade.'],'Relatórios de horas')}
 <h2>Aprovação</h2>
 ${shot('horas-aprovacao',['Pendentes.','Filtrar por colaborador.','Observação para correção — obrigatória ao devolver.','Aprovar marcados ou devolver.','Aprovar o mês fechado.','Marcar lançamentos.','Status.'],'Aprovação de horas')}
 ${passos(['Marque os lançamentos conferidos.','Clique em '+ui('Aprovar marcados')+'.','Para devolver, escreva a observação e clique em '+ui('Devolver')+'. O colaborador corrige e reenvia.','No fim do mês, use '+ui('Aprovar mês fechado')+'.'])}
 <h2>Configurações</h2>
+<p>O catálogo de atividades é mantido por quem gere as horas. As tabelas de valor por hora e o honorário por cliente ficam com as sócias e o Financeiro.</p>
 ${shot('horas-config',['Catálogo de atividades.','Cobrável por padrão.','Ativa.','Atividade e código.'],'Atividades')}
 `});
 
@@ -999,7 +1006,7 @@ ${shot('growth',['Resumo: investido, leads, custo por lead e MQL.','Definições
 ${dica('Use '+ui('? Definições')+' para ver como cada indicador é calculado.')}
 `});
 
-P.push({id:'configuracoes',g:'Equipe e gestão',t:'Configurações',lead:'As regras que o sistema usa: motivos de reagendamento, medidas de proteção, tipos de prazo, tipos de tarefa, base de acordos, regras de projeção e calibração.',cam:'Equipe e gestão > Configurações',sys:'config-gestao',quem:'gestão e sócias',kw:'configurações motivos medidas tipos de prazo cadeias tipos de tarefa base de acordos regras de projeção calibração',rel:['motivos','tipos-prazo','base-acordos'],h:`
+P.push({id:'configuracoes',g:'Equipe e gestão',t:'Configurações',lead:'As regras que o sistema usa: motivos de reagendamento, medidas de proteção, tipos de prazo, tipos de tarefa, base de acordos, regras de projeção e calibração.',cam:'Equipe e gestão > Configurações',sys:'config-gestao',quem:'sócias, gestão e quem tem o acesso “Configurações da gestão”',kw:'configurações motivos medidas tipos de prazo cadeias tipos de tarefa base de acordos regras de projeção calibração',rel:['motivos','tipos-prazo','base-acordos'],h:`
 ${cards([
  {id:'motivos',t:'Motivos de reagendamento',s:'A lista que aparece ao mudar o prazo de uma tarefa.'},
  {id:'medidas',t:'Medidas de proteção',s:'O checklist de proteção patrimonial do cliente PJ.'},
@@ -1007,6 +1014,7 @@ ${cards([
  {id:'base-acordos',t:'Base de acordos',s:'Os acordos fechados que alimentam a projeção.'},
  {id:'projecao',t:'Regras de projeção',s:'Os parâmetros do motor que projeta os acordos.'},
  {id:'calibracao',t:'Calibração',s:'Real × projetado, por banco.'}])}
+${nota('Quem entra pelo acesso “Configurações da gestão” vê e edita as quatro primeiras seções (motivos, medidas, tipos de prazo e tipos de tarefa). Base de acordos, Regras de projeção e Calibração aparecem só para as sócias.')}
 ${nota('Em Configurações dá para cadastrar itens novos, e não só editar os existentes. A aba Tipos de tarefa reúne os tipos usados nas tarefas.')}
 `});
 
@@ -1348,13 +1356,13 @@ ${faq([
 <h2>Pessoal</h2>
 ${faq([
  {q:'Como peço folga ou férias?',r:'<p>Meu perfil › '+ui('+ Requisição')+'. A resposta chega no sino. '+ir('perfil','Ver passo a passo')+'.</p>'},
- {q:'Como lanço horas sem cronômetro?',r:'<p>Em Horas › Minha semana, pelo '+ui('+')+' do dia, ou na tarefa › Mais ações › Horas manuais.</p>'},
+ {q:'Como lanço horas sem cronômetro?',r:'<p>Em Horas › Minhas horas, pelo '+ui('+')+' do dia, ou na tarefa › Mais ações › Horas manuais.</p>'},
  {q:'Onde copio o código de 2FA de um tribunal?',r:'<p>Ferramentas › Autenticador › '+ui('Copiar')+'. Não envie o código por mensagem.</p>'}])}
 `});
 
 P.push({id:'sobre',g:'Referência',t:'Sobre este manual',lead:'Como o manual foi feito, como os prints foram protegidos e como pedir uma atualização.',kw:'sobre manual versão atualização prints anonimização',rel:['novidades','inicio'],h:`
 <h2>Versão</h2>
-<p>Versão 2, de 27/11/2026, feita a partir de um tour completo pelo sistema em 26 e 27/11/2026. Última atualização: 04/12/2026. Substitui a versão 1 (esqueleto de 24/11/2026). O que mudou está em ${ir('novidades','O que mudou')}.</p>
+<p>Versão 2, de 27/11/2026, feita a partir de um tour completo pelo sistema em 26 e 27/11/2026. Última atualização: 09/12/2026. Substitui a versão 1 (esqueleto de 24/11/2026). O que mudou está em ${ir('novidades','O que mudou')}.</p>
 <h2>Prints e privacidade</h2>
 <ul>
 <li>Os nomes de clientes são fictícios e consistentes entre os prints (o mesmo cliente tem sempre o mesmo nome inventado).</li>

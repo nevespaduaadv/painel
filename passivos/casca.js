@@ -232,7 +232,9 @@
     const gs = [gCli, hub("juridico", "Jurídico", "juridico"), hub("financeiro", "Financeiro", "financeiro"),
       /* 26/11 (22h21, sócia): Requisições sai do menu (a gestão aprova em Meu perfil); Base de acordos, Regras de projeção e Calibração passam a ser
          seções de Configurações — as rotas continuam existindo, só não são itens da árvore; Configurações fica aceso dentro delas. */
-      { id: "equipe", label: "Equipe e gestão", icone: "equipe", cls: "", itens: deGrupos(["equipe", "gestao"]).filter(i => !FORA_MENU.has(i.tab) && !PP.TABS_DESLIGADAS?.has(i.tab)).map(i => (i.tab === "config-gestao" ? { ...i, alt: CFG_SECOES } : i)) },
+      { id: "equipe", label: "Equipe e gestão", icone: "equipe", cls: "", itens: deGrupos(["equipe", "gestao"]).filter(i => !FORA_MENU.has(i.tab) && !PP.TABS_DESLIGADAS?.has(i.tab)).map(i => (i.tab === "config-gestao" ? { ...i, alt: CFG_SECOES } : i))
+          /* 09/12 (sócia): Horas é de toda a equipe e Configurações tem acesso próprio; os dois seguem PP.temAcesso, não a classe da área Equipe */
+          .filter(i => (i.tab !== "horas" && i.tab !== "config-gestao") || acesso(i.tab)).map(i => (i.tab === "horas" || i.tab === "config-gestao" ? { ...i, cls: "edit-only" } : i)) },
       { id: "marketing", label: "Marketing", icone: "marketing", cls: "", itens: deGrupos(["marketing"]).filter(i => i.tab === "marketing").map(i => ({ ...i, label: "Pauta de conteúdo" })) }].filter(g => g && g.itens.length);
     const FERR_TABS = ["revisional", "superendividamento", "pecas", "autenticador", "conhecimento"]; // 26/11 (11h30): Monitoramento volta para o grupo Jurídico
     // Financeiro (19/11, 12h — decisão das sócias): só as quatro páginas da especificação do setor. Estoque e Inventário passam para o grupo
