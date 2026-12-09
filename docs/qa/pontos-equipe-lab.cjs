@@ -1,0 +1,164 @@
+// Laboratório dos pontos pedidos pela equipe e pela sócia em 09/12/2026:
+//  - abrir uma tarefa a partir de Hoje ou de Processos e pastas não troca a tela para Tarefas e prazos;
+//  - o botão do detalhe é só "Concluir";
+//  - relógio na barra superior: liga o cronômetro, para e abre "O que foi feito?";
+//  - lançar horas a partir de um compromisso, com os dados já preenchidos;
+//  - tarefa e compromisso recorrentes (diária, semanal, mensal).
+// Dados fictícios; toda chamada ao Supabase é interceptada.
+const { chromium } = require('playwright'); require('./_popup.cjs'); const fs = require('fs'); const path = require('path'); const http = require('http');
+const RAIZ = process.cwd(); const OUT = process.argv[2] || '/tmp/pontos-equipe-lab'; fs.mkdirSync(OUT, { recursive: true });
+const REF = 'ksdwzljfjfucjevdqxvx';
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json' };
+let BASE = '';
+const servir = () => new Promise((res) => { const srv = http.createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, 'http://x').pathname); const f = path.join(RAIZ, u); if (!f.startsWith(RAIZ) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }); srv.listen(0, '127.0.0.1', () => { BASE = 'http://127.0.0.1:' + srv.address().port; res(srv); }); });
+const iso = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+const HOJE = iso(new Date()); const dia = (n) => iso(new Date(Date.now() + n * 864e5));
+const EU = { id: 'u-ana', email: 'ana@lab.exemplo', nome: 'Ana Teste', papel: 'admin', acessos: [] };
+const COLABS = [{ id: 'c-ana', nome: 'Ana Teste', apelido: 'Ana', ativo: true, perfil_id: 'u-ana', nucleo: 'juridico' }, { id: 'c-caio', nome: 'Caio Teste', apelido: 'Caio', ativo: true, perfil_id: 'u-caio', nucleo: 'juridico' }];
+const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: 'pj' }];
+const T1 = '11111111-1111-4111-8111-111111111111';
+const TAREFAS = [{ id: T1, numero: 501, titulo: 'Contestação complexa', descricao: 'Tarefa fictícia', status: 'aberta', prazo: HOJE, faixa: 'hoje', dias_para_prazo: 0, prazo_fatal: true, fatal_em: HOJE, prioridade: 2, responsavel_id: 'c-ana', responsavel_nome: 'Ana Teste', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', nucleo: 'juridico', natureza: 'PROC', horas_apontadas: 0, created_at: HOJE + 'T12:00:00Z', criado_por_nome: 'Ana Teste', processo_id: 'p1', numero_cnj: '0000001-11.2026.8.26.0196', cadeia_id: null, etapa_codigo: null, hora: null, reagendamentos: 0 }];
+const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ordem: 10, ativo: true, natureza: 'PROC' }, { id: 't2', nome: 'Conferir publicações', fase: 'Administrativo', ordem: 20, ativo: true, natureza: 'ADM1' }];
+(async () => {
+  const srv = await servir(); const b = await chromium.launch(); let falhas = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const sessao = { access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: EU.id, email: EU.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
+  await ctx.addInitScript(({ sessao, ref }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(sessao)); localStorage.setItem('np-casca', 'v3'); localStorage.setItem('pp-tab', 'painel'); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { sessao, ref: REF });
+  const req = []; let cron = null;
+  await ctx.route(/supabase\.co/, async (rota) => {
+    const r = rota.request(); const u = new URL(r.url()); const p = u.pathname; const m = r.method();
+    if (m !== 'GET' && m !== 'OPTIONS' && m !== 'HEAD' && !p.startsWith('/auth/v1/token')) req.push(m + ' ' + p + ' ' + (r.postData() || ''));
+    const json = (bd, status = 200) => rota.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'content-range': '0-0/' + (Array.isArray(bd) ? bd.length : 0) }, body: JSON.stringify(bd) });
+    const unico = /vnd\.pgrst\.object/.test(r.headers()['accept'] || '');
+    if (p.startsWith('/auth/v1/user')) return json(sessao.user);
+    if (p.startsWith('/auth/v1/token')) return json({ ...sessao });
+    if (p.startsWith('/realtime/')) return rota.abort();
+    if (p.startsWith('/storage/')) return json({});
+    if (p.startsWith('/rest/v1/rpc/ts_cronometro_iniciar')) { cron = { colaborador_id: 'c-ana', inicio: new Date(Date.now() - 65000).toISOString(), cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null }; return json(cron); }
+    if (p.startsWith('/rest/v1/rpc/ts_cronometro_parar')) { cron = null; return json({ id: 'ap-novo', colaborador_id: 'c-ana', data: HOJE, horas: 0.08, inicio: '09:00:00', fim: '09:05:00', cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null, cobravel: true, status: 'pendente' }); }
+    if (p.startsWith('/rest/v1/rpc/agenda_repetir')) return json({ ok: true, criados: 12 });
+    if (p.startsWith('/rest/v1/rpc/agenda_serie_cancelar')) return json({ ok: true, cancelados: 3 });
+    if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
+    if (p.startsWith('/rest/v1/ts_cronometros')) return m === 'GET' ? (cron ? json(unico ? cron : [cron]) : (unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]))) : json([]);
+    if (p.startsWith('/rest/v1/perfis')) return json(unico ? EU : [EU]);
+    if (p.startsWith('/rest/v1/v_colaboradores') || p.startsWith('/rest/v1/colaboradores')) return json(unico ? COLABS[0] : COLABS);
+    if (p.startsWith('/rest/v1/clientes') || p.startsWith('/rest/v1/v_clientes')) return json(unico ? CLIENTES[0] : CLIENTES);
+    if (p.startsWith('/rest/v1/tipos_tarefa')) return json(TIPOS);
+    if (p.startsWith('/rest/v1/ts_atividades')) return json([{ codigo: 'reuniao', nome: 'Reunião', ativa: true, cobravel_padrao: true, ordem: 1 }, { codigo: 'outro', nome: 'Outro', ativa: true, cobravel_padrao: false, ordem: 2 }]);
+    if (p.startsWith('/rest/v1/v_dossie')) return json([{ quando: HOJE + 'T10:00:00Z', autor: 'Caio Teste', texto: 'Cliente trouxe os extratos.' }]);
+    if (p.startsWith('/rest/v1/v_tarefas')) { if (m !== 'GET') return json([]); const st = u.searchParams.get('status') || '';
+      if (u.searchParams.get('processo_id')) return json([TAREFAS[0], { id: 'T2', numero: 480, titulo: 'Expedir certidões', status: 'concluida', prazo: dia(-10), concluida_em: dia(-9) + 'T15:00:00Z', responsavel_nome: 'Caio Teste', concluida_por_nome: 'Caio Teste', prazo_fatal: false }]); if (unico) return json(TAREFAS[0]); return json(/aberta/.test(st) || u.searchParams.get('id') ? TAREFAS : []); }
+    if (p.startsWith('/rest/v1/tarefas')) { if (m === 'POST') return json(unico ? { id: 'nova-1' } : [{ id: 'nova-1' }], 201); return json([]); }
+    if (p.startsWith('/rest/v1/agenda_eventos')) { if (m === 'POST') return json(unico ? { id: 'ev-novo' } : [{ id: 'ev-novo' }], 201); return json([]); }
+    if (p.startsWith('/rest/v1/apontamentos_horas')) return json([]);
+    if (p.startsWith('/rest/v1/')) return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
+    return json({});
+  });
+  const pg = await ctx.newPage(); const erros = []; pg.on('pageerror', e => erros.push('pageerror: ' + e.message));
+  await pg.goto(BASE + '/index.html#painel', { waitUntil: 'load' });
+  await pg.waitForFunction(() => typeof PP !== 'undefined' && PP.perfil && document.querySelector('#login')?.hidden, null, { timeout: 15000 });
+  await pg.waitForTimeout(1200);
+  const painelSolto = () => pg.evaluate(() => { const a = document.querySelector('.np-tar-fora .np-painel'); return { tab: S.tab, hash: location.hash, aberto: !!a && !a.hidden, titulo: a?.querySelector('h2')?.textContent || '', pe: a ? [...a.querySelectorAll('.np-p-pe button')].map(x => x.textContent.trim()) : [], naTarefas: !!document.querySelector('#view-tarefas .np-painel:not([hidden])'), viewHoje: document.querySelector('#view-painel')?.hidden === false }; });
+  const fecharModal = async () => { await pg.evaluate(() => { const h = document.querySelector('#modalHost'); if (h) h.replaceChildren(); }); await pg.waitForTimeout(200); };
+
+  // ---------- 1. abrir tarefa sem sair de Hoje ----------
+  await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), T1); await pg.waitForTimeout(1800);
+  const h1 = await painelSolto();
+  ok(h1.tab === 'painel' && h1.viewHoje && h1.aberto && h1.titulo === 'Contestação complexa' && !h1.naTarefas, 'Hoje: abrir a tarefa mostra o detalhe por cima e a tela continua em Hoje ' + JSON.stringify(h1));
+  ok(h1.pe.includes('Concluir') && !h1.pe.some(x => /protocolo/i.test(x)), 'tarefa com prazo fatal: o botão é só "Concluir" ' + JSON.stringify(h1.pe));
+  /* 09/12 (sócia): histórico do processo no detalhe da tarefa */
+  const hp = await pg.evaluate(() => { const d = document.querySelector('.np-tar-fora .np-tar-hist details'); return d ? { aberto: d.open, resumo: d.querySelector('summary').textContent } : null; });
+  ok(hp && !hp.aberto && /Histórico do processo/.test(hp.resumo) && /1 concluída/.test(hp.resumo) && /1 anotação/.test(hp.resumo) && !/aberta/.test(hp.resumo), 'detalhe da tarefa: "Histórico do processo" recolhido, com o resumo das outras tarefas e das anotações (a própria tarefa não entra) ' + JSON.stringify(hp));
+  await pg.click('.np-tar-fora .np-tar-hist summary'); await pg.waitForTimeout(300);
+  const hl = await pg.evaluate(() => ({ linhas: [...document.querySelectorAll('.np-tar-fora .np-tar-hist .np-tp-h-l .t')].map(x => x.textContent), notas: [...document.querySelectorAll('.np-tar-fora .np-tar-hist .np-tp-h-n p')].map(x => x.textContent) }));
+  ok(hl.linhas.join() === 'Expedir certidões' && hl.notas.join() === 'Cliente trouxe os extratos.', 'um clique abre o histórico: tarefas do processo e anotações da equipe ' + JSON.stringify(hl));
+  await pg.screenshot({ path: path.join(OUT, 'tarefa-sobre-hoje.png') });
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(700);
+  const h2 = await painelSolto();
+  ok(!h2.aberto && h2.tab === 'painel', 'Esc fecha o detalhe e a pessoa segue em Hoje');
+
+  // ---------- 2. abrir tarefa sem sair de Processos e pastas ----------
+  await pg.evaluate(() => { if (typeof irPara === 'function') irPara('processos'); else { S.tab = 'processos'; render(); } }); await pg.waitForTimeout(900);
+  await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), T1); await pg.waitForTimeout(1200);
+  const p1 = await painelSolto();
+  ok(p1.tab === 'processos' && p1.aberto && p1.titulo === 'Contestação complexa', 'Processos e pastas: abrir a tarefa não troca para Tarefas e prazos ' + JSON.stringify({ tab: p1.tab, aberto: p1.aberto }));
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
+  // na própria tela de Tarefas, o detalhe continua no painel da lista
+  await pg.evaluate(() => { location.hash = '#tarefas'; }); await pg.waitForTimeout(900);
+  await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), T1); await pg.waitForTimeout(1200);
+  const t1 = await painelSolto();
+  ok(t1.tab === 'tarefas' && t1.naTarefas && !t1.aberto, 'em Tarefas e prazos nada muda: o detalhe abre no painel da própria lista ' + JSON.stringify({ tab: t1.tab, naTarefas: t1.naTarefas, solto: t1.aberto }));
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
+
+  // ---------- 3. tarefa recorrente ----------
+  await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-tit', { timeout: 8000 });
+  const f0 = await pg.evaluate(() => ({ rec: [...(document.querySelector('#tf-rec')?.options || [])].map(o => o.value + ':' + o.textContent), ateOculto: document.querySelector('#tf-rec-ate')?.closest('.f')?.hidden === true }));
+  ok(f0.rec.join('|') === ':Não repete|diaria:Todo dia útil|semanal:Toda semana|mensal:Todo mês' && f0.ateOculto, 'Nova tarefa: campo Repetir com diária, semanal e mensal; "Repetir até" só aparece ao escolher ' + JSON.stringify(f0));
+  await pg.fill('#tf-tit', 'Conferir publicações'); await pg.evaluate(() => { const s = document.querySelector('#tf-rec'); s.value = 'semanal'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await pg.click('#modalHost button:has-text("Criar tarefa")'); await pg.waitForTimeout(500);
+  const semPrazo = await pg.evaluate(() => ({ aberto: !!document.querySelector('#tf-tit'), txt: document.querySelector('#modalHost')?.textContent || '' }));
+  ok(semPrazo.aberto && /precisa de prazo ideal/.test(semPrazo.txt), 'tarefa que se repete sem prazo: o formulário recusa');
+  await pg.evaluate((d) => { const s = document.querySelector('#tf-prazo'); s.value = d; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, dia(1));
+  const n0 = req.length; await pg.click('#modalHost button:has-text("Criar tarefa")'); await pg.waitForTimeout(900);
+  const post = req.slice(n0).find(x => /^POST \/rest\/v1\/tarefas/.test(x)) || '';
+  ok(/"titulo":"Conferir publicações"/.test(post) && /"recorrencia":"semanal"/.test(post) && /"recorrencia_ate":null/.test(post), 'Criar tarefa grava a repetição semanal ' + post.slice(0, 60));
+  await fecharModal();
+
+  // ---------- 4. relógio na barra superior ----------
+  const r0 = await pg.evaluate(() => { const b = document.querySelector('#userbox #np-relogio'); return { existe: !!b, rot: b?.getAttribute('aria-label'), tempo: document.querySelector('.np-relogio-t')?.hidden }; });
+  ok(r0.existe && r0.rot === 'Iniciar o cronômetro' && r0.tempo === true, 'barra superior: relógio do cronômetro, parado ' + JSON.stringify(r0));
+  let n1 = req.length; await pg.click('#np-relogio'); await pg.waitForTimeout(1500);
+  const r1 = await pg.evaluate(() => { const b = document.querySelector('#np-relogio'), t = document.querySelector('.np-relogio-t'); return { rot: b.getAttribute('aria-label'), press: b.getAttribute('aria-pressed'), tempo: t.hidden ? '' : t.textContent }; });
+  ok(req.slice(n1).some(x => /rpc\/ts_cronometro_iniciar/.test(x)) && r1.press === 'true' && /^00:01:\d\d$/.test(r1.tempo) && /Parar/.test(r1.rot), 'um clique liga o cronômetro e o tempo aparece ao lado do relógio ' + JSON.stringify(r1));
+  await pg.screenshot({ path: path.join(OUT, 'relogio-ligado.png'), clip: { x: 900, y: 0, width: 540, height: 60 } });
+  n1 = req.length; await pg.click('#np-relogio'); await pg.waitForSelector('#h-parou', { timeout: 8000 }); await pg.waitForTimeout(300);
+  const r2 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent || '', nota: document.querySelector('#h-parou')?.textContent || '', part: !!document.querySelector('#h-part'), desc: document.querySelector('#h-desc')?.placeholder, tempo: document.querySelector('.np-relogio-t').hidden }));
+  ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && r2.titulo === 'O que foi feito?' && /Cronômetro parado/.test(r2.nota) && r2.part && r2.desc === 'O que foi feito' && r2.tempo === true, 'outro clique para o cronômetro e abre "O que foi feito?" com descrição e quem participou ' + JSON.stringify(r2));
+  await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(400);
+  ok(await pg.evaluate(() => !!document.querySelector('#h-parou') && /Escreva o que foi feito/.test(document.querySelector('#modalHost').textContent)), 'sem descrição, a janela pede o que foi feito');
+  await pg.fill('#h-desc', 'Reunião de alinhamento'); await pg.fill('#h-part', 'Caio e o cliente'); await pg.selectOption('#h-cli', 'c1');
+  n1 = req.length; await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(900);
+  const patch = req.slice(n1).find(x => /^PATCH \/rest\/v1\/apontamentos_horas/.test(x)) || '';
+  ok(/"descricao":"Reunião de alinhamento — com Caio e o cliente"/.test(patch) && /"cliente_id":"c1"/.test(patch), 'os detalhes vão para o lançamento já gravado (descrição, participantes e cliente) ' + patch.slice(0, 50));
+  await fecharModal();
+
+  // ---------- 5. horas a partir de um compromisso ----------
+  await pg.evaluate((d) => window.PP_TS.lancarDoEvento({ id: 'e1', titulo: 'Audiência de conciliação', inicio: new Date(d + 'T10:00:00').toISOString(), fim: new Date(d + 'T11:30:00').toISOString(), dia_inteiro: false, cliente_id: 'c1', tipo: 'reuniao' }), HOJE);
+  await pg.waitForSelector('#h-hr', { timeout: 8000 }); await pg.waitForTimeout(300);
+  const c1 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent, data: document.querySelector('#h-data')?.value, hr: document.querySelector('#h-hr')?.value, desc: document.querySelector('#h-desc')?.value, cli: document.querySelector('#h-cli')?.value, ativ: document.querySelector('#h-ativ')?.value }));
+  ok(c1.titulo === 'Lançar horas' && c1.data === HOJE && c1.hr === '1.50' && c1.desc === 'Audiência de conciliação' && c1.cli === 'c1' && c1.ativ === 'reuniao', 'compromisso › Lançar horas: data, 1h30, cliente, atividade e título já preenchidos ' + JSON.stringify(c1));
+  await fecharModal();
+
+  // ---------- 6. compromisso recorrente ----------
+  await pg.evaluate(() => { if (typeof irPara === 'function') irPara('agenda'); else { S.tab = 'agenda'; render(); } }); await pg.waitForTimeout(1200);
+  await pg.evaluate(() => window.PP_AGENDA.novo({})); await pg.waitForSelector('#ag-tit', { timeout: 8000 });
+  const a0 = await pg.evaluate(() => ({ rep: [...(document.querySelector('#ag-rep')?.options || [])].map(o => o.value), ateOculto: document.querySelector('#ag-rep-ate')?.closest('.f')?.hidden === true }));
+  ok(a0.rep.join() === ',diaria,semanal,mensal' && a0.ateOculto, 'Novo compromisso: campo Repetir (diária, semanal, mensal) ' + JSON.stringify(a0));
+  await pg.fill('#ag-tit', 'Reunião semanal do jurídico'); await pg.evaluate((d) => { const x = document.querySelector('#ag-data'); x.value = d; x.dispatchEvent(new Event('change', { bubbles: true })); const s = document.querySelector('#ag-rep'); s.value = 'semanal'; s.dispatchEvent(new Event('change', { bubbles: true })); }, dia(1));
+  const ate = await pg.evaluate(() => ({ v: document.querySelector('#ag-rep-ate').value, oculto: document.querySelector('#ag-rep-ate').closest('.f').hidden }));
+  const esperado = (() => { const d = new Date(dia(1) + 'T12:00:00'); d.setMonth(d.getMonth() + 3); return iso(d); })();
+  ok(!ate.oculto && ate.v === esperado, 'semanal: "Repetir até" aparece já com três meses à frente (' + ate.v + ')');
+  let n2 = req.length; await pg.click('#modalHost button.primary, #modalHost .np-f-acoes button:has-text("Salvar")'); await pg.waitForTimeout(1200);
+  const w2 = req.slice(n2); const ins = w2.findIndex(x => /^POST \/rest\/v1\/agenda_eventos/.test(x)), rp = w2.findIndex(x => /rpc\/agenda_repetir/.test(x));
+  ok(ins >= 0 && rp > ins && w2[rp].includes('"p_evento":"ev-novo"') && w2[rp].includes('"p_frequencia":"semanal"') && w2[rp].includes('"p_ate":"' + esperado + '"'), 'salvar cria o compromisso e pede ao banco as demais datas (agenda_repetir) ' + (w2[rp] || '').slice(0, 140));
+  await fecharModal();
+  // compromisso que já faz parte de uma repetição: aviso e "cancelar este e os próximos"
+  await pg.evaluate((d) => window.PP_AGENDA.novo({ id: 'e-serie', serie_id: 's1', recorrencia: 'semanal', titulo: 'Reunião semanal do jurídico', inicio: new Date(d + 'T10:00:00').toISOString(), fim: new Date(d + 'T11:00:00').toISOString(), colaborador_id: 'c-ana', tipo: 'reuniao', origem: 'painel' }), dia(1));
+  await pg.waitForSelector('#ag-rep-nota', { timeout: 8000 });
+  const s0 = await pg.evaluate(() => ({ nota: document.querySelector('#ag-rep-nota').textContent, semCampo: !document.querySelector('#ag-rep'), bts: [...document.querySelectorAll('#modalHost button.danger')].map(x => x.textContent.trim()) }));
+  ok(/se repete toda semana/.test(s0.nota) && s0.semCampo && s0.bts.join('|') === 'Cancelar só este|Cancelar este e os próximos', 'compromisso de uma repetição: aviso de que a mudança vale só para o dia e dois botões de cancelar ' + JSON.stringify(s0));
+  n2 = req.length; await pg.click('#ag-cancela-serie'); await pg.waitForTimeout(500);
+  await pg.click('button:has-text("Cancelar este e os próximos"):not(#ag-cancela-serie)'); await pg.waitForTimeout(900);
+  ok(req.slice(n2).some(x => /rpc\/agenda_serie_cancelar/.test(x) && x.includes('"p_evento":"e-serie"')), 'confirmar cancela este e os próximos pelo banco (agenda_serie_cancelar)');
+
+  ok(!erros.length, 'sem erros de página ' + erros.join(' | '));
+  // celular
+  await pg.setViewportSize({ width: 390, height: 844 }); await pg.evaluate(() => { location.hash = '#painel'; }); await pg.waitForTimeout(900);
+  const lat = await pg.evaluate(() => ({ lat: document.documentElement.scrollWidth - document.documentElement.clientWidth, relogio: !!document.querySelector('#np-relogio') && document.querySelector('#np-relogio').getClientRects().length > 0 }));
+  await pg.screenshot({ path: path.join(OUT, 'hoje-390.png') });
+  ok(lat.lat <= 0 && !lat.relogio, 'celular (390 px): com o cronômetro parado o relógio sai da barra (não cabe sem cortar o título) e não há rolagem lateral ' + JSON.stringify(lat));
+  await pg.evaluate(() => document.querySelector('#np-relogio').click()); await pg.waitForTimeout(1200);
+  const cel = await pg.evaluate(() => ({ relogio: document.querySelector('#np-relogio').getClientRects().length > 0, lat: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+  ok(cel.relogio && cel.lat <= 0, 'celular: com o cronômetro rodando o relógio aparece, para poder parar ' + JSON.stringify(cel));
+  console.log(falhas ? `${falhas} falha(s)` : 'tudo certo'); await b.close(); srv.close(); process.exit(falhas ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });

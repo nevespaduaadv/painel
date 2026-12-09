@@ -123,6 +123,13 @@
     const sug = () => { if (!titulo.value.trim() || titulo.dataset.auto === "1") { titulo.value = `${TT[tipo.value]} — ${p.numero_processo || "publicação"}`; titulo.dataset.auto = "1"; } }; titulo.oninput = () => { titulo.dataset.auto = "0"; }; tipo.onchange = sug; sug();
     const WF = T.workflows || []; const ATOS = window.PP_CADEIAS?.ATOS || {};
     const wfSel = sel({ "": "Tarefa simples (sem cadeia)", aud: "Audiência — avisos e comparecimento", ...Object.fromEntries(Object.entries(ATOS).map(([k, a]) => ["ato:" + k, "Analisar cabimento — " + a.nome.toLowerCase()])), ...Object.fromEntries(WF.map((w) => [w.codigo, w.nome + " · " + w.dias_legais + " dias"])) }, "");
+    /* 09/12 (sócia): além das cadeias e dos modelos, o Tipo de prazo oferece todos os tipos de tarefa do sistema (Configurações › Tipos de tarefa).
+       Escolher um deles abre uma tarefa simples, sem cadeia, com aquele título. As cadeias seguem iguais. */
+    { const gCad = el("optgroup", { label: "Com cadeia ou modelo" }); for (const o of [...wfSel.options].slice(1)) gCad.append(o); if (gCad.children.length) wfSel.append(gCad);
+      window.PP_TAREFAS?.tipos?.().then((ls) => { const fases = window.PP_TAREFAS.fasesTipos || [], grupos = new Map(); for (const t of ls || []) { const g = t.fase || "Outras"; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(t); }
+        const ordem = [...grupos.keys()].sort((x, y) => { const ix = fases.indexOf(x), iy = fases.indexOf(y); return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy); });
+        for (const g of ordem) { const og = el("optgroup", { label: "Tarefa sem cadeia · " + g }); for (const t of grupos.get(g)) og.append(el("option", { value: "tt:" + t.nome }, t.nome)); wfSel.append(og); } }).catch(() => {}); }
+    const ttDe = () => (wfSel.value.startsWith("tt:") ? wfSel.value.slice(3) : null);
     const uf = window.PP_PRAZOS?.ufDoCnj(p.numero_processo); const confereId = T.confereId || null;
     const addUteis = (iso, n) => { if (!iso) return null; let dd = new Date(iso + "T12:00:00"), c = 0, step = n < 0 ? -1 : 1; while (c < Math.abs(n)) { dd.setDate(dd.getDate() + step); if (!window.PP_PRAZOS || window.PP_PRAZOS.ehUtil(dd, uf)) c++; } return dd.toISOString().slice(0, 10); };
     /* 26/11: as etapas vêm da regra única das cadeias (PP_CADEIAS): a conferência passa a cair um dia útil depois da meta de protocolo */
@@ -144,7 +151,7 @@
       notas.replaceChildren(r.notas.length ? el("div", {}, "Considerado: " + r.notas.join("; ")) : el("div", {}, "Sem feriados ou suspensões no período."), el("div", {}, "A contagem exclui o dia da publicação e inclui o do vencimento (CPC 224). Confira o prazo específico da intimação.")); mostraFim(); }); };
     for (const x of [nDias, sTipo, dBase, sUf]) x.onchange = recalc;
     prazo.addEventListener("change", () => { E.dataManual = true; resE.replaceChildren("data informada à mão · ", lnkData); mostraFim(); });
-    wfSel.onchange = () => { const eraAto = !atoBox.hidden; montaAto(); if (atoDe()) { E.usada = null; for (const b of sugBox.querySelectorAll("button")) b.setAttribute("aria-pressed", "false"); return; } if (eraAto) recalc(); const w = WF.find((x) => x.codigo === wfSel.value); if (w) { nDias.value = w.dias_legais; titulo.value = w.nome + " — " + (p.numero_processo || "publicação"); titulo.dataset.auto = "1"; fatal.checked = true; if (E.usada && E.usadaGen && prazo.value) { E.dataManual = true; mostraFim(); } else recalc(); } fTipo.hidden = fTit.hidden = !!w; renderCadeia(); atualizarBotao(); };
+    wfSel.onchange = () => { const eraAto = !atoBox.hidden; montaAto(); if (atoDe()) { E.usada = null; for (const b of sugBox.querySelectorAll("button")) b.setAttribute("aria-pressed", "false"); return; } if (eraAto) recalc(); const w = WF.find((x) => x.codigo === wfSel.value); if (w) { nDias.value = w.dias_legais; titulo.value = w.nome + " — " + (p.numero_processo || "publicação"); titulo.dataset.auto = "1"; fatal.checked = true; if (E.usada && E.usadaGen && prazo.value) { E.dataManual = true; mostraFim(); } else recalc(); } const tt = ttDe(); if (tt) { titulo.value = tt; titulo.dataset.auto = "0"; } else if (!w && titulo.dataset.tt === "1") { titulo.value = ""; titulo.dataset.auto = "1"; sug(); } titulo.dataset.tt = tt ? "1" : "0"; fTipo.hidden = fTit.hidden = !!w || !!tt; renderCadeia(); atualizarBotao(); };
     const campo = (id, rot, ctl, obrig) => { ctl.id = ctl.id || id; return el("div", { class: "np-tp-f" }, el("label", { for: ctl.id }, rot, obrig ? el("b", { title: "obrigatório" }, " *") : null), ctl); };
     const fTipo = campo("tr-tipo", "Tipo da tarefa", tipo), fTit = campo("tr-tit", "Título da tarefa", titulo);
     const fConta = el("div", { class: "np-tp-f" }, el("span", { class: "np-tp-lab" }, "Contagem"), el("div", { class: "np-tp-conta" }, nDias, sTipo, dBase, sUf));
@@ -313,7 +320,11 @@
       if (E.prov === "gerou_prazo" && modoAud) { if (!audData.value) throw new Error("Informe a data da audiência"); if (!EX.length) throw new Error("Inclua ao menos uma tarefa da audiência"); }
       else if (E.prov === "gerou_prazo") { if (!resp.value) throw new Error("Escolha para quem vai a tarefa"); if (!prazo.value) throw new Error("Informe o prazo da tarefa"); }
       if (E.prov === "gerou_prazo" && !obsTxt) { txt.focus(); throw new Error(modoAud ? "Escreva as instruções para as tarefas da audiência" : "Escreva as instruções da tarefa: o que a pessoa precisa fazer"); }
-      if (E.prov === "gerou_prazo") EX.forEach((x, i) => { const q = EX.length > 1 ? ` (tarefa ${i + 1}${x.t.value.trim() ? ": " + x.t.value.trim().slice(0, 40) : ""})` : ""; if (!x.t.value.trim()) throw new Error("Dê um título à tarefa" + q); if (!x.r.value) throw new Error("Escolha para quem vai a tarefa" + q); if (!x.d.value) throw new Error("Informe o prazo da tarefa" + q); });
+      /* 09/12 (sócia): as outras tarefas também saem da lista de tipos de tarefa. As do modelo de audiência (com chave) têm título próprio e ficam de fora. */
+      const tiposEx = E.prov === "gerou_prazo" && EX.some((x) => !x.chave) ? await (window.PP_TIPOS_TAREFA?.tipos?.() || Promise.resolve([])).catch(() => []) : [];
+      const normEx = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      if (E.prov === "gerou_prazo") EX.forEach((x, i) => { const q = EX.length > 1 ? ` (tarefa ${i + 1}${x.t.value.trim() ? ": " + x.t.value.trim().slice(0, 40) : ""})` : ""; if (!x.t.value.trim()) throw new Error((x.chave ? "Dê um título à tarefa" : "Escolha na lista o que fazer") + q);
+        if (!x.chave && tiposEx.length) { const daLista = tiposEx.find((y) => normEx(y.nome) === normEx(x.t.value)); if (!daLista) { x.t.focus(); throw new Error("Escolha uma tarefa da lista" + q + ". O que for específico vai nas instruções."); } x.t.value = daLista.nome; } if (!x.r.value) throw new Error("Escolha para quem vai a tarefa" + q); if (!x.d.value) throw new Error("Informe o prazo da tarefa" + q); });
       if (E.prov === "encaminhada" && !para.value) throw new Error("Escolha para quem encaminhar");
       // vínculo
       let processo_id = p.processo_id, cliente_id = p.cliente_id;
@@ -444,7 +455,41 @@
       });
       v.querySelectorAll("section.card.section").forEach((sec) => { if (!sec.querySelector("tbody tr")) sec.remove(); });
     }; }
-  window.PP_PUB_TRAT = { modalTratar, modalHistorico, pillStatus, secaoProcesso, renderRelatorio, reabrir, limparAntigas };
+  /* 09/12 (sócia): o histórico do processo (tarefas abertas e concluídas + anotações da equipe), que já aparecia ao tratar a publicação,
+   também no detalhe da tarefa, como no ADVBox. Só leitura. Devolve um <details> recolhido; a consulta roda ao montar, para o resumo já vir com os números. */
+function historicoProcesso(pid, { tarefaAtual = null, aoAbrir = null } = {}) {
+  const box = el("details", { class: "np-tp-hist np-tp-hist-tarefa" }); let tudo = false, dados = null;
+  const pl = (n, um, mais) => n + " " + (n === 1 ? um : mais);
+  const dma = (iso) => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(2, 4) : "—", dmaTs = (ts) => ts ? new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "—";
+  const desenha = () => { const h = dados; if (!h) return; const x0 = new Date(), hoje = `${x0.getFullYear()}-${String(x0.getMonth() + 1).padStart(2, "0")}-${String(x0.getDate()).padStart(2, "0")}`;
+    const abertas = h.tarefas.filter((x) => x.status !== "concluida"), concl = h.tarefas.filter((x) => x.status === "concluida").sort((x, y) => String(y.concluida_em || "").localeCompare(String(x.concluida_em || "")));
+    const partes = [abertas.length ? pl(abertas.length, "tarefa aberta", "tarefas abertas") : null, concl.length ? pl(concl.length, "concluída", "concluídas") : null, h.notas.length ? pl(h.notas.length, "anotação", "anotações") : null].filter(Boolean);
+    const cab = el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, partes.length ? partes.join(" · ") : "sem outras tarefas nem anotações"));
+    if (!partes.length) { box.replaceChildren(cab, el("div", { class: "np-tp-h-c" }, el("div", { class: "np-tp-nota" }, "Nenhuma outra tarefa e nenhuma anotação registradas neste processo."))); return; }
+    const linhaT = (x) => { const ab = x.status !== "concluida", atras = ab && x.prazo && x.prazo < hoje;
+      return el("a", { class: "np-tp-h-l", href: "#tarefas/" + x.id, title: "Abrir esta tarefa", onclick: (ev) => { if (aoAbrir) { ev.preventDefault(); aoAbrir(x.id); } } },
+        el("span", { class: "d" }, ab ? (x.prazo ? dma(x.prazo) : "sem prazo") : dmaTs(x.concluida_em), ab && x.prazo && x.hora ? el("small", {}, String(x.hora).slice(0, 5)) : null),
+        el("span", { class: "t" }, x.titulo || "Tarefa"),
+        el("span", { class: "dir" }, ab && x.prazo_fatal ? el("span", { class: "s crit" }, "fatal") : null,
+          el("span", { class: "s" + (atras ? " late" : ab ? "" : " ok") }, ab ? (atras ? "atrasada" : x.status === "em_andamento" ? "fazendo" : "aberta") : "concluída"),
+          el("span", { class: "q" }, (ab ? x.responsavel_nome : (x.concluida_por_nome || x.responsavel_nome)) || "sem responsável"))); };
+    const linhaN = (n) => { const txt = el("p", {}, String(n.texto || "").trim()); const li = el("div", { class: "np-tp-h-n" }, el("span", { class: "d" }, dmaTs(n.quando) + (n.autor ? " · " + n.autor : "")), txt); txt.onclick = () => li.classList.toggle("ab"); txt.title = "Clique para ver o texto inteiro"; return li; };
+    const LT = 5, LN = 3; const tVis = tudo ? [...abertas, ...concl] : [...abertas, ...concl.slice(0, LT)], nVis = tudo ? h.notas : h.notas.slice(0, LN); const resto = (h.tarefas.length - tVis.length) + (h.notas.length - nVis.length);
+    box.replaceChildren(cab, el("div", { class: "np-tp-h-c" },
+      h.tarefas.length ? el("div", { class: "np-tp-h-r" }, "Prazos e tarefas") : null, ...tVis.map(linhaT),
+      h.notas.length ? el("div", { class: "np-tp-h-r" }, "Anotações da equipe") : null, ...nVis.map(linhaN),
+      el("div", { class: "np-tp-h-f" }, resto > 0 || tudo ? el("button", { type: "button", class: "lnk", onclick: () => { tudo = !tudo; desenha(); } }, tudo ? "Mostrar menos" : `Mostrar tudo (mais ${resto})`) : null,
+        el("a", { class: "lnk", href: "#processos/" + pid, target: "_blank", rel: "noopener" }, "↗ abrir o processo")))); };
+  box.replaceChildren(el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, "carregando…")));
+  Promise.all([
+    SB.from("v_tarefas").select("id,numero,titulo,status,prazo,hora,prazo_fatal,concluida_em,responsavel_nome,concluida_por_nome,publicacao_id").eq("processo_id", pid).neq("status", "cancelada").order("prazo", { ascending: true, nullsFirst: false }).limit(300),
+    SB.from("v_dossie").select("quando,autor,texto").eq("processo_id", pid).eq("origem", "registro").order("quando", { ascending: false }).limit(100)])
+    .then(([t, r]) => { if (t.error || r.error) throw (t.error || r.error);
+      dados = { tarefas: (Array.isArray(t.data) ? t.data : []).filter((x) => x.id !== tarefaAtual && !/^Analisar publicação/i.test(x.titulo || "")), notas: (Array.isArray(r.data) ? r.data : []).filter((n) => String(n.texto || "").trim()) }; desenha(); })
+    .catch((e) => { console.warn("histórico do processo", e); box.replaceChildren(el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, "não foi possível carregar"))); });
+  return box;
+}
+window.PP_PUB_TRAT = { historicoProcesso, modalTratar, modalHistorico, pillStatus, secaoProcesso, renderRelatorio, reabrir, limparAntigas };
   window.__PP_LOGIN?.then(() => { SB.from("colaboradores").select("id,perfil_id,nome,ativo").order("nome").then(({ data }) => { T.colab = data || []; });
     SB.from("workflows_prazo").select("*").eq("ativo", true).order("ordem").then(({ data }) => { T.workflows = data || []; });
     SB.from("escritorio").select("dados").eq("id", "juridico").maybeSingle().then(({ data }) => { T.confereId = data?.dados?.conferencia_protocolo_id || null; T.revisorId = data?.dados?.revisao_pecas_id || null; T.revisorSubId = data?.dados?.revisao_pecas_substituto_id || null; }); });

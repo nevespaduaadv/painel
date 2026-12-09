@@ -1,6 +1,6 @@
 // Laboratório de acessos de Horas e Configurações (09/12/2026, pedido da sócia):
 //  - qualquer pessoa da equipe abre Equipe e gestão › Horas e vê só as próprias horas, por dia, semana ou mês;
-//  - quem tem "horas_gestao" escolhe a pessoa, vê relatórios, aprova e mantém as atividades, sem ver valores em dinheiro;
+//  - quem tem "horas_gestao" escolhe a pessoa, vê relatórios (com valores, desde 09/12 13h20), aprova e mantém atividades e tabelas;
 //  - quem tem "config_gestao" abre Configurações (motivos, medidas, cadeias e tipos de tarefa), sem as seções das sócias;
 //  - Pessoas e acessos continua fechado para os três.
 // Dados fictícios; toda chamada ao Supabase é interceptada.
@@ -115,11 +115,11 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     ok(w.length === 1 && /rpc\/ts_aprovar/.test(w[0]) && /"p_status":"aprovado"/.test(w[0]), 'gestora: aprova o lançamento marcado ' + JSON.stringify(w).slice(0, 160));
     await abaHoras(pg, 'Relatórios'); await pg.waitForTimeout(600);
     const rel = await pg.evaluate(() => document.querySelector('#view-horas')?.textContent || '');
-    ok(/Por colaborador/.test(rel) && /Contratadas\/mês/.test(rel) && !/Valor|Honorário|R\$/.test(rel), 'gestora sem Financeiro: relatórios sem valor por hora, sem honorário e sem R$ ' + (rel.match(/.{0,40}(Valor|Honorário|R\$).{0,40}/) || [rel.slice(0, 200)])[0]);
-    ok((await pg.locator('#view-horas button:has-text("Relatório para o cliente")').count()) === 0, 'gestora sem Financeiro: sem o relatório com valores para o cliente');
+    /* 09/12 (sócia, 13h20): quem gere as horas vê os valores, como as sócias */
+    ok(/Por colaborador/.test(rel) && /Contratadas\/mês/.test(rel) && /Valor \(tabela\/hora\)/.test(rel) && /Honorário mensal/.test(rel), 'gestora: relatórios com valor por hora e honorário, como as sócias');
     await abaHoras(pg, 'Configurações');
     const cfg = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
-    ok(/Atividades/.test(cfg) && !/Tabelas de valor por hora|Honorário/.test(cfg), 'gestora sem Financeiro: mantém as atividades; tabelas de valor e honorário não aparecem');
+    ok(/Atividades/.test(cfg) && /Tabelas de valor por hora/.test(cfg), 'gestora: mantém as atividades e as tabelas de valor por hora');
     await pg.screenshot({ path: path.join(OUT, 'horas-gestora.png') });
     await ir(pg, 'config-gestao');
     const c = await pg.evaluate(() => ({ tab: S.tab, visivel: document.querySelector('#view-config-gestao')?.hidden === false, secoes: [...document.querySelectorAll('#view-config-gestao [aria-label="Seções de configurações"] button')].map(x => x.textContent.trim()), novo: [...document.querySelectorAll('#view-config-gestao button')].some(x => /\+ Motivo/.test(x.textContent)) }));
@@ -139,6 +139,7 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     await ir(pg, 'horas');
     const abas = await abasHoras(pg);
     ok(abas.join('|') === 'Minhas horas', 'config_gestao: em Horas, só as próprias (veio ' + abas.join('|') + ')');
+    ok(!/R\$|Valor \(tabela|Honorário/.test(await pg.evaluate(() => document.querySelector('#view-horas')?.textContent || '')), 'quem não gere as horas não vê valores em dinheiro');
     await ir(pg, 'config-gestao');
     await pg.click('#view-config-gestao [aria-label="Seções de configurações"] button:has-text("Tipos de tarefa")').catch(() => {}); await pg.waitForTimeout(500);
     const c = await pg.evaluate(() => ({ tab: S.tab, novo: [...document.querySelectorAll('#view-config-gestao button')].some(x => /\+ Tipo de tarefa/.test(x.textContent)) }));

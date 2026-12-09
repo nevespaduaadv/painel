@@ -18,7 +18,7 @@ const AREAS = [
   ["Administrativo", [
     ["financeiro", "Financeiro", "Cobranças, faturamento, estoque e inventário."],
     ["equipe", "Equipe", "Pessoas, relatórios de horas e requisições."],
-    ["horas_gestao", "Gestão de horas", "Aprova lançamentos, vê e corrige as horas de todos, relatórios e atividades."],
+    ["horas_gestao", "Gestão de horas", "Aprova lançamentos, vê e corrige as horas de todos, relatórios, atividades, valor por hora e honorários."],
     ["config_gestao", "Configurações da gestão", "Tipos de tarefa, cadeias de prazo, motivos de reagendamento e medidas."],
     ["ferramentas", "Ferramentas", "Só a página Ferramentas."]]],
   ["Comercial e marketing", [

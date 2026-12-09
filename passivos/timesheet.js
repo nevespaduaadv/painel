@@ -17,7 +17,7 @@
      sócias e quem tem o acesso "horas_gestao": escolhe a pessoa, vê relatórios, aprova e mantém as atividades. Valor por hora e honorário
      continuam só de quem tem o Financeiro. */
   const gestor = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("horas_gestao");
-  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro");
+  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro") || (PP.perfil?.acessos || []).includes("horas_gestao"); /* 09/12 (sócia): quem gere as horas vê os valores, como as sócias */
   const MODOS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]];
   const modo = () => (MODOS.some(([k]) => k === H.sem.modo) ? H.sem.modo : "semana");
   const meu = () => H.colab.find((c) => c.perfil_id === PP.perfil?.id);
@@ -64,8 +64,10 @@
   const inval = () => { H.sem.ok = false; H.rel.ok = false; H.apr.ok = false; };
 
   // ---------- lançamento ----------
-  function lancar({ ap, tarefa, data } = {}) {
-    if (!H.ok) { carregarBase().then(() => lancar({ ap, tarefa, data })); return; }
+  /* aoParar (09/12, Yris): chamado pelo relógio da barra superior logo depois de parar o cronômetro — as horas já estão gravadas e a janela pede os detalhes.
+     ap sem id serve de pré-preenchimento (ex.: lançar horas de um compromisso da agenda). */
+  function lancar({ ap, tarefa, data, aoParar } = {}) {
+    if (!H.ok) { carregarBase().then(() => lancar({ ap, tarefa, data, aoParar })); return; }
     const v3 = tsV3();
     const a = ap || {}; const m = meu();
     const colab = gestor() ? selColab(a.colaborador_id || H.sem.colab || m?.id) : null;
@@ -75,7 +77,8 @@
     ativ.onchange = () => { if (!a.id) cobr.checked = H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true; };
     const desc = inp("text", a.descricao || tarefa?.titulo || "", { placeholder: "O que foi feito (aparece no relatório ao cliente)" });
     const fre = sel({ "": "— automática (pela tarefa / processo) —", estrategico: "Estratégico / Consultivo", juridico: "Jurídico / Contencioso", negocial: "Negocial / Acordos" }, a.frente || "");
-    const calc = () => { if (ini.value && fim.value) { const [h1, m1] = ini.value.split(":").map(Number), [h2, m2] = fim.value.split(":").map(Number); let mins = (h2 * 60 + m2) - (h1 * 60 + m1); if (mins > 0) hr.value = (Math.round(mins / 3) / 20).toFixed(2); } }; ini.onchange = fim.onchange = calc;
+    const calc = () => { if (ini.value && fim.value) { const [h1, m1] = ini.value.split(":").map(Number), [h2, m2] = fim.value.split(":").map(Number); let mins = (h2 * 60 + m2) - (h1 * 60 + m1); if (mins > 0) hr.value = (Math.round(mins / 3) / 20).toFixed(2); } }; ini.onchange = fim.onchange = calc; if (!a.id && !a.horas) calc();
+    const part = (aoParar || !a.id) ? inp("text", "", { placeholder: "Ex.: Dr. Luiz, o cliente" }) : null;
     let blocoMaisTS = null;
     const vincular = () => { const cid = cli.value; const selT = a.tarefa_id || tarefa?.id; const ts = (window.PP_TAREFAS?.lista?.() || []).filter((t) => (!cid || t.cliente_id === cid) && (t.status === "aberta" || t.status === "em_andamento" || t.id === selT));
       tar.replaceChildren(el("option", { value: "" }, "— sem tarefa —"), ...ts.map((t) => el("option", { value: t.id, selected: t.id === selT ? "" : null }, t.titulo)));
@@ -110,16 +113,19 @@
         field("h-cli", "Cliente", cli), field("h-proc", "Processo", proc), field("h-tar", "Tarefa", tar), field("h-fre", "Frente de trabalho", fre, "Em que divisão do serviço ao cliente essa hora entra. Vazio = o sistema deduz."), el("div", { class: "f full" }, field("h-desc", "Descrição", desc)),
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null);
     }
+    if (part) body.insertBefore(el("div", { class: "f full" }, field("h-part", "Quem participou (opcional)", part, "Entra no fim da descrição.")), blocoMaisTS || null);
+    if (aoParar) { desc.placeholder = "O que foi feito"; body.prepend(el("div", { class: "f full np-ts-sub", id: "h-parou" }, `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas; complete os detalhes.`)); }
     const extra = a.id ? el("button", { class: "btn danger", onclick: () => { npConfirmar({ titulo: "Excluir lançamento de horas?", mensagem: `Remover o lançamento de ${hFmt(a.horas)} em ${fmt(a.data)}?`, confirmar: "Excluir lançamento", perigo: true, onSim: async () => { const { error } = await SB.from("apontamentos_horas").delete().eq("id", a.id); $("#modalHost").replaceChildren(); toast(error ? "Não foi possível excluir" : "Excluído"); inval(); render(); } }); } }, "Excluir") : null;
-    modal(a.id ? "Editar lançamento" : "Lançar horas", body, async () => {
+    modal(aoParar ? "O que foi feito?" : a.id ? "Editar lançamento" : "Lançar horas", body, async () => {
+      if (aoParar && !desc.value.trim()) { const e = new Error("Escreva o que foi feito"); e.campo = desc; throw e; }
       const cid = colab ? colab.value : (a.colaborador_id || m?.id);
       if (!cid) { const e = new Error("Seu usuário não está vinculado a um colaborador. Peça ao administrador para salvar seu perfil na aba Usuários."); if (colab) e.campo = colab; throw e; }
       if (!(+hr.value > 0)) { const e = new Error("Informe as horas (ou início e fim)"); e.campo = hr; throw e; }
-      const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: tar.value || null, processo_id: proc.value || null, tipo_atividade: ativ.value, cobravel: cobr.checked, descricao: desc.value.trim() || null, frente: fre.value || null };
+      const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: tar.value || null, processo_id: proc.value || null, tipo_atividade: ativ.value, cobravel: cobr.checked, descricao: [desc.value.trim(), part && part.value.trim() ? "com " + part.value.trim() : null].filter(Boolean).join(" — ") || null, frente: fre.value || null };
       const { error } = a.id ? await SB.from("apontamentos_horas").update(row).eq("id", a.id) : await SB.from("apontamentos_horas").insert(row);
       if (error) throw new Error(error.code === "42501" ? "Você só pode lançar horas em seu próprio nome" : error.message || "Não foi possível salvar");
       toast("Horas lançadas"); inval(); render();
-    }, extra, { confirmar: a.id ? "Salvar lançamento" : "Lançar horas" });
+    }, extra, { confirmar: aoParar ? "Gravar detalhes" : a.id ? "Salvar lançamento" : "Lançar horas" });
   }
 
   // ---------- cronômetro ----------
@@ -569,6 +575,34 @@
     return data;
   }
   const atividades = async () => { if (!H.ok) await carregarBase(); return H.ativ.filter((a) => a.ativa); };
-  window.PP_TS = { lancar, iniciarCron, invalidar: inval, cronAtual, iniciarDireto, pararDireto, atividades, meu: () => meu() };
-  window.__PP_LOGIN?.then(() => { if (typeof equipe === "function" && equipe()) { const ch = SB.channel("timesheet"); ch.on("postgres_changes", { event: "*", schema: "public", table: "apontamentos_horas" }, () => { inval(); if (S.tab === "horas") render(); }); ch.on("postgres_changes", { event: "*", schema: "public", table: "ts_cronometros" }, () => { H.ok = false; if (S.tab === "horas") render(); }); ch.subscribe(); } });
+  /* 09/12 (Yris): relógio na barra superior, em todas as telas (inclusive Hoje). Um clique liga o cronômetro; outro para, grava as horas
+     e abre a janela para dizer o que foi feito, quem participou, cliente, atividade etc. É o mesmo cronômetro da tarefa e da tela Horas. */
+  const REL = { btn: null, txt: null, t: null, visto: undefined };
+  const relPintar = () => { if (!REL.btn) return; clearInterval(REL.t); const c = H.cron; REL.visto = c?.inicio || null; REL.btn.classList.toggle("np-rel-on", !!c); REL.btn.setAttribute("aria-pressed", String(!!c));
+    const rot = c ? "Parar o cronômetro e dizer o que foi feito" : "Iniciar o cronômetro"; REL.btn.title = rot; REL.btn.setAttribute("aria-label", rot); REL.txt.hidden = !c; if (!c) return;
+    const tick = () => { const s = Math.max(0, Math.floor((Date.now() - new Date(c.inicio).getTime()) / 1000)); REL.txt.textContent = `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; tick(); REL.t = setInterval(tick, 1000); };
+  const relClique = async () => { if (!REL.btn || REL.btn.disabled) return; REL.btn.disabled = true;
+    try { const c = await cronAtual();
+      if (!c) { if (!meu()) throw new Error("Seu usuário não está vinculado a um colaborador. Peça à gestão para salvar o seu perfil em Pessoas e acessos.");
+        const { data, error } = await SB.rpc("ts_cronometro_iniciar", { p_cliente: null, p_tarefa: null, p_processo: null, p_atividade: "outro", p_descricao: null }); if (error) throw new Error(error.message); H.cron = data; inval(); toast("Cronômetro ligado. Clique no relógio de novo para parar."); }
+      else { const ap = await pararDireto({}); if (ap) lancar({ ap, aoParar: true }); else toast("Cronômetro parado"); }
+    } catch (e) { toast(e.message); } finally { REL.btn.disabled = false; relPintar(); if (S.tab === "horas") render(); } };
+  function relMontar() { const ub = document.querySelector("#userbox"); if (!ub || REL.btn || !(typeof equipe === "function" && equipe())) return;
+    REL.txt = el("span", { class: "np-relogio-t", hidden: "", "aria-live": "off" }, "00:00:00");
+    REL.btn = el("button", { type: "button", class: "ntf-btn np-rel-btn", id: "np-relogio", "aria-pressed": "false", onclick: (e) => { e.stopPropagation(); relClique(); } },
+      el("span", { html: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2h5"/></svg>' }));
+    ub.insertBefore(el("div", { class: "ntf-wrap np-relogio-w" }, REL.btn, REL.txt), ub.firstChild);
+    relPintar(); cronAtual().then(relPintar).catch(() => {});
+    setInterval(() => { if ((H.cron?.inicio || null) !== REL.visto) relPintar(); }, 1000); // a tarefa e a tela Horas ligam e param o mesmo cronômetro
+  }
+  window.__PP_LOGIN?.then(() => { relMontar(); });
+  /* 09/12 (Dr. Luiz): horas de um compromisso da agenda — abre o lançamento com data, horário, cliente, processo e título do compromisso */
+  function lancarDoEvento(e) { if (!H.ok) { carregarBase().then(() => lancarDoEvento(e)); return; }
+    const i = new Date(e.inicio), f = e.fim ? new Date(e.fim) : null, comFim = f && !isNaN(f) && !e.dia_inteiro; const hm2 = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const dia = `${i.getFullYear()}-${String(i.getMonth() + 1).padStart(2, "0")}-${String(i.getDate()).padStart(2, "0")}`;
+    const cod = (re) => H.ativ.find((a) => a.ativa && re.test(a.codigo + " " + a.nome))?.codigo;
+    const ativ = (e.tipo === "audiencia" && cod(/audi/i)) || (e.tipo === "reuniao" && cod(/reuni/i)) || "outro";
+    lancar({ ap: { data: dia, inicio: e.dia_inteiro ? null : hm2(i), fim: comFim ? hm2(f) : null, cliente_id: e.cliente_id || null, processo_id: e.processo_id || null, tarefa_id: e.tarefa_id || null, descricao: String(e.titulo || "").replace(/^PRAZO FATAL:\s*/, ""), tipo_atividade: ativ } }); }
+  window.PP_TS = { lancarDoEvento, lancar, iniciarCron, invalidar: inval, cronAtual, iniciarDireto, pararDireto, atividades, meu: () => meu() };
+  window.__PP_LOGIN?.then(() => { if (typeof equipe === "function" && equipe()) { const ch = SB.channel("timesheet"); ch.on("postgres_changes", { event: "*", schema: "public", table: "apontamentos_horas" }, () => { inval(); if (S.tab === "horas") render(); }); ch.on("postgres_changes", { event: "*", schema: "public", table: "ts_cronometros" }, () => { H.ok = false; if (S.tab === "horas") render(); else cronAtual().catch(() => {}); }); ch.subscribe(); } });
 })();
