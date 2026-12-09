@@ -56,6 +56,7 @@ async function carregar(){
         npTodas(()=>SB.from("v_tarefas").select("*").in("status",["aberta","em_andamento"]).order("prazo",{ascending:true,nullsFirst:false}).order("id")),
         npTodas(()=>SB.from("v_tarefas").select("*").or(`and(status.eq.concluida,concluida_em.gte.${desde}),and(status.eq.cancelada,updated_at.gte.${desde})`).order("id"))]);
       if(a.error||f.error)return {data:null,error:a.error||f.error};return {data:[...new Map(a.data.concat(f.data).map(l=>[l.id,l])).values()],error:null}};
+    SB.from("tarefas").select("id,recorrencia,recorrencia_ate").not("recorrencia","is",null).then(r=>{T.recor=r.error||!Array.isArray(r.data)?null:Object.fromEntries(r.data.map(x=>[x.id,x]))},()=>{T.recor=null});
     const [t,c,p,tk,mo]=await Promise.all([todasTarefas(),SB.from("colaboradores").select("id,perfil_id,nome,apelido,nucleo,ativo").order("nome"),npTodas(()=>SB.from("processos").select("id,cliente_id,numero_cnj,parte_contraria").order("id")),SB.from("v_tickets").select("*"),SB.from("motivos_reagendamento").select("*").eq("ativo",true).order("ordem")]);
     if(t.error)throw t.error;
     T.tarefas=t.data;T.antigas=new Set();T.cliOk=new Set();T.colab=c.data||[];T.processos=p.data||[];T.tickets=Object.fromEntries((tk.data||[]).map(x=>[x.id,x]));T.motivos=mo.error?null:(mo.data||[]);T.ok=true;T.erro=null;
@@ -137,7 +138,7 @@ async function buscarNoBanco(n){if(buscaRemota.q===n)return;buscaRemota.q=n;busc
 async function abrirPorNumero(n){n=String(n);let t=T.tarefas.find(x=>String(x.numero)===n);
   if(!t){const {data}=await SB.from("v_tarefas").select("*").eq("numero",n).limit(1);t=(data||[])[0];if(t)juntar([t])}
   if(!t){toast("Tarefa #"+n+" não encontrada");return}
-  if(tarefasV3()&&V3.painel)abrirPainelV3(t);else window.PP_TAREFAS.abrir(t.id)}
+  if(tarefasV3()&&(V3.painel||S.tab!=="tarefas"))abrirPainelV3(t);else window.PP_TAREFAS.abrir(t.id)}
 /* texto com atalhos: "#1234" (até 7 algarismos; o número do ADVBox, mais longo, fica como texto) abre a tarefa */
 function comNumeros(texto){const s=String(texto||""),out=[];let i=0;const re=/(^|[^\w#])#(\d{1,7})(?!\d)/g;let m;
   while((m=re.exec(s))){const ini=m.index+m[1].length;if(ini>i)out.push(s.slice(i,ini));const n=m[2];
@@ -613,6 +614,7 @@ async function cascatearCadeia(t,novoPrazo,motivo){
 /* tipos de tarefa (Configurações → Tipos de tarefa): carregados uma vez, sob demanda; sem a tabela (0121), não há lista.
    03/12 (sócia): o título da tarefa passa a ser escolhido numa lista (a das tarefas do ADVBox, agrupada pela fase de lá).
    campo(input) devolve o campo com a lista: clicar ou focar abre todas; digitar filtra; quem não achar escreve outra e o texto fica. */
+const REC_OPC={"":"Não repete",diaria:"Todo dia útil",semanal:"Toda semana",mensal:"Todo mês"},REC_FRASE={diaria:"todo dia útil",semanal:"toda semana",mensal:"todo mês"};
 const TT={lista:null,pedindo:null};
 const FASES_TT=["Judicial","Recursal","Execução e cobrança","Negociação","Consultoria","Administrativo","Financeiro e RH","Marketing","Arquivamento","Geral"];
 const ttTipos=()=>{if(TT.lista)return Promise.resolve(TT.lista);if(!TT.pedindo)TT.pedindo=SB.from("tipos_tarefa").select("*").eq("ativo",true).order("ordem").order("nome").then(r=>{TT.lista=r.error?[]:(r.data||[]).map(x=>({nome:x.nome,fase:x.fase||null,natureza:x.natureza||null}));return TT.lista},()=>{TT.lista=[];return TT.lista});return TT.pedindo};
@@ -625,7 +627,7 @@ function campoTipoTarefa(input){
   abrir.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   const wrap=el("div",{class:"np-tt"},input,abrir,lista);
   input.setAttribute("autocomplete","off");input.setAttribute("role","combobox");input.setAttribute("aria-autocomplete","list");input.setAttribute("aria-expanded","false");input.setAttribute("aria-controls",id);
-  if(!input.placeholder||/^o que (fazer|precisa)/i.test(input.placeholder))input.placeholder="Escolha na lista ou escreva";
+  if(!input.placeholder||/^o que (fazer|precisa)/i.test(input.placeholder))input.placeholder="Escolha na lista";
   let tipos=[],ops=[],ativo=-1;
   const fechar=()=>{lista.hidden=true;input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");ativo=-1};
   const marcar=i=>{ops.forEach((b,k)=>b.classList.toggle("on",k===i));ativo=i;if(i>=0){input.setAttribute("aria-activedescendant",ops[i].id);ops[i].scrollIntoView({block:"nearest"})}else input.removeAttribute("aria-activedescendant")};
@@ -642,8 +644,8 @@ function campoTipoTarefa(input){
       if(ordemG.length>1||grupos.size&&g!=="Outras")itens.push(el("li",{class:"np-tt-g",role:"presentation"},g));
       for(const t of grupos.get(g)){const b=el("li",{id:id+"-"+(k++),role:"option",class:"np-tt-op","aria-selected":String(ttNorm(t.nome)===ttNorm(v)),onmousedown:e=>e.preventDefault(),onclick:()=>escolher(t.nome)},t.nome);ops.push(b);itens.push(b)}
     }
-    if(!achou.length)itens.push(el("li",{class:"np-tt-vz",role:"presentation"},"Nenhuma tarefa da lista com “"+v+"”. O texto que você escreveu será o título."));
-    else if(v&&!exato)itens.unshift(el("li",{class:"np-tt-vz",role:"presentation"},"Escolha uma da lista ou continue escrevendo."));
+    if(!achou.length)itens.push(el("li",{class:"np-tt-vz",role:"presentation"},"Nenhuma tarefa da lista com “"+v+"”. Escolha uma da lista; o que for específico vai na Descrição."));
+    else if(v&&!exato)itens.unshift(el("li",{class:"np-tt-vz",role:"presentation"},"Escolha uma da lista."));
     lista.replaceChildren(...itens);lista.hidden=false;input.setAttribute("aria-expanded","true");
     const sel=ops.findIndex(b=>b.getAttribute("aria-selected")==="true");marcar(sel>=0?sel:(termos.length&&ops.length?0:-1));if(sel>=0)ops[sel].scrollIntoView({block:"center"});
   };
@@ -701,7 +703,7 @@ function openTarefaForm(t={}){
      cliente com busca e prioridade em botões; processo e contrato só depois de escolher o cliente; prazo fatal como chave;
      núcleo, horas e cálculo de prazo em “Mais opções”. Na criação o status não aparece (nasce “A fazer”); na edição, sim.
      Os mesmos campos e ids de antes (tf-*): nada muda no que é gravado. */
-  Object.assign(titulo,{id:"tf-tit",placeholder:"Escolha na lista ou escreva o que precisa ser feito"});titulo.classList.add("np-tf-tit");titulo.setAttribute("aria-label","Título da tarefa");
+  Object.assign(titulo,{id:"tf-tit",placeholder:"Escolha na lista o que precisa ser feito"});titulo.classList.add("np-tf-tit");titulo.setAttribute("aria-label","Título da tarefa");
   // cliente com busca: o <select> continua sendo a fonte (id tf-cli); o campo de texto filtra e escolhe
   const cliBusca=inp("search","",{placeholder:"Buscar cliente…","aria-label":"Cliente",autocomplete:"off",role:"combobox","aria-expanded":"false","aria-controls":"tf-cli-lista"}),cliLista=el("ul",{class:"np-tf-res",id:"tf-cli-lista",role:"listbox",hidden:""});
   const nomeCliSel=()=>cli.value?(cli.selectedOptions[0]?.textContent||""):"";const normB=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
@@ -724,7 +726,12 @@ function openTarefaForm(t={}){
   anexoForm=el("input",{type:"file",multiple:"",id:"tf-anexo",class:"np-vh",tabindex:"-1"});const anexoTxt=el("span",{class:"np-tf-anx"});anexoForm.addEventListener("change",()=>{const n=anexoForm.files.length;anexoTxt.textContent=n?(n===1?anexoForm.files[0].name:n+" arquivos"):""});
   const btAnexo=el("button",{type:"button",class:"btn sm np-tf-bt",title:"Ex.: a petição para o responsável corrigir; o despacho que gerou a tarefa. Fica no histórico da tarefa.",onclick:()=>anexoForm.click()},"+ Anexar arquivo");
   const calc=window.PP_PRAZOS?(()=>{const d=el("details",{class:"f full np-tf-calc"},el("summary",{},"Calcular prazo a partir de uma publicação ou intimação"));d.addEventListener("toggle",()=>{if(d.open&&!d.dataset.ok){d.dataset.ok="1";const pr=T.processos.find(x=>x.id===pro.value);d.append(window.PP_PRAZOS.campo({alvo:prazo,base:hojeISO(),uf:window.PP_PRAZOS.ufDoCnj(pr?.numero_cnj),dias:15}))}});return d})():null;
-  const maisItens=[field("tf-nuc","Núcleo",nuc,"Vem do responsável; pode trocar."),t.id?null:field("tf-hr","Horas já gastas",hr,"Cria um apontamento de hoje em seu nome."),calc].filter(Boolean);
+  /* 09/12 (sócia): tarefa recorrente. A próxima nasce quando esta é concluída (regra no banco, 0155). Não vale para etapas de cadeia. */
+  const recAtual=t.id?T.recor?.[t.id]:null;
+  const rec=T.recor&&!t.cadeia_id?sel(REC_OPC,recAtual?.recorrencia||t.recorrencia||""):null,recAte=inp("date",recAtual?.recorrencia_ate||t.recorrencia_ate||"");
+  const fRecAte=rec?field("tf-rec-ate","Repetir até (opcional)",recAte,"Vazio = repete até alguém cancelar."):null;
+  if(rec){const verRec=()=>{fRecAte.hidden=!rec.value};rec.addEventListener("change",verRec);verRec()}
+  const maisItens=[rec?field("tf-rec","Repetir",rec,"A próxima tarefa nasce quando esta for concluída."):null,fRecAte,field("tf-nuc","Núcleo",nuc,"Vem do responsável; pode trocar."),t.id?null:field("tf-hr","Horas já gastas",hr,"Cria um apontamento de hoje em seu nome."),calc].filter(Boolean);
   const mais=window.NPUI?.maisCampos?NPUI.maisCampos("Mais opções",maisItens):el("details",{class:"f full"},el("summary",{},"Mais opções"),el("div",{class:"form"},...maisItens));
   const body=el("div",{class:"form np-tf"},
     el("div",{class:"f full"},campoTipoTarefa(titulo)),
@@ -751,11 +758,18 @@ function openTarefaForm(t={}){
   }
   const extra=t.id?el("button",{class:"btn danger",onclick:async()=>{if(!confirmInline(body,"Excluir esta tarefa?"))return;const {error}=await SB.from("tarefas").delete().eq("id",t.id);$("#modalHost").replaceChildren();toast(error?"Não foi possível excluir":"Tarefa excluída")}},"Excluir"):null;
   modal(t.id?"Editar tarefa":"Nova tarefa",body,async()=>{
-    if(!titulo.value.trim())throw new Error("Informe o título");
+    if(!titulo.value.trim())throw new Error("Escolha a tarefa na lista");
+    /* 09/12 (sócia): o título tem de ser um dos tipos de tarefa cadastrados (Configurações › Tipos de tarefa). Editar uma tarefa antiga sem mexer no título continua valendo. */
+    {const tipos=await ttTipos(),nomeT=titulo.value.trim(),daLista=tipos.find(x=>ttNorm(x.nome)===ttNorm(nomeT));
+      if(tipos.length&&!daLista&&!(t.id&&nomeT===String(t.titulo||"").trim())){titulo.focus();throw new Error("Escolha uma tarefa da lista. O que for específico vai na Descrição.")}
+      if(daLista)titulo.value=daLista.nome}
+    if(rec&&rec.value&&!prazo.value)throw new Error("Tarefa que se repete precisa de prazo ideal");
+    if(rec&&rec.value&&recAte.value&&recAte.value<prazo.value)throw new Error("A data final da repetição não pode ser antes do prazo");
     if(fatalEm.value&&!prazo.value)prazo.value=fatalEm.value;
     if(fatalEm.value&&prazo.value>fatalEm.value)throw new Error("O prazo ideal não pode ficar depois do prazo fatal");
     const row={titulo:titulo.value.trim(),descricao:desc.value.trim()||null,cliente_id:cli.value||null,contrato_id:kon.value||null,processo_id:pro.value||null,responsavel_id:resp.value||null,nucleo:nuc.value||null,prazo:prazo.value||null,hora:prazo.value&&hora.value?hora.value:null,prazo_fatal:!!fatalEm.value,fatal_em:fatalEm.value||null,prioridade:+pri.value,status:status.value,natureza:nat.value||null};
     if(fatalOrig){delete row.fatal_em;delete row.prazo_fatal}   // tarefa que já tem fatal: a data só muda por "Corrigir prazo fatal"
+    if(rec){row.recorrencia=rec.value||null;row.recorrencia_ate=rec.value&&recAte.value?recAte.value:null}
     let id=t.id;
     if(id){const reag=t.prazo&&row.prazo!==t.prazo;if(reag){const mv=motivoC.valor();if(!mv)throw new Error("Escolha o motivo do reagendamento (e descreva, se for “Outro”)");row.motivo_reagendamento=mv}
       if(row.status==="concluida"&&t.status!=="concluida")throw new Error("Para concluir, use o botão “Concluir” e registre o que foi feito");
@@ -764,7 +778,8 @@ function openTarefaForm(t={}){
     else{const {data,error}=await SB.from("tarefas").insert(row).select("id").single();if(error)throw error;id=data.id;
       if(+hr.value>0){if(!meu)throw new Error("Tarefa salva, mas você não tem registro de colaborador para apontar horas");const {error:e2}=await SB.from("apontamentos_horas").insert({colaborador_id:meu.id,data:hojeISO(),horas:+hr.value,cliente_id:cli.value||null,tarefa_id:id,tipo_atividade:"outro",descricao:titulo.value.trim()});if(e2)throw e2}}
     if(anexoForm&&anexoForm.files.length)await comentar(id,"Arquivo anexado: "+[...anexoForm.files].map(f=>f.name).join(", "),[...anexoForm.files]);
-    toast("Tarefa salva");
+    if(rec&&T.recor){if(rec.value)T.recor[id]={id,recorrencia:rec.value,recorrencia_ate:recAte.value||null};else delete T.recor[id]}
+    toast(rec&&rec.value&&!t.id?"Tarefa salva. Ela se repete "+REC_FRASE[rec.value]+".":"Tarefa salva");
   },extra,{confirmar:t.id?"Salvar":"Criar tarefa"});
 }
 
@@ -1030,12 +1045,29 @@ function renderTarefasV3(){
 async function abrirTarefaCompleta(id){const local=T.tarefas.find(x=>x.id===id);if(local){abrirPainelV3(local);return}
   const {data,error}=await SB.from("v_tarefas").select("*").eq("id",id).maybeSingle();if(error||!data){toast("Não foi possível abrir a etapa");return}abrirPainelV3(data)}
 /* ---------- painel de detalhe: mesmas ações da tela da tarefa (openTarefa), em split ---------- */
+/* 09/12 (Dr. Luiz): abrir uma tarefa a partir de Hoje, Processos e pastas, Agenda, Horas etc. mantém a pessoa na tela em que está.
+   O detalhe abre por cima, num painel solto preso ao <body> (o painel é position:fixed), sem trocar para Tarefas e prazos. */
+function painelDaVez(){
+  if(S.tab==="tarefas")return V3.painel||null;
+  if(!tarefasV3())return null;
+  if(!V3.fora||!V3.foraHost?.isConnected){V3.foraHost=el("div",{class:"np-tar-fora",style:"position:absolute;width:0;height:0"});document.body.append(V3.foraHost);
+    V3.fora=NPUI.painel({obra:V3.foraHost,label:"Detalhe da tarefa",onClose:()=>{if(S.tab!=="tarefas")V3.aberta=null;clearInterval(V3.tick)}})}
+  return V3.fora}
+async function abrirFora(id){
+  if(!T.ok){if(!T.carregando)carregar();for(let i=0;i<120&&!T.ok;i++)await new Promise(r=>setTimeout(r,100))}
+  let t=T.tarefas.find(x=>x.id===id);
+  if(!t){const {data}=await SB.from("v_tarefas").select("*").eq("id",id).maybeSingle();if(data){juntar([data]);t=data}}
+  if(!t){toast("Tarefa não encontrada");return}
+  /* se a tarefa foi aberta de dentro de outro detalhe (ex.: compromisso na Agenda ou em Hoje), aquele fecha antes */
+  for(const b of document.querySelectorAll(".np-painel:not([hidden]) > .np-p-h > .np-ib"))if(!V3.foraHost?.contains(b))b.click();
+  abrirPainelV3(t)}
+addEventListener("hashchange",()=>{if(V3.fora&&V3.foraHost?.isConnected&&!V3.foraHost.querySelector(".np-painel")?.hidden)V3.fora.fechar(false)});
 function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
-  if(!V3.painel){openTarefa(t);return}
+  const P=painelDaVez();if(!P){openTarefa(t);return}
   const meu=meuColab();const aberta=t.status==="aberta"||t.status==="em_andamento";V3.aberta=t.id;clearInterval(V3.tick);
   const recarregar=()=>{T.ok=false;carregar()};
   const p=NPUI.prazoTxt(t.prazo,t.hora);
-  const cliente=t.cliente_id?el("a",{href:"#clientes/"+encodeURIComponent(t.cliente_id),onclick:()=>V3.painel.fechar(false)},t.cliente_nome||t.cliente_id):"—";
+  const cliente=t.cliente_id?el("a",{href:"#clientes/"+encodeURIComponent(t.cliente_id),onclick:()=>P.fechar(false)},t.cliente_nome||t.cliente_id):"—";
   const props=NPUI.props([
     t.numero!=null?["Número",[el("b",{class:"np-tnum-g"},numT(t)),advboxN(t)?el("span",{class:"np-sem"}," · no ADVBox: #"+advboxN(t)):null]]:null,
     [fatalDe(t)?"Prazo ideal":"Prazo",t.prazo?[p.exata," ",el("span",{class:"np-marca "+(t.faixa==="atrasada"?"late":t.faixa==="hoje"?"hoje":"")},p.rel)]:"sem prazo","serif"],
@@ -1043,6 +1075,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
     ["Estado",[STATUS[t.status]||t.status,t.prioridade===1?[" · ",NPUI.marca("prioridade alta","crit")]:null]],
     t.natureza?["Natureza",[NPUI.natureza(t.natureza)," ",NPUI.natureza.nome(t.natureza)]]:null,
     ["Responsável",NPUI.quem(t.responsavel_nome)],["Cliente",cliente],["Núcleo",NUCLEOS[t.nucleo]||"—"],t.numero_cnj?["Processo",t.numero_cnj]:null,
+    T.recor?.[t.id]?["Repete",REC_FRASE[T.recor[t.id].recorrencia]+(T.recor[t.id].recorrencia_ate?" até "+fmtD(parseD(T.recor[t.id].recorrencia_ate)):"")]:null,
     ["Tempo",horasFmt(t.horas_apontadas||0)],["Aberta",[t.criado_por_nome?"por "+t.criado_por_nome+" ":"",t.created_at?"em "+fmtDT(t.created_at):""].join("")||"—"]]);
   /* cadeia do prazo (mesma consulta da V2) */
   const cadeia=t.cadeia_id?NPUI.secao("Cadeia do prazo",el("div",{class:"np-rodape",style:"padding:0"},"Carregando etapas…")):null;
@@ -1055,7 +1088,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const pend=el("section",{class:"np-sec np-tar-pend",hidden:""});
   const carregarPend=()=>SB.rpc("tarefa_publicacoes_pendentes",{p_tarefa:t.id}).then(({data,error})=>{if(error||!Array.isArray(data)||!data.length){pend.hidden=true;pend.replaceChildren();return}
     pend.hidden=false;pend.replaceChildren(el("h3",{},data.length===1?"1 publicação sem providência":data.length+" publicações sem providência"),el("p",{class:"np-nota"},aberta?"A tarefa só pode ser concluída ou cancelada depois de registrada a providência de cada uma. Ler não conta como tratar.":"Estas publicações continuam sem providência."),
-      el("ul",{class:"np-tar-pend-l"},data.map(x=>el("li",{},el("button",{type:"button",class:"lnk",title:"Abrir a publicação para tratar",onclick:()=>{V3.painel?.fechar?.(false);window.PP_PUBLICACOES?.abrirId?.(x.publicacao_id)}},[x.numero_processo||"sem número",x.data?NPUI.prazoTxt(String(x.data).slice(0,10)).curta:null,x.tipo||null].filter(Boolean).join(" · "))," ",NPUI.marca(x.lida?"lida, sem providência":"não lida",x.lida?"att":"crit")))))},()=>{});
+      el("ul",{class:"np-tar-pend-l"},data.map(x=>el("li",{},el("button",{type:"button",class:"lnk",title:"Abrir a publicação para tratar",onclick:()=>{P.fechar(false);window.PP_PUBLICACOES?.abrirId?.(x.publicacao_id)}},[x.numero_processo||"sem número",x.data?NPUI.prazoTxt(String(x.data).slice(0,10)).curta:null,x.tipo||null].filter(Boolean).join(" · "))," ",NPUI.marca(x.lida?"lida, sem providência":"não lida",x.lida?"att":"crit")))))},()=>{});
   carregarPend();window.PP_TAREFAS._pendPub=id=>{if(id===t.id)carregarPend().then(()=>{if(!pend.hidden)pend.scrollIntoView({block:"nearest"})})};
   /* Fase 4B · B3: tarefa do núcleo Acompanhamento PJ com cliente → bloco cruzado só leitura + "Abrir acompanhamento" (contrato PP_ACOMP; null sem permissão). O vínculo é só cliente+núcleo: nada é inferido sobre negociações. */
   const acomp=t.nucleo==="acompanhamento_pj"&&t.cliente_id&&window.PP_ACOMP?.bloco?window.PP_ACOMP.bloco(t.cliente_id):null;
@@ -1075,13 +1108,13 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const aviso=el("span",{class:"np-marca ok",role:"status","aria-live":"polite"});const noPe=(txt)=>{aviso.textContent=txt;aviso.animate([{opacity:0},{opacity:1}],{duration:NPUI.ms(160)});clearTimeout(noPe.t);noPe.t=setTimeout(()=>{aviso.textContent=""},4000)};
   /* cronômetro (PP_TS), Feito e Concluir — mesmas regras da V2 */
   let cron=null,ativSel=null;const cronDaTarefa=()=>cron&&cron.tarefa_id===t.id?cron:null;const trabalho=el("div",{class:"np-trab",style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap"});
-  const reabrirTela=()=>{T.ok=false;carregar().then(()=>{const n=T.tarefas.find(x=>x.id===t.id);if(n)abrirPainelV3(n,{silencioso:true});else V3.painel.fechar()})};
-  const concluir=async()=>{if(t.etapa_codigo==="analise_ato"){V3.aberta=null;V3.painel.fechar();concluirAnalise(t);return}
+  const reabrirTela=()=>{T.ok=false;carregar().then(()=>{const n=T.tarefas.find(x=>x.id===t.id);if(n)abrirPainelV3(n,{silencioso:true});else P.fechar()})};
+  const concluir=async()=>{if(t.etapa_codigo==="analise_ato"){V3.aberta=null;P.fechar();concluirAnalise(t);return}
     const txt=com.value.trim();if(!txt&&!temRegistro){com.focus();nota.textContent="Escreva no andamento o que foi feito antes de concluir.";return}
     try{if(window.PP_TS&&cronDaTarefa())await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
       await mudarStatus(t,"concluida",txt||null,[...arqCom.files]);V3.recem.set(t.id,{quando:Date.now()});
-      const li=V3.obra?.querySelector(`.np-it[data-id="${t.id}"]`);if(li)NPUI.feito(li,{texto:"feita · "+t.titulo,acao:"Reabrir",onAcao:async()=>{try{await mudarStatus(t,"aberta");V3.recem.delete(t.id);toast("Tarefa reaberta");recarregar()}catch(e){toast(e.message)}}});
-      V3.aberta=null;V3.painel.fechar();if(t.etapa_codigo==="analisar"&&t.cadeia_id)await decidirCadeia(t);if(t.etapa_codigo==="revisar"&&t.cadeia_id)await decidirRevisao(t);recarregar()}catch(e){toast(e.message)}};
+      const li=S.tab==="tarefas"?V3.obra?.querySelector(`.np-it[data-id="${t.id}"]`):null;if(li)NPUI.feito(li,{texto:"feita · "+t.titulo,acao:"Reabrir",onAcao:async()=>{try{await mudarStatus(t,"aberta");V3.recem.delete(t.id);toast("Tarefa reaberta");recarregar()}catch(e){toast(e.message)}}});
+      V3.aberta=null;P.fechar();if(t.etapa_codigo==="analisar"&&t.cadeia_id)await decidirCadeia(t);if(t.etapa_codigo==="revisar"&&t.cadeia_id)await decidirRevisao(t);recarregar()}catch(e){toast(e.message)}};
   const temOQueGravar=()=>!!(com.value.trim()||arqCom.files.length||cronDaTarefa());
   const feito=async()=>{if(!temOQueGravar()){nota.textContent="Nada a gravar: escreva um andamento, anexe um arquivo ou use o cronômetro.";com.focus();return}
     try{const txt=com.value.trim(),anexos=arqCom.files.length,tempo=!!(window.PP_TS&&cronDaTarefa());if(tempo)await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
@@ -1096,7 +1129,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   if(window.PP_TS&&aberta)window.PP_TS.cronAtual().then(c=>{cron=c;desenharTrabalho()});
   const trab=aberta&&window.PP_TS?NPUI.secao("Trabalho",trabalho):null;
   /* rodapé: Concluir · Feito · Mais ações (passar, ticket, horas, dossiê, editar/reagendar, reabrir, abrir em janela) */
-  const btnConcluir=aberta&&!readOnly()?NPUI.btn(t.prazo_fatal?"Concluir e confirmar protocolo":"Concluir",{variante:"pri",icone:"check",disabled:true,onclick:concluir}):null;if(btnConcluir)btnsConcluir.push(btnConcluir);
+  const btnConcluir=aberta&&!readOnly()?NPUI.btn("Concluir",{variante:"pri",icone:"check",disabled:true,onclick:concluir}):null;if(btnConcluir)btnsConcluir.push(btnConcluir);
   const btnFeito=aberta&&!readOnly()?NPUI.btn("Feito",{title:"Grava o tempo do cronômetro e/ou o andamento sem concluir a tarefa",disabled:true,onclick:feito}):null;
   const liberarFeito=()=>{if(!btnFeito)return;const ok=temOQueGravar();btnFeito.disabled=!ok;btnFeito.title=ok?"Grava "+[cronDaTarefa()?"o tempo do cronômetro":null,com.value.trim()?"o andamento":arqCom.files.length?"o anexo":null].filter(Boolean).join(" e ")+" sem concluir a tarefa":"Escreva um andamento, anexe um arquivo ou ligue o cronômetro para gravar"};
   com.addEventListener("input",liberarFeito);arqCom.addEventListener("change",liberarFeito);
@@ -1111,7 +1144,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   ].filter(Boolean),{label:"Mais ações",alinhar:"dir"})});mais.setAttribute("aria-haspopup","menu");mais.setAttribute("aria-expanded","false");
   const pe=[btnConcluir,btnFeito,el("span",{class:"sp"}),aviso,mais];
   const trilha=[el("span",{},t.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},NUCLEOS[t.nucleo]||"—")];
-  V3.painel.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,pend,cadeia,acomp,desc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
+  P.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,pend,cadeia,acomp,desc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
   historico(t.id,hist);
 }
 document.head.append(el("style",{},`html.np-casca-v3 .np-ta{flex:1;min-width:0;border:1px solid var(--np-ctrl);border-radius:var(--np-r);background:var(--np-surface);color:var(--np-text);font:400 var(--np-fs-2)/1.45 var(--np-ui);padding:8px 10px;resize:vertical}html.np-casca-v3 .np-ib.on{color:var(--np-ink);background:var(--np-sel)}`));
@@ -1121,7 +1154,7 @@ document.head.append(el("style",{},`html.np-casca-v3 .np-ta{flex:1;min-width:0;b
   vt.hidden=S.tab!=="tarefas";vh.hidden=S.tab!=="horas";
   if(S.tab==="tarefas")renderTarefas();if(S.tab==="horas"&&!window.PP_TS)renderHoras();}}
 {const _h=window.aplicarHash;window.aplicarHash=function(){const h=(location.hash||"").slice(1);const m=/^tarefas\/([0-9a-f-]{36})$/i.exec(h);if(m){T.abrir=m[1];if(!T.ok)garantir()}return _h.apply(this,arguments)}}
-window.PP_TAREFAS={concluirAnalise,minhasHoje:()=>{const m=meuColab();return T.ok&&m?T.tarefas.filter(t=>t.responsavel_id===m.id&&(t.status==="aberta"||t.status==="em_andamento")&&t.faixa==="hoje").length:null},lista:()=>T.tarefas,concluirComNota,filtro:(f)=>{T.respIni=true;T.f={status:"abertas",resp:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,...f};render()},filtroAtual:()=>({...T.f}),abrir:id=>{T.abrir=id;S.tab="tarefas";try{localStorage.setItem("pp-tab","tarefas")}catch(_){}if(T.ok)render();else garantir()},nova:(t={})=>{if(!T.ok){garantir();setTimeout(()=>openTarefaForm(t),600);return}openTarefaForm(t)},
+window.PP_TAREFAS={tipos:()=>ttTipos(),fasesTipos:FASES_TT,concluirAnalise,minhasHoje:()=>{const m=meuColab();return T.ok&&m?T.tarefas.filter(t=>t.responsavel_id===m.id&&(t.status==="aberta"||t.status==="em_andamento")&&t.faixa==="hoje").length:null},lista:()=>T.tarefas,concluirComNota,filtro:(f)=>{T.respIni=true;T.f={status:"abertas",resp:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,...f};render()},filtroAtual:()=>({...T.f}),abrir:id=>{if(tarefasV3()&&S.tab!=="tarefas"){abrirFora(id);return}T.abrir=id;S.tab="tarefas";try{localStorage.setItem("pp-tab","tarefas")}catch(_){}if(T.ok)render();else garantir()},nova:(t={})=>{if(!T.ok){garantir();setTimeout(()=>openTarefaForm(t),600);return}openTarefaForm(t)},
   /* ---- contrato público (Fase 4B) ---- */
   estado:()=>({carregado:T.ok,carregando:!!T.carregando,erro:T.erro||null,vazio:T.ok&&!T.tarefas.length}),
   // null = ainda não carregado; [] = carregado e vazio. Filtra só por campos existentes (cliente_id, nucleo, status); nenhuma relação inferida.

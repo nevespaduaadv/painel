@@ -2199,3 +2199,10 @@ html.np-casca-v3 .np-tf-l.c4{grid-template-columns:1.25fr 1fr 1fr .8fr}html.np-c
 .ag-part-c:disabled{opacity:.55;cursor:default}
 .ag-part+.note{margin-top:6px}
 @media (pointer:coarse){.ag-part-c{min-height:44px;padding:9px 14px}}
+/* 09/12: relógio (cronômetro) na barra superior */
+.np-relogio-w{display:inline-flex;align-items:center;gap:6px}
+.np-relogio-t{font:600 12px/1 var(--np-sans,inherit);font-variant-numeric:tabular-nums;color:var(--np-info,var(--fg));white-space:nowrap}
+.np-relogio-t[hidden]{display:none}
+.ntf-btn.np-rel-on,.ntf-btn.np-rel-on:hover{color:var(--np-info,var(--fg))}
+/* celular: a barra não comporta mais um ícone sem cortar o título; o relógio só aparece enquanto o cronômetro está rodando (para parar) */
+@media (max-width:600px){.np-relogio-w{display:none}.np-relogio-w:has(.np-rel-on){display:inline-flex}.np-relogio-t{display:none}}
