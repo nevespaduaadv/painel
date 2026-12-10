@@ -181,9 +181,13 @@
   }
 
   // ---------- pastas do cliente (card no topo da sub-aba Processos do cliente) ----------
-  async function pastasDoCliente(cid, forcar) {
-    if (!forcar && PA.porCliente[cid]) return PA.porCliente[cid];
-    const { data } = await SB.from("v_pastas").select("*").eq("cliente_id", cid).order("numero", { ascending: false }); PA.porCliente[cid] = data || []; return PA.porCliente[cid];
+  /* 10/12: um pedido por cliente de cada vez — antes cada redesenho da ficha, enquanto a resposta não chegava, pedia de novo (e redesenhava de novo) */
+  const PED_CLI = new Map();
+  function pastasDoCliente(cid, forcar) {
+    if (!forcar && PA.porCliente[cid]) return Promise.resolve(PA.porCliente[cid]);
+    if (PED_CLI.has(cid)) return PED_CLI.get(cid);
+    const pr = (async () => { await null; try { const { data } = await SB.from("v_pastas").select("*").eq("cliente_id", cid).order("numero", { ascending: false }); PA.porCliente[cid] = data || []; return PA.porCliente[cid]; } finally { PED_CLI.delete(cid); } })();
+    PED_CLI.set(cid, pr); return pr;
   }
   function modalAbrirPasta(c) {
     const titulo = inp("text", "", { placeholder: "Ex.: Itaú — negociação do capital de giro" }), tipo = sel({ extrajudicial: "Extrajudicial (negociação / gestão de passivos)", consultivo: "Consultivo" }, "extrajudicial"), descr = inp("text", "", { placeholder: "Opcional" });
@@ -208,7 +212,7 @@
   }
   function cardPastasCliente(c) {
     const box = el("div", { class: "card", style: "padding:12px 14px;display:flex;flex-direction:column;gap:6px" });
-    const ps = PA.porCliente[c.id]; if (!ps) { pastasDoCliente(c.id).then(() => render()); box.append(el("div", { class: "section-h" }, el("h3", { style: "margin:0;font-size:15px" }, "Pastas"), el("span", { class: "note" }, "carregando…"))); return box; }
+    const ps = PA.porCliente[c.id]; if (!ps) { if (!PED_CLI.has(c.id)) pastasDoCliente(c.id).then(() => render()); box.append(el("div", { class: "section-h" }, el("h3", { style: "margin:0;font-size:15px" }, "Pastas"), el("span", { class: "note" }, "carregando…"))); return box; }
     box.append(el("div", { class: "section-h" }, el("div", {}, el("div", { class: "eyebrow" }, "Arquivo"), el("h3", { style: "margin:0;font-size:15px" }, `Pastas do cliente (${ps.length})`)), el("div", { class: "actions edit-only" }, el("button", { class: "btn sm", onclick: () => modalAbrirPasta(c) }, "+ Abrir pasta sem processo"))));
     if (!ps.length) box.append(el("div", { class: "note" }, "Nenhuma pasta ainda. Processos cadastrados abrem a pasta sozinhos; para um caso só extrajudicial ou consultivo, abra a pasta aqui."));
     else box.append(el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Pasta"), el("th", {}, "Título"), el("th", {}, "Tipo"), el("th", {}, "Conteúdo"), el("th", {}, "Status"), el("th", {}, ""))),

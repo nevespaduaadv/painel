@@ -19,7 +19,7 @@ async function carregar(){
       SB.from("tarefas").select("id,titulo,status,prazo,responsavel_id").like("titulo","Revisão do inventário — %").in("status",["aberta","em_andamento"]).order("created_at",{ascending:false}).limit(1).maybeSingle()]);
     if(it.error)throw it.error;I.itens=it.data||[];I.movs=mv.data||[];I.colab=co.data||[];I.cfg=cf.data?.dados||{revisao_frequencia:"trimestral"};I.revisao=rv.data||null;
     if(I.revisao){const ciclo=I.revisao.titulo.replace("Revisão do inventário — ","");const r=await SB.from("inventario_revisoes").select("*").eq("ciclo",ciclo);I.revItens=r.data||[]}else I.revItens=[];
-    I.ok=true}
+    I.ok=true;I.jaCarregou=true}
   catch(e){console.warn("inventario",e);toast("Não foi possível carregar o inventário")}finally{I.carregando=false}
   if(S.tab==="inventario")render();
 }
@@ -101,7 +101,7 @@ const nomeIt=it=>[TIPOS[it.tipo]||it.tipo,it.marca,it.modelo].filter(Boolean).jo
 const dataBR=d=>new Date(String(d).length<=10?d+"T12:00:00":d).toLocaleDateString("pt-BR");
 function invV3(v){
   v.classList.add("np-v3");v.replaceChildren();Z.painel=null;const re=()=>render();
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(6));return}
+  if(!garantir()&&!I.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(6));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   const ativos=I.itens.filter(i=>i.ativo),vivos=ativos.filter(i=>i.situacao!=="baixado"),feitos=new Map(I.revItens.map(r=>[r.item_id,r])),faltam=I.revisao?vivos.filter(i=>!feitos.has(i.id)):[];
   let t=null;const q=el("input",{type:"search",class:"np-busca-inline",placeholder:"Buscar patrimônio, tipo, marca, série…",value:I.q||"","aria-label":"Buscar no inventário",oninput:ev=>{I.q=ev.target.value;clearTimeout(t);t=setTimeout(()=>{re();const x=$("#view-inventario .np-busca-inline");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300)}});
   const nS=k=>ativos.filter(i=>i.situacao===k).length;

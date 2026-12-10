@@ -262,7 +262,17 @@ html = html.replace('<script>', `<div class="login" id="login">
 /* ---------- Runtime Supabase: mesma interface do banco do protótipo (doc/collection/onSnapshot) ---------- */
 /* 29/11: link do e-mail (convite ou nova senha). Lido antes do Supabase limpar o endereço: depois de entrar, a pessoa cria a senha. */
 const NP_LINK=(()=>{try{const h=new URLSearchParams(location.hash.replace(/^#/,""));if(h.get("error_code")||h.get("error"))return {erro:h.get("error_code")||h.get("error")};const t=h.get("access_token")&&h.get("type");return t?{tipo:t}:null}catch(_){return null}})();
-const SB = window.supabase.createClient(${JSON.stringify(SUPABASE_URL)}, ${JSON.stringify(SUPABASE_KEY)});
+/* 10/12 (fluidez): conta as consultas de LEITURA em curso (REST GET/HEAD e rpc), do pedido até a resposta ser lida. O redesenho da
+   tela usa esse número para juntar numa passada os redesenhos pedidos por consultas que terminam quase juntas ("juntar passadas",
+   em casca.js). Nenhuma consulta é alterada, atrasada ou repetida: só se conta quando começa e quando termina. */
+const NP_REDE={n:0,aoMudar:null};
+const npFetch=(u,o)=>{let conta=false,cabeca=false;try{const url=typeof u==="string"?u:(u&&u.url)||"";const m=String((o&&o.method)||(u&&u.method)||"GET").toUpperCase();cabeca=m==="HEAD";conta=url.includes("/rest/v1/")&&(m==="GET"||cabeca||url.includes("/rest/v1/rpc/"))}catch(_){}
+  if(!conta)return fetch(u,o);
+  NP_REDE.n++;let feito=false;const fim=()=>{if(feito)return;feito=true;NP_REDE.n=Math.max(0,NP_REDE.n-1);try{NP_REDE.aoMudar&&NP_REDE.aoMudar()}catch(_){}};
+  return fetch(u,o).then(r=>{if(cabeca){fim();return r}
+    try{for(const k of ["text","json","blob","arrayBuffer"]){const f=r[k].bind(r);r[k]=()=>f().then(x=>{fim();return x},e=>{fim();throw e})}}catch(_){fim()}
+    setTimeout(fim,8000);return r},e=>{fim();throw e})};
+const SB = window.supabase.createClient(${JSON.stringify(SUPABASE_URL)}, ${JSON.stringify(SUPABASE_KEY)}, {global:{fetch:npFetch}});
 /* A API devolve no máximo 1000 linhas por chamada. npTodas percorre as páginas até o fim; "montar" devolve a consulta já ordenada
    (a ordenação precisa ser estável: termine com um desempate único, em geral .order("id")). */
 window.npTodas=async(montar)=>{const out=[];for(let i=0;i<100;i++){const {data,error}=await montar().range(i*1000,i*1000+999);if(error)return {data:null,error};out.push(...(data||[]));if((data||[]).length<1000)break}return {data:out,error:null}};

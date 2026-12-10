@@ -76,7 +76,7 @@ jobs:
         run: NODE_PATH="$(npm root -g)" node docs/qa/marketing-producao-lab.cjs "$RUNNER_TEMP/casca-lab/marketing-producao"
       - name: Abertura do sistema (tela de abertura, nova tentativa, perfil sem resposta)
         run: NODE_PATH="$(npm root -g)" node docs/qa/abertura-lab.cjs "$RUNNER_TEMP/casca-lab/abertura"
-      - name: Fluidez (Processos e pastas, Hoje, Publicações e Tarefas — passadas, endereço, transição, título)
+      - name: Fluidez (todas as telas — passadas, endereço, transição, título)
         run: NODE_PATH="$(npm root -g)" node docs/qa/fluidez-lab.cjs "$RUNNER_TEMP/casca-lab/fluidez"
       - name: Guardar relatório e capturas do laboratório
         if: always()

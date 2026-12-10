@@ -37,8 +37,8 @@ async function carregar(){
     // situação das pautas já enviadas (uma consulta só, pelos ids)
     const ids=[...new Set(P.lista.map(x=>x.pauta_id).filter(Boolean))];P.pautas=new Map();
     if(ids.length){const r=await SB.from("pautas").select("id,status,data_prevista").in("id",ids);for(const p of r.data||[])P.pautas.set(p.id,p)}
-    P.ok=true}
-  catch(e){P.erro=String(e?.message||e);P.ok=true;P.lista=[]}
+    P.ok=true;P.jaCarregou=true}
+  catch(e){P.erro=String(e?.message||e);P.ok=true;P.jaCarregou=true;P.lista=[]}
   finally{P.carregando=false}
   if(S.tab==="mkt-producao")render();
 }
@@ -174,7 +174,7 @@ function renderArquivados(v){
 }
 function renderProducao(){
   const v=$("#view-mkt-producao");v.replaceChildren();v.classList.add("np-v3","np-mp");
-  if(!garantir()){v.append(NPUI.carregando(6));return}
+  if(!garantir()&&!P.jaCarregou){v.append(NPUI.carregando(6));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   if(P.erro){v.append(P.semTabela?NPUI.vazio({titulo:"Produção de conteúdo ainda não ativada",texto:"Falta criar a estrutura no banco (migração 0122). Assim que ela for aplicada, o quadro aparece aqui."}):NPUI.faixaErro({texto:"Não foi possível carregar o quadro.",onAcao:()=>{P.ok=false;render()}}));return}
   if(P.verArq){renderArquivados(v);return}
   const n=k=>P.lista.filter(c=>colDe(c)===k).length;const atras=P.lista.filter(atrasado).length;const naPauta=P.lista.filter(c=>c.pauta_id).length;

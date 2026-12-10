@@ -21,7 +21,7 @@ const pill=st=>el("span",{class:"pill",style:`background:${COR[st]}1a;color:${CO
 
 async function carregar(){
   if(M.carregando)return;M.carregando=true;
-  try{const [p,c,q]=await Promise.all([SB.from("v_pautas").select("*").order("data_prevista",{ascending:true,nullsFirst:false}).order("ordem"),SB.from("colaboradores").select("id,perfil_id,nome,nucleo,ativo").order("nome"),SB.from("v_marketing_pedidos").select("*").order("created_at",{ascending:false}).limit(50)]);if(p.error)throw p.error;M.lista=p.data||[];M.colab=c.data||[];M.pedidos=q.data||[];M.ok=true}
+  try{const [p,c,q]=await Promise.all([SB.from("v_pautas").select("*").order("data_prevista",{ascending:true,nullsFirst:false}).order("ordem"),SB.from("colaboradores").select("id,perfil_id,nome,nucleo,ativo").order("nome"),SB.from("v_marketing_pedidos").select("*").order("created_at",{ascending:false}).limit(50)]);if(p.error)throw p.error;M.lista=p.data||[];M.colab=c.data||[];M.pedidos=q.data||[];M.ok=true;M.jaCarregou=true}
   catch(e){console.warn("marketing",e);toast("Não foi possível carregar as pautas")}
   finally{M.carregando=false}
   render();
@@ -401,7 +401,7 @@ function renderRoboV3(){
 }
 function renderMarketingV3(){
   const v=$("#view-marketing");v.replaceChildren();v.classList.add("np-v3");M3.obra=null;M3.painel=null;
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&!M.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   const ativas=M.lista.filter(p=>p.status!=="cancelado");
   const nAprov=ativas.filter(p=>p.status==="em_aprovacao").length;
   const nAtr=ativas.filter(p=>p.atrasada).length;
