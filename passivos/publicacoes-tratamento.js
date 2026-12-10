@@ -63,9 +63,13 @@
             el("span", { class: "q" }, (ab ? x.responsavel_nome : (x.concluida_por_nome || x.responsavel_nome)) || "sem responsável"))); };
       const linhaN = (n) => { const txt = el("p", {}, String(n.texto || "").trim()); const li = el("div", { class: "np-tp-h-n" }, el("span", { class: "d" }, dmaTs(n.quando) + (n.autor ? " · " + n.autor : "")), txt); txt.onclick = () => li.classList.toggle("ab"); txt.title = "Clique para ver o texto inteiro"; return li; };
       const LT = 3, LN = 3; const tVis = histTudo ? [...abertas, ...concl] : [...abertas, ...concl.slice(0, LT)], nVis = histTudo ? h.notas : h.notas.slice(0, LN); const resto = (h.tarefas.length - tVis.length) + (h.notas.length - nVis.length);
+      /* 10/12 (pedido da equipe): as concluídas não ficam mais emendadas no fim da lista das abertas. Cada grupo tem o seu quadro, com título
+         e contagem: primeiro o que já foi feito (as mais recentes), depois o que está em aberto, depois as anotações. */
+      const cVis = histTudo ? concl : concl.slice(0, LT); const quadro = (cls, titulo, linhas) => linhas.length ? el("div", { class: "np-tp-h-q " + cls }, el("div", { class: "np-tp-h-r" }, titulo), ...linhas) : null;
       const corpo = el("div", { class: "np-tp-h-c" },
-        h.tarefas.length ? el("div", { class: "np-tp-h-r" }, "Prazos e tarefas") : null, ...tVis.map(linhaT),
-        h.notas.length ? el("div", { class: "np-tp-h-r" }, "Anotações da equipe") : null, ...nVis.map(linhaN),
+        quadro("feitas", cVis.length < concl.length ? `Concluídas · ${cVis.length} mais recentes de ${concl.length}` : `Concluídas · ${concl.length}`, cVis.map(linhaT)),
+        quadro("abertas", `Em aberto · ${abertas.length}`, abertas.map(linhaT)),
+        quadro("notas", nVis.length < h.notas.length ? `Anotações da equipe · ${nVis.length} mais recentes de ${h.notas.length}` : `Anotações da equipe · ${h.notas.length}`, nVis.map(linhaN)),
         el("div", { class: "np-tp-h-f" }, resto > 0 || histTudo ? el("button", { type: "button", class: "lnk", onclick: () => { histTudo = !histTudo; histDesenha(); } }, histTudo ? "Mostrar menos" : `Mostrar tudo (mais ${resto})`) : null,
           el("a", { class: "lnk", href: "#processos/" + histPid, target: "_blank", rel: "noopener" }, "↗ abrir o processo")));
       histBox.replaceChildren(cab, corpo); };
@@ -482,9 +486,12 @@ function historicoProcesso(pid, { tarefaAtual = null, aoAbrir = null } = {}) {
           el("span", { class: "q" }, (ab ? x.responsavel_nome : (x.concluida_por_nome || x.responsavel_nome)) || "sem responsável"))); };
     const linhaN = (n) => { const txt = el("p", {}, String(n.texto || "").trim()); const li = el("div", { class: "np-tp-h-n" }, el("span", { class: "d" }, dmaTs(n.quando) + (n.autor ? " · " + n.autor : "")), txt); txt.onclick = () => li.classList.toggle("ab"); txt.title = "Clique para ver o texto inteiro"; return li; };
     const LT = 5, LN = 3; const tVis = tudo ? [...abertas, ...concl] : [...abertas, ...concl.slice(0, LT)], nVis = tudo ? h.notas : h.notas.slice(0, LN); const resto = (h.tarefas.length - tVis.length) + (h.notas.length - nVis.length);
+    /* 10/12: mesmos quadros do histórico da tela Tratar publicação (concluídas, em aberto, anotações) */
+    const cVis = tudo ? concl : concl.slice(0, LT); const quadro = (cls, titulo, linhas) => linhas.length ? el("div", { class: "np-tp-h-q " + cls }, el("div", { class: "np-tp-h-r" }, titulo), ...linhas) : null;
     box.replaceChildren(cab, el("div", { class: "np-tp-h-c" },
-      h.tarefas.length ? el("div", { class: "np-tp-h-r" }, "Prazos e tarefas") : null, ...tVis.map(linhaT),
-      h.notas.length ? el("div", { class: "np-tp-h-r" }, "Anotações da equipe") : null, ...nVis.map(linhaN),
+      quadro("feitas", cVis.length < concl.length ? `Concluídas · ${cVis.length} mais recentes de ${concl.length}` : `Concluídas · ${concl.length}`, cVis.map(linhaT)),
+      quadro("abertas", `Em aberto · ${abertas.length}`, abertas.map(linhaT)),
+      quadro("notas", nVis.length < h.notas.length ? `Anotações da equipe · ${nVis.length} mais recentes de ${h.notas.length}` : `Anotações da equipe · ${h.notas.length}`, nVis.map(linhaN)),
       el("div", { class: "np-tp-h-f" }, resto > 0 || tudo ? el("button", { type: "button", class: "lnk", onclick: () => { tudo = !tudo; desenha(); } }, tudo ? "Mostrar menos" : `Mostrar tudo (mais ${resto})`) : null,
         el("a", { class: "lnk", href: "#processos/" + pid, target: "_blank", rel: "noopener" }, "↗ abrir o processo")))); };
   box.replaceChildren(el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, "carregando…")));
