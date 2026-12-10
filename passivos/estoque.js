@@ -12,7 +12,7 @@ const n=v=>(+v||0).toLocaleString("pt-BR",{maximumFractionDigits:2});
 async function carregar(){
   if(E.carregando)return;E.carregando=true;
   try{const [p,m]=await Promise.all([SB.from("v_estoque").select("*").order("nome"),SB.from("v_estoque_movimentos").select("*").order("criado_em",{ascending:false}).limit(300)]);
-    if(p.error)throw p.error;E.lista=p.data||[];E.movs=m.data||[];E.ok=true}
+    if(p.error)throw p.error;E.lista=p.data||[];E.movs=m.data||[];E.ok=true;E.jaCarregou=true}
   catch(e){console.warn("estoque",e);toast("Não foi possível carregar o estoque")}finally{E.carregando=false}
   if(S.tab==="estoque")render();
 }
@@ -78,7 +78,7 @@ const TIPO_M={entrada:["entrada","ok"],retirada:["retirada",""],ajuste:["ajuste 
 const norm3=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 function estV3(v){
   v.classList.add("np-v3");v.replaceChildren();Z.painel=null;const re=()=>render();
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(6));return}
+  if(!garantir()&&!E.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(6));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   const ativos=E.lista.filter(p=>p.ativo),abaixo=ativos.filter(p=>p.abaixo_minimo),zer=ativos.filter(p=>p.zerado),tar=ativos.filter(p=>p.tarefa_status&&p.tarefa_status!=="concluida"),comprar=ativos.filter(p=>p.compra_sugerida>0&&(p.abaixo_minimo||p.tarefa_status));
   let t=null;const q=el("input",{type:"search",class:"np-busca-inline",placeholder:"Buscar produto…",value:E.q||"","aria-label":"Buscar produto no estoque",oninput:ev=>{E.q=ev.target.value;clearTimeout(t);t=setTimeout(()=>{re();const x=$("#view-estoque .np-busca-inline");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},300)}});
   v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:zer.length,label:"sem estoque",tom:zer.length?"crit":"zero"},{n:abaixo.length,label:abaixo.length===1?"abaixo do mínimo":"abaixo do mínimo",tom:abaixo.length?"att":"zero"},{n:tar.length,label:tar.length===1?"reposição aberta":"reposições abertas"},{n:comprar.length,label:comprar.length===1?"produto a comprar":"produtos a comprar"}]),direita:[q,NPUI.btn("Novo produto",{variante:"pri",onclick:()=>openProduto({})})]}));

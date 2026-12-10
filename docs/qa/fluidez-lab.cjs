@@ -189,7 +189,7 @@ const completa = (pg) => pg.waitForFunction((V) => document.querySelectorAll(V +
       await irTela(pg, 'clientes'); await pg.waitForTimeout(300); await zerar(pg); await irTela(pg, 'painel'); await pg.waitForTimeout(500); const l3 = await lerLog(pg);
       if (l3.length === 1 && l3[0].entra && !l3[0].esq) ok('voltar a Hoje: uma passada, já com o conteúdo, com a transição de entrada'); else falha('segunda visita: ' + JSON.stringify(l3));
       await irTela(pg, 'agenda'); await pg.waitForTimeout(500); const ag = await pg.evaluate(() => ({ entra: !!document.querySelector('#view-agenda > .np-entra'), tit: document.title }));
-      if (!ag.entra && /^Agenda · /.test(ag.tit)) ok('tela fora da lista (Agenda): sem transição por enquanto; o título da aba acompanha ("' + ag.tit.split(' — ')[0] + '")'); else falha('agenda: ' + JSON.stringify(ag));
+      if (ag.entra && /^Agenda · /.test(ag.tit)) ok('as demais telas também entram com a transição (Agenda), e o título da aba acompanha ("' + ag.tit.split(' — ')[0] + '")'); else falha('agenda: ' + JSON.stringify(ag));
       if (!escritas.filter((x) => !/lembretes/.test(x)).length) ok('nenhuma gravação'); else falha('escritas: ' + JSON.stringify(escritas.slice(0, 3)));
       await r.ctx.close(); }
     { const r = await H.contexto(b, { hash: '#clientes' }); const { pg } = r; const ped = {}; let falhar = true; await atrasar(r, (t) => (t === 'v_prazos' && falhar ? 'erro' : LAT[t]), ped); await observar(pg, '#view-painel'); await zerar(pg);
@@ -265,6 +265,36 @@ const completa = (pg) => pg.waitForFunction((V) => document.querySelectorAll(V +
       if (rm && (rm.nome === 'none' || rm.dur <= 0.001)) ok('com "reduzir movimento" ligado, a tela aparece sem animação'); else falha('movimento reduzido: ' + JSON.stringify(rm));
       await r.ctx.close(); }
     srvT.close && srvT.close(); }
+
+  // ========== 10. Demais telas: passadas juntas ==========
+  rel.push('10. Demais telas — os redesenhos pedidos por consultas que terminam quase juntas viram uma passada só');
+  { const I2 = cabeca('integracoes', 'servir,contexto'); const srvI = await I2.servir();
+    const lat = (t) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 997; return 120 + (h % 7) * 50; };   /* 120 a 420 ms, sempre o mesmo para cada tabela */
+    const passadas = (pg, sel) => pg.evaluate((sel) => { window.__ps?.mo.disconnect(); const log = []; const t0 = performance.now(); const mo = new MutationObserver((ms) => { if (ms.some((m) => [...m.addedNodes].some((x) => x.nodeType === 1 && !x.classList.contains('hub-tabs')))) log.push(Math.round(performance.now() - t0)); }); mo.observe(document.querySelector(sel), { childList: true }); window.__ps = { log, mo }; }, sel);
+    const lerP = (pg) => pg.evaluate(() => window.__ps.log);
+    const visita = async (pg, sel, hash, espera = 1800) => { await passadas(pg, sel); await pg.evaluate((h) => { location.hash = h; }, hash); await pg.waitForTimeout(espera); return lerP(pg); };
+    { const r = await I2.contexto(b, { hash: '#clientes' }); const { pg, erros } = r; await atrasar(r, (t) => lat(t)); await pg.waitForTimeout(1500);
+      const c1 = await visita(pg, '#main', '#clientes/c1'); const tit = await pg.evaluate(() => document.title); const entra = await pg.evaluate(() => document.querySelector('#view-clientes > #main')?.classList.contains('np-entra'));
+      rel.push(`        medição: abrir um cliente = ${c1.length} passada(s) aos ${c1.join(' e ')} ms; Negociações e Base de conhecimento medidas abaixo`);
+      if (c1.length === 2 && c1[0] < 150) ok('abrir um cliente: 2 passadas (na hora e quando tudo chegou); antes eram 4, uma por consulta'); else falha('passadas do cliente: ' + JSON.stringify(c1));
+      if (/^Empresa Alfa Ltda · Carteira — Neves Pádua Advocacia$/.test(tit) && entra) ok('cliente aberto: transição de entrada e título da aba com o nome do cliente ("' + tit.split(' — ')[0] + '")'); else falha('título/transição do cliente: ' + JSON.stringify([tit, entra]));
+      const cp = await visita(pg, '#main', '#clientes/c2/processos'); if (cp.length === 2) ok('aba Processos de outro cliente: 2 passadas (antes 4, com consultas repetidas das pastas)'); else falha('processos do cliente: ' + JSON.stringify(cp));
+      const ng = await visita(pg, '#view-negociacoes', '#negociacoes'); if (ng.length === 2) ok('Negociações: 2 passadas (antes 3)'); else falha('negociações: ' + JSON.stringify(ng));
+      const kb = await visita(pg, '#view-conhecimento', '#conhecimento'); if (kb.length === 2) ok('Base de conhecimento: 2 passadas (antes 3)'); else falha('conhecimento: ' + JSON.stringify(kb));
+      /* um clique no meio da espera é atendido na hora; um redesenho pedido por consulta espera */
+      await pg.evaluate(() => { location.hash = '#clientes'; }); await pg.waitForTimeout(600); await passadas(pg, '#view-agenda');
+      const g = await pg.evaluate(async () => { location.hash = '#agenda'; await new Promise((f) => setTimeout(f, 60)); const n0 = window.__ps.log.length; const est = window.NP_JUNTAR.estado();
+        render(); const semClique = window.__ps.log.length; await new Promise((f) => setTimeout(f, 0));
+        const bt = document.createElement('button'); bt.onclick = () => render(); document.body.append(bt); bt.click(); bt.remove(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0)); const comClique = window.__ps.log.length; return { n0, est, semClique, comClique }; });
+      if (g.est.aberta && g.est.rede > 0 && g.comClique > g.n0) ok('durante a espera, o redesenho pedido por um clique acontece na hora (a tela nunca fica surda ao que a pessoa faz)'); else falha('clique durante a espera: ' + JSON.stringify(g));
+      await pg.waitForTimeout(1500);
+      /* desligado: volta ao comportamento anterior */
+      await pg.evaluate(() => { localStorage.setItem('np-junta', '0'); location.hash = '#clientes'; }); await pg.waitForTimeout(600);
+      const c3 = await visita(pg, '#main', '#clientes/c3'); await pg.evaluate(() => localStorage.removeItem('np-junta'));
+      if (c3.length >= 3) ok(`com a chave "np-junta" = 0 neste navegador, volta a desenhar a cada consulta (${c3.length} passadas): serve para desligar se for preciso`); else falha('chave de desligar: ' + JSON.stringify(c3));
+      const errosJs = erros.filter((e) => !/realtime|websocket|ERR_FAILED|net::|marked|jsdelivr/i.test(e)); if (!errosJs.length) ok('nenhum erro de script'); else falha('erros: ' + JSON.stringify(errosJs.slice(0, 3)));
+      await r.ctx.close(); }
+    srvI.close && srvI.close(); }
 
   await b.close();
   const txt = rel.join('\n') + '\n\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);

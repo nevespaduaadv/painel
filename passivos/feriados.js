@@ -9,7 +9,7 @@ const UFS=["","AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","
 const fmtBR=s=>s?new Date(s+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"}):"—";
 async function carregar(){
   if(F.carregando)return;F.carregando=true;
-  try{const [f,s]=await Promise.all([SB.from("feriados").select("*").order("data"),SB.from("suspensoes_prazo").select("*").order("inicio")]);if(f.error)throw f.error;F.feriados=f.data||[];F.susp=s.data||[];F.ok=true}
+  try{const [f,s]=await Promise.all([SB.from("feriados").select("*").order("data"),SB.from("suspensoes_prazo").select("*").order("inicio")]);if(f.error)throw f.error;F.feriados=f.data||[];F.susp=s.data||[];F.ok=true;F.jaCarregou=true}
   catch(e){console.warn("feriados",e);toast("Não foi possível carregar os feriados")}
   finally{F.carregando=false}
   if(S.tab==="feriados")render();
@@ -82,7 +82,7 @@ function renderFeriadosV3(v){
     ].filter(Boolean)
   }));
 
-  if(!garantir()){v.append(NPUI.carregando(5));return}
+  if(!garantir()&&!F.jaCarregou){v.append(NPUI.carregando(5));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
 
   if(F.tab==="feriados"){
     if(!listaF.length){

@@ -70,7 +70,7 @@ function calcular(e){
 /* ---------- dados ---------- */
 async function carregar(){
   if(U.carregando)return;U.carregando=true;
-  try{const [a,e]=await Promise.all([SB.from("v_planos_superendividamento").select("*").order("updated_at",{ascending:false}),SB.from("escritorio").select("dados").eq("id","escritorio").maybeSingle()]);if(a.error)throw a.error;U.lista=a.data||[];U.escritorio=e.data?.dados||{};U.ok=true}
+  try{const [a,e]=await Promise.all([SB.from("v_planos_superendividamento").select("*").order("updated_at",{ascending:false}),SB.from("escritorio").select("dados").eq("id","escritorio").maybeSingle()]);if(a.error)throw a.error;U.lista=a.data||[];U.escritorio=e.data?.dados||{};U.ok=true;U.jaCarregou=true}
   catch(err){console.warn("superendividamento",err);toast("Não foi possível carregar os planos")}
   finally{U.carregando=false}
   if(S.tab==="superendividamento")render();
@@ -122,7 +122,7 @@ function renderSE(){
       ]),
       direita:[NPUI.btn("+ Novo plano",{variante:"pri",onclick:novoPlano})]
     }));
-    if(!garantir()){v.append(NPUI.carregando(5));return}
+    if(!garantir()&&!U.jaCarregou){v.append(NPUI.carregando(5));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
     if(!U.lista.length){
       v.append(NPUI.vazio({titulo:"Nenhum plano cadastrado",texto:"Clique em “+ Novo plano” para calcular a capacidade de pagamento e gerar relatório, parecer e petição."}));
     }else{

@@ -29,7 +29,7 @@ async function carregar(){
       pag(SB.from("v_cobrancas").select(COLS).in("status",["paga","estornada","cancelada"]).gte("vencimento",desde).order("vencimento",{ascending:false}).order("id")),
       SB.from("v_financeiro_mes").select("*").eq("mes",mesAtual()).maybeSingle(),
       SB.from("asaas_sincronizacoes").select("*").order("id",{ascending:false}).limit(1).maybeSingle(),SB.from("escritorio").select("dados").eq("id","financeiro").maybeSingle()]);
-    F.rows=[...ab,...pg];F.mes=m.data?[m.data]:[];F.sinc=s.data||null;F.cfg=e.data?.dados||{};F.ok=true;F.erro=null;
+    F.rows=[...ab,...pg];F.mes=m.data?[m.data]:[];F.sinc=s.data||null;F.cfg=e.data?.dados||{};F.ok=true;F.jaCarregou=true;F.erro=null;
   }catch(e){console.warn("financeiro",e);F.erro=e;toast("Não foi possível carregar o financeiro")}
   finally{F.carregando=false}
   render();
@@ -179,7 +179,7 @@ function filtrosC(){
 }
 function renderFinV3(v){
   V3.painel=null;
-  if(!garantir()){if(F.erro&&!F.carregando){v.append(NPUI.faixaErro({texto:"Não foi possível carregar as cobranças. Confira a conexão.",onAcao:()=>{F.erro=null;invalidar();render()}}));return}v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&(F.erro||!F.jaCarregou)){if(F.erro&&!F.carregando){v.append(NPUI.faixaErro({texto:"Não foi possível carregar as cobranças. Confira a conexão.",onAcao:()=>{F.erro=null;invalidar();render()}}));return}v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
   const mes=mesAtual(),abertas=F.rows.filter(r=>["pendente","atrasada"].includes(r.status)),atras=F.rows.filter(r=>r.status==="atrasada"),mesRow=F.mes.find(m=>m.mes===mes)||{};
   const aReceberMes=F.rows.filter(r=>r.status==="pendente"&&(r.vencimento||"").startsWith(mes)).reduce((a,r)=>a+(+r.valor||0),0),soma=l=>l.reduce((a,r)=>a+(+r.valor||0),0);
   const resumo=NPUI.resumo([{n:R$(+mesRow.recebido||0),label:`recebido no mês (${mesRow.n_pagas||0})`},{n:R$(aReceberMes),label:"a vencer no mês"},{n:R$(soma(atras)),label:`em atraso (${atras.length} · ${new Set(atras.map(r=>r.cliente_id)).size} cliente${new Set(atras.map(r=>r.cliente_id)).size===1?"":"s"})`,tom:atras.length?"crit":"zero"},{n:R$(soma(abertas)),label:`em aberto (${abertas.length})`}]);

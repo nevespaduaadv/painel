@@ -31,7 +31,7 @@ async function carregar(){
     const [n,m,c]=await Promise.all([SB.from("v_negociacoes").select("*").order("etapa_ordem").order("ordem").order("updated_at",{ascending:false}),
       SB.from("v_monitoramentos").select("*").order("proxima_checagem",{ascending:true,nullsFirst:false}),SB.from("colaboradores").select("id,nome,nucleo,ativo").order("nome")]);
     if(n.error)throw n.error;X.neg=n.data||[];X.naBase=new Set();SB.from("negociacoes").select("id,base_acordo_id").not("base_acordo_id","is",null).then(r=>{if(!r.error){X.naBase=new Set((r.data||[]).map(x=>x.id));if(S.tab==="negociacoes")render()}},()=>{}); // coluna da migração 0120; sem ela, nada marcado
-    X.mon=m.data||[];X.colabs=c.data||[];X.ok=true;X.erro=null;
+    X.mon=m.data||[];X.colabs=c.data||[];X.ok=true;X.jaCarregou=true;X.erro=null;
   }catch(e){console.warn("fluxo",e);X.erro=String(e.message||e);toast("Não foi possível carregar negociações")}
   finally{X.carregando=false}
   render();
@@ -293,7 +293,7 @@ function abrirPainelMonV3(m,origem,silencioso){
 }
 function renderMonitoramentoV3(v){
   v.classList.add("np-v3");
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"—",label:"carregando"}])}),NPUI.carregando(6));return}
+  if(!garantir()&&!X.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"—",label:"carregando"}])}),NPUI.carregando(6));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   const ativos=X.mon.filter(m=>m.status!=="pausado");
   const vencidos=X.mon.filter(m=>m.checagem_vencida);
   const novas=X.mon.filter(m=>m.status==="nova_movimentacao");
@@ -508,7 +508,7 @@ function filtrosN3(){
 }
 function renderNegociacoesV3(){
   const v=$("#view-negociacoes");v.replaceChildren();v.classList.add("np-v3");N3.obra=null;N3.painel=null;
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&!X.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   if(N3.escopo!=="abertas"&&!X.concluidas)X.concluidas=true;
   const base=listaBaseN3();const abertas=base.filter(n=>n.etapa!=="concluido"),concl=base.filter(n=>n.etapa==="concluido");
   const nAtr=abertas.filter(n=>n.atrasada).length,nPar=abertas.filter(paradaN).length;

@@ -29,7 +29,7 @@ async function carregar(){
       SB.from("v_growth_leads").select("id,dia,origem,campanha,publico,anuncio,fase_id,fase_nome,status,motivo_perda,valor,qualificado,desqualificado,sem_contato,reuniao_agendada,reuniao_realizada,proposta,ganho").gte("dia",desde),
       SB.rpc("growth_status")]);
     for(const r of [c,a,i,p,l])if(r.error)throw r.error;
-    G.conta=c.data||[];G.anuncios=a.data||[];G.ig=i.data||[];G.posts=p.data||[];G.leads=l.data||[];G.status=st.error?null:st.data;G.ok=true;
+    G.conta=c.data||[];G.anuncios=a.data||[];G.ig=i.data||[];G.posts=p.data||[];G.leads=l.data||[];G.status=st.error?null:st.data;G.ok=true;G.jaCarregou=true;
   }catch(e){console.warn("growth",e);G.erro=e.message||String(e)}
   finally{G.carregando=false}
   if(S.tab==="growth")render();
@@ -313,7 +313,7 @@ function renderGrowthV3(v){
       NPUI.faixaErro({texto:"Não foi possível carregar o Growth: "+G.erro,acao:"Tentar de novo",onAcao:()=>{G.erro=null;carregar()}}));
     return;
   }
-  if(!garantir()){
+  if(!garantir()&&!G.jaCarregou){ /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
     v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando indicadores"}]),filtros:chipsPer,direita:dirBase}),NPUI.carregando(6));
     return;
   }

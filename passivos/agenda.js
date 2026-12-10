@@ -26,7 +26,7 @@ async function carregar(){
     if(e.error)throw e.error;A.eventos=e.data||[];
     const comEvento=new Set(A.eventos.filter(x=>x.tarefa_id).map(x=>x.tarefa_id));
     /* 01/12 (sócia): análise de publicação fica na aba Publicações, não na Agenda */
-    A.prazos=(z.data||[]).filter(x=>!(x.origem==="tarefa"&&comEvento.has(x.id))&&!/^analisar( \d+)? publica/i.test(x.descricao||"")).map(prazoParaEvento);A.colab=c.data||[];A.feriados=(f.data||[]).filter(x=>x.ativo!==false);A.ini=de;A.fim=ate;A.ok=true}
+    A.prazos=(z.data||[]).filter(x=>!(x.origem==="tarefa"&&comEvento.has(x.id))&&!/^analisar( \d+)? publica/i.test(x.descricao||"")).map(prazoParaEvento);A.colab=c.data||[];A.feriados=(f.data||[]).filter(x=>x.ativo!==false);A.ini=de;A.fim=ate;A.ok=true;A.jaCarregou=true}
   catch(err){console.warn("agenda",err);toast("Não foi possível carregar a agenda")}
   finally{A.carregando=false}
   if(S.tab==="agenda")render();
@@ -292,7 +292,7 @@ function renderAgendaV3(){
   const v=$("#view-agenda");v.replaceChildren();v.classList.add("np-v3");G3.obra=null;G3.painel=null;
   const {ini,fim}=intervalo();const hoje=iso(hojeLocal());
   const fimS=addD(fim,-1);const rot=A.modo==="mes"?A.ref.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}):A.modo==="semana"?(ini.getMonth()===fimS.getMonth()?`${ini.getDate()} a ${fimS.getDate()} de ${fimS.toLocaleDateString("pt-BR",{month:"long"})}`:`${ini.getDate()} de ${ini.toLocaleDateString("pt-BR",{month:"long"})} a ${fimS.getDate()} de ${fimS.toLocaleDateString("pt-BR",{month:"long"})}`):A.ref.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&!(A.jaCarregou&&(()=>{const {ini,fim}=intervalo();return A.ini&&ini>=A.ini&&fim<=A.fim})())){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return} /* 10/12 (fluidez): ao recarregar o MESMO período (depois de gravar um compromisso), a agenda anterior fica na tela; ao ir para um mês ainda não carregado, o esqueleto continua */
   const evs=visiveis();const dias=[];for(let d=new Date(ini);d<fim;d=addD(d,1))dias.push(d);
   const porDia=d=>{const k=iso(d);return evs.filter(e=>{const s0=new Date(e.inicio);return e.dia_inteiro?iso(s0)<=k&&iso(addD(new Date(e.fim),-1))>=k:iso(s0)===k}).sort((a,b)=>(a.dia_inteiro?0:1)-(b.dia_inteiro?0:1)||a.inicio.localeCompare(b.inicio))};
   const no=dias.flatMap(d=>porDia(d));const nPr=no.filter(e=>e.tipo==="prazo").length,nFat=no.filter(e=>e.prazo_fatal).length,nAtr=no.filter(e=>e.atrasada).length,nMar=no.filter(e=>e.tipo==="marco").length,nComp=no.length-nPr-nMar;

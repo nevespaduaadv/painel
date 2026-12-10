@@ -33,19 +33,49 @@
     v.append(card);
   }
   { const _r = render; render = function () { _r(); try { cardPerfil(); } catch (_) {} }; }
-  /* 10/12/2026 — fluidez, depois do piloto em Processos e pastas: ao CHEGAR numa destas telas o conteúdo entra em 160 ms (np-entra)
-     e, quando o esqueleto dá lugar aos dados, eles esmaecem sem deslocar (np-chega; a barra de cima não pisca). Só na troca de tela
-     ou na chegada dos dados: redesenhos da mesma tela não animam. Processos e pastas cuida da própria transição (lista e ficha).
-     As regras de CSS só valem com prefers-reduced-motion: no-preference. Para estender a outra tela, basta incluí-la na lista. */
-  { const TELAS = ["painel", "tarefas", "publicacoes"]; let telaAntes = null, esqAntes = false; const _r = render;
+  /* 10/12/2026 — fluidez. Ao CHEGAR numa tela (ou abrir um cliente) o conteúdo entra em 160 ms (np-entra) e, quando o esqueleto dá
+     lugar aos dados, eles esmaecem sem deslocar (np-chega; a barra de cima não pisca). Só na troca de tela ou na chegada dos dados:
+     redesenhos da mesma tela não animam. Vale para todas as telas; Processos e pastas cuida da própria transição (lista e ficha).
+     As regras de CSS só valem com prefers-reduced-motion: no-preference. */
+  { let telaAntes = null, esqAntes = false; const _r = render;
+    const tocar = (c, classe) => { c.classList.remove("np-entra", "np-chega"); void c.offsetWidth; c.classList.add(classe); };   /* o elemento pode ser o mesmo da passada anterior: recomeça a animação */
     render = function () { _r(); try {
-      const t = S.tab, v = TELAS.includes(t) && document.documentElement.classList.contains("np-casca-v3") ? document.querySelector("#view-" + t) : null;
-      if (!v || v.hidden) { telaAntes = t; esqAntes = false; return; }
-      const filhos = [...v.children].filter((c) => !c.classList.contains("hub-tabs")), esq = filhos.some((c) => c.classList.contains("np-esqueleto"));
-      if (t !== telaAntes) for (const c of filhos) c.classList.add("np-entra");
-      else if (esqAntes && !esq) for (const c of filhos) if (!c.classList.contains("np-toolbar")) c.classList.add("np-chega");
-      telaAntes = t; esqAntes = esq;
+      const t = S.tab, chave = t === "clientes" ? t + "/" + (S.sel || "") : t;
+      const v = t !== "processos" && document.documentElement.classList.contains("np-casca-v3") ? document.querySelector("#view-" + t) : null;
+      if (!v || v.hidden) { telaAntes = chave; esqAntes = false; return; }
+      const filhos = [...v.children].filter((c) => !c.classList.contains("hub-tabs") && !c.hidden), esq = filhos.some((c) => c.classList.contains("np-esqueleto") || c.classList.contains("fc3-esq"));
+      if (chave !== telaAntes) for (const c of filhos) tocar(c, "np-entra");
+      else if (esqAntes && !esq) for (const c of filhos) if (!c.classList.contains("np-toolbar")) tocar(c, "np-chega");
+      telaAntes = chave; esqAntes = esq;
     } catch (_) {} }; }
+
+  /* 10/12/2026 — "juntar passadas". Ao entrar numa tela, várias consultas saem ao mesmo tempo e cada uma, ao terminar, pede o redesenho
+     da tela inteira: a tela era montada aos pedaços (3 a 6 passadas). Aqui, depois da troca de tela, os redesenhos pedidos por consultas
+     são guardados e feitos de uma vez quando a rede fica quieta (NP_REDE, contador do gerador), ou em MAX_ESPERA se alguma demorar.
+     Desenha na hora, sempre: a troca de tela, qualquer redesenho pedido dentro de um clique/tecla (window.event) e tudo o que acontece
+     fora da janela (MAX_JANELA depois da troca, ou assim que a rede se aquieta). Nenhuma consulta muda; nada deixa de ser desenhado.
+     Para desligar neste navegador: localStorage "np-junta" = "0". */
+  if (typeof NP_REDE !== "undefined") { const _r = render; const J = { chave: null, aberta: false, desde: 0, pend: false, desdePend: 0, t: null, tf: null };
+    const MAX_JANELA = 2000, MAX_ESPERA = 1200, RESPIRO = 60;   /* nenhum redesenho espera mais que 1,2 s, nem passa de 2 s depois da troca de tela */
+    const ligado = () => { try { return window.NP_JUNTA !== false && localStorage.getItem("np-junta") !== "0"; } catch (_) { return true; } };
+    const chave = () => { try { return S.tab + "|" + (S.tab === "clientes" ? (S.sel || "") + "|" + (S.sub || "") : ""); } catch (_) { return ""; } };
+    const fora = () => Date.now() - J.desde > MAX_JANELA;
+    /* a janela fecha quando a rede fica quieta por 250 ms seguidos (consultas em sequência deixam intervalos curtos entre uma e outra) */
+    const vigiar = () => { clearTimeout(J.tf); if (J.aberta) J.tf = setTimeout(() => { if (J.aberta && !J.pend && (NP_REDE.n === 0 || fora())) J.aberta = false; }, 250); };
+    const desenhar = () => { clearTimeout(J.t); J.t = null; J.pend = false; _r(); J.chave = chave(); vigiar(); };   /* a chave é lida DEPOIS de desenhar: a própria tela pode completar o estado (ex.: a aba inicial do cliente) */
+    const limite = () => Math.min(J.desdePend + MAX_ESPERA, J.desde + MAX_JANELA);
+    const agendar = () => { clearTimeout(J.t); const resta = Math.max(0, limite() - Date.now());
+      J.t = setTimeout(() => { if (NP_REDE.n === 0 || Date.now() >= limite()) desenhar(); else agendar(); }, NP_REDE.n === 0 ? Math.min(RESPIRO, resta) : resta); };
+    NP_REDE.aoMudar = () => { if (J.pend) agendar(); else vigiar(); };
+    render = function () {
+      if (!ligado()) return _r();
+      const ch = chave();
+      if (ch !== J.chave) { J.chave = ch; J.aberta = true; J.desde = Date.now(); return desenhar(); }
+      if (window.event || !J.aberta || fora()) { if (J.aberta && fora()) J.aberta = false; return desenhar(); }
+      if (!J.pend) { J.pend = true; J.desdePend = Date.now(); }
+      agendar();
+    };
+    window.NP_JUNTAR = { estado: () => ({ aberta: J.aberta, pendente: J.pend, rede: NP_REDE.n }) }; }
 
   if (!ATIVA()) return; // casca V2 em uso: nada mais a fazer
 
@@ -410,7 +440,8 @@
       const titulo = i?.label || meta?.label || (cur === "ferramentas" ? "Ferramentas" : null);
       if (titulo) brand.textContent = titulo;
       /* 10/12: a aba do navegador leva o nome da TELA (antes só o do grupo — "Jurídico" — e "Clientes" nas telas sem grupo, como Publicações) */
-      if (titulo) try { document.title = titulo + (trilhaTxt && trilhaTxt !== titulo ? " · " + trilhaTxt : "") + " — Neves Pádua Advocacia"; } catch (_) {}
+      if (titulo) try { const cli = cur === "clientes" && S.sel ? (S.clientes || []).find((c) => c.id === S.sel)?.nome : null;   /* cliente aberto: o nome dele vem primeiro */
+        document.title = (cli ? cli + " · " + titulo : titulo + (trilhaTxt && trilhaTxt !== titulo ? " · " + trilhaTxt : "")) + " — Neves Pádua Advocacia"; } catch (_) {}
     }
     if (flyG) atualizarFly();
   }

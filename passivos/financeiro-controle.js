@@ -27,8 +27,8 @@ async function carregar(){
     const [rg,rc,rm,mr,mc,et,co,si]=await Promise.all([SB.from("v_regua_cobranca").select("*").order("venc_ef"),SB.from("v_fin_recuperacao").select("*").eq("mes",mes),SB.from("v_fin_remanescentes").select("*").or(`mes_destino.eq.${mes},mes_origem.eq.${mes}`),
       SB.from("v_financeiro_mes").select("*").eq("mes",mes).maybeSingle(),SB.from("v_cobrancas").select("id,cliente_id,status,valor,valor_pago,vencimento,pago_em").gte("vencimento",ini).lt("vencimento",fim),
       SB.from("regua_etapas").select("*").eq("ativa",true).order("ordem"),SB.from("colaboradores").select("id,nome,nucleo,ativo").order("nome"),SB.from("asaas_sincronizacoes").select("*").order("id",{ascending:false}).limit(1).maybeSingle()]);
-    K.erro=rg.error?.message||null;K.regua=rg.data||[];K.rec=rc.data||[];K.rem=rm.data||[];K.mesRow=mr.data||null;K.mesCob=mc.data||[];K.etapas=(et.data||[]).filter(e=>ETAPAS.includes(e.codigo));K.colab=co.data||[];K.sinc=si.data||null;K.ok=true}
-  catch(e){console.warn("fin-controle",e);K.erro=String(e.message||e);K.ok=true}
+    K.erro=rg.error?.message||null;K.regua=rg.data||[];K.rec=rc.data||[];K.rem=rm.data||[];K.mesRow=mr.data||null;K.mesCob=mc.data||[];K.etapas=(et.data||[]).filter(e=>ETAPAS.includes(e.codigo));K.colab=co.data||[];K.sinc=si.data||null;K.ok=true;K.jaCarregou=true}
+  catch(e){console.warn("fin-controle",e);K.erro=String(e.message||e);K.ok=true;K.jaCarregou=true}
   finally{K.carregando=false}
   render();
 }
@@ -384,7 +384,7 @@ function v3Recuperacao(v){
 function finV3(v,tab){
   v.classList.add("np-v3","fc3");window.NPCasca?.acomodar?.([]);
   v.append(...cab3({"fin-visao":"Visão geral","fin-regua":"Régua de cobrança","fin-retornos":"Cobranças e retornos","fin-recuperacao":"Recuperação"}[tab]));
-  if(!garantir()){v.append(el("div",{class:"fc3-esq","aria-busy":"true","aria-label":"Carregando"},...Array.from({length:tab==="fin-retornos"?4:6},()=>el("span",{}))));return}
+  if(!garantir()&&!K.jaCarregou){v.append(el("div",{class:"fc3-esq","aria-busy":"true","aria-label":"Carregando"},...Array.from({length:tab==="fin-retornos"?4:6},()=>el("span",{}))));return}
   ({"fin-visao":v3Visao,"fin-regua":v3Regua,"fin-retornos":v3Retornos,"fin-recuperacao":v3Recuperacao})[tab](v);
 }
 

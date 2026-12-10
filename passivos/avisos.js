@@ -12,7 +12,7 @@ const admin=()=>PP.perfil?.papel==="admin";
 const fmtDT=iso=>new Date(iso).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
 async function carregar(){
   if(AV.carregando)return;AV.carregando=true;
-  try{const {data,error}=await SB.from("v_avisos").select("*").order("fixado",{ascending:false}).order("publicado_em",{ascending:false}).limit(200);if(error)throw error;AV.lista=data||[];AV.ok=true}
+  try{const {data,error}=await SB.from("v_avisos").select("*").order("fixado",{ascending:false}).order("publicado_em",{ascending:false}).limit(200);if(error)throw error;AV.lista=data||[];AV.ok=true;AV.jaCarregou=true}
   catch(e){console.warn("avisos",e)}finally{AV.carregando=false}
   render();
 }
@@ -104,7 +104,7 @@ function abrirPainelAvV3(a,li,{silencioso}={}){
 }
 function renderAvisosV3(){
   const v=$("#view-avisos");v.replaceChildren();v.classList.add("np-v3");V3A.obra=null;V3A.painel=null;
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(5));return}
+  if(!garantir()&&!AV.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(5));return} /* 10/12 (fluidez): ao recarregar, o conteúdo anterior fica na tela até o novo chegar */
   const nl=AV.lista.filter(a=>!a.lida),fx=AV.lista.filter(a=>a.fixado);
   const resumo=NPUI.resumo([{n:nl.length,label:nl.length===1?"não lido":"não lidos",tom:nl.length?"att":"zero"},{n:fx.length,label:fx.length===1?"fixado":"fixados"},{n:AV.lista.length,label:"publicados"}]);
   const chips=[];const C=o=>{const c=NPUI.chip(o);chips.push(c);return c};
