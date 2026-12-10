@@ -21,7 +21,13 @@
     PA.areas = a.data || []; PA.campos = c.data || []; PA.ok = true;
   }
   async function carregarPastas() { const { data } = await SB.from("v_pastas").select("*").order("numero", { ascending: false }); PA.pastas = data || []; PA.pastasOk = true; for (const x of PA.pastas) if (x.codigo) COD[x.numero] = x.codigo; render(); }
-  async function carregarRel(pid) { const { data } = await SB.from("v_processo_relacoes").select("*").eq("processo_id", pid).order("created_at"); PA.rel[pid] = data || []; PA.relDe = pid; render(); }
+  /* 10/12: um pedido por processo de cada vez — antes cada redesenho da ficha, enquanto a resposta não chegava, pedia de novo */
+  const REL_PED = new Map();
+  function carregarRel(pid, quieto) {
+    if (REL_PED.has(pid)) return REL_PED.get(pid);
+    const pr = (async () => { await null; try { const { data } = await SB.from("v_processo_relacoes").select("*").eq("processo_id", pid).order("created_at"); PA.rel[pid] = data || []; PA.relDe = pid; } finally { REL_PED.delete(pid); } if (!quieto) render(); })();
+    REL_PED.set(pid, pr); return pr;
+  }
   const faltando = (row) => PA.campos.filter((c) => c.obrigatorio && (row[c.campo] == null || String(row[c.campo]).trim() === "")).map((c) => c.rotulo);
 
   const paV3 = () => document.documentElement.classList.contains("np-casca-v3") && !!window.NPUI;
@@ -262,6 +268,6 @@
       head.after(abas());
       if (PA.aba !== "processos") { [...v.children].forEach((ch, i) => { if (i > 1) ch.remove(); }); if (PA.aba === "pastas") renderPastas(v); else renderConfig(v); }
     }; }
-  window.PP_PASTAS = { camposForm, validar, secaoProcesso, pastaTxt, faltando, cfg: () => PA, invalidar: () => { PA.pastasOk = false; } };
+  window.PP_PASTAS = { camposForm, validar, secaoProcesso, pastaTxt, faltando, cfg: () => PA, invalidar: () => { PA.pastasOk = false; }, prepararProcesso: (pid) => (pid && !PA.rel[pid] ? carregarRel(pid, true) : undefined) };
   window.__PP_LOGIN?.then(() => { if (typeof equipe === "function" && equipe()) carregarCfg().then(() => { if (S.tab === "processos") render(); }); });
 })();

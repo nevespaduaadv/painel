@@ -15,18 +15,20 @@ async function carregar(){
 const garantir=()=>{if(!P.ok&&!P.carregando&&!(P.erro&&Date.now()-P.erro<15000))carregar();return P.ok}; /* depois de uma falha, só tenta de novo sozinho após 15 s (antes: novas tentativas em laço) */
 async function carregarAndamentos(pid){
   P.andsDe=pid;P.andsOk=null;const {data}=await SB.from("andamentos").select("*").eq("processo_id",pid).order("data",{ascending:false});
-  if(P.andsDe===pid){P.ands=data||[];P.andsOk=pid;if(S.tab==="processos")render()}
+  if(P.andsDe===pid){P.ands=data||[];P.andsOk=pid;if(S.tab==="processos"&&!(P.sel&&window.PP_PROCESSO?.ficha))render()} /* 10/12: com a ficha completa aberta estes andamentos (do resumo ao lado da lista) não aparecem — não redesenha */
 }
 const prazoPill=p=>{if(!p.proximo_prazo)return el("span",{class:"note"},"—");const d=p.dias_para_prazo;const cls=d<0||d===0?"e3":d<=7?"e2":"g";return el("span",{class:"pill "+cls},fmtD(parseD(p.proximo_prazo)),p.prazo_fatal?" · fatal":"",d<0?` · ${-d}d atrás`:d===0?" · hoje":d<=30?` · em ${d}d`:"")};
 const COLS_EXP=[{k:"numero_cnj",t:"Processo"},{k:"pasta_codigo",t:"Pasta"},{k:"cliente_nome",t:"Cliente"},{k:"parte_contraria",t:"Parte contrária"},{k:"banco",t:"Banco"},{k:"tipo_acao",t:"Tipo de ação"},{k:"area",t:"Área"},{k:"polo",t:"Polo"},{k:"tribunal",t:"Tribunal"},{k:"comarca",t:"Comarca"},{k:"uf",t:"UF"},{k:"vara",t:"Vara"},{k:"fase",t:"Fase"},{k:"status",t:"Status"},{k:"valor_causa",t:"Valor da causa",f:v=>v==null?"":String(v).replace(".",",")},{k:"responsavel_nome",t:"Responsável"},{k:"proximo_prazo",t:"Próximo prazo",f:v=>v?v.split("-").reverse().join("/"):""},{k:"prazo_fatal",t:"Fatal",f:v=>v?"sim":""},{k:"ultimo_andamento",t:"Último andamento",f:v=>v?String(v).slice(0,10).split("-").reverse().join("/"):""},{k:"dias_sem_andamento",t:"Dias sem andamento"},{k:"tarefas_abertas",t:"Tarefas abertas"},{k:"data_distribuicao",t:"Distribuição",f:v=>v?v.split("-").reverse().join("/"):""}];
 function renderProcessos(){
   const v=$("#view-processos");v.replaceChildren();v.classList.remove("np-v3");
   if(P.sel&&window.PP_PROCESSO?.ficha){
-    if(!garantir()){if(procV3()){v.classList.add("np-v3");v.append(P.erro?erroP():NPUI.carregando(6))}else v.append(el("div",{class:"note"},"Carregando…"));return}
+    if(!garantir()&&!P.lista.length){if(procV3()){v.classList.add("np-v3");v.append(P.erro?erroP():NPUI.carregando(6))}else v.append(el("div",{class:"note"},"Carregando…"));return} /* 10/12: recarregando com a lista anterior em mãos, a ficha continua na tela (antes voltava ao esqueleto a cada gravação) */
     const p=P.lista.find(x=>x.id===P.sel);if(!p){P.sel=null;if(procV3())toast("Processo não encontrado");render();return}
     const volta=P.voltar||{tab:"processos"};
     if(procV3()){v.classList.add("np-v3");
-      const voltar=()=>{const id=P.sel;P.sel=null;P.voltar=null;if(volta.tab==="clientes"){S.tab="clientes";S.sel=volta.sel;S.sub=volta.sub||"processos"}else{S.tab="processos";V3.aberta=id;V3.focar=id}render()};
+      window.PP_PROCESSO.preparar?.(p); /* 10/12: pede tudo de uma vez; a ficha completa numa passada só (ver processo-ficha.js) */
+      const voltar=()=>{if(volta.tab!=="clientes"&&history.state?.npDaLista){history.back();return} /* veio da lista: "← Processos" é o mesmo que o Voltar do navegador (não empilha outra entrada no histórico) */
+        const id=P.sel;P.sel=null;P.voltar=null;if(volta.tab==="clientes"){S.tab="clientes";S.sel=volta.sel;S.sub=volta.sub||"processos"}else{S.tab="processos";V3.aberta=id;V3.focar=id}render()};
       v.append(el("div",{class:"np-pf-volta"},NPUI.btn(volta.tab==="clientes"?"← Cliente":"← Processos",{variante:"ghost",cls:"btn-voltar",title:"Voltar à lista",onclick:voltar})));
       v.append(window.PP_PROCESSO.ficha(p,{recarregar:()=>{P.ok=false;garantir()}}));return}
     v.append(el("div",{class:"crumbs",style:"margin-bottom:10px"},el("button",{class:"btn sm btn-voltar",onclick:()=>{P.sel=null;P.voltar=null;if(volta.tab==="clientes"){S.tab="clientes";S.sel=volta.sel;S.sub=volta.sub||"processos"}else{S.tab="processos"}render()}},volta.tab==="clientes"?"← Cliente":"← Processos"),
@@ -117,7 +119,7 @@ function filtrosP(){
 const erroP=()=>NPUI.faixaErro({texto:"Não foi possível carregar os processos. Confira a conexão.",onAcao:()=>{P.erro=null;carregar();render()}});
 function renderProcessosV3(v){
   v.classList.add("np-v3");V3.obra=null;V3.painel=null;
-  if(!garantir()){if(P.erro&&!P.carregando){v.append(erroP());return}v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&!P.lista.length){if(P.erro&&!P.carregando){v.append(erroP());return}v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return} /* 10/12: idem — a lista anterior fica na tela enquanto a nova chega */
   Object.assign(P.f,{incompleto:false,vencido:false,semProv:false,resp:"",area:"",cliente:""});
   const lista=filtrarP().sort((a,b)=>(a.cliente_nome||"\uffff").localeCompare(b.cliente_nome||"\uffff","pt-BR")||(a.numero_cnj||"").localeCompare(b.numero_cnj||""));P.filtrados=lista;
   /* 25/11 (sócia): quadros por situação (clicar filtra). 01/12: a distribuição por tribunal, fase e tipo saiu daqui e fica só em Gestão › Visão geral */
@@ -189,9 +191,29 @@ function abrirPainelP(p,{origem}={}){
     corpo:[props,p.observacoes?NPUI.secao("Observações",el("p",{style:"white-space:pre-wrap"},p.observacoes)):null,dj,secA].filter(Boolean),pe,origem,id:p.id});
 }
 let rt=null;
-function tempoReal(){const ch=SB.channel("processos-lista");for(const t of ["processos","andamentos"])ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>{clearTimeout(rt);rt=setTimeout(()=>{P.ok=false;if(P.sel)carregarAndamentos(P.sel);if(S.tab==="processos")garantir()},500)});ch.subscribe()}
-{const _h=window.aplicarHash;window.aplicarHash=function(){const h=(location.hash||"").slice(1);const m=/^processos\/([0-9a-f-]{36})$/i.exec(h);if(m){P.sel=m[1];carregarAndamentos(m[1])}return _h.apply(this,arguments)}}
-window.PP_PROCESSOS={lista:()=>{garantir();return P.lista},recarregar:()=>{P.ok=false;garantir()},abrir:(id,opts={})=>{P.sel=id;P.voltar=opts.voltar||null;S.tab="processos";try{localStorage.setItem("pp-tab","processos")}catch(_){}history.replaceState(null,"","#processos/"+id);render()}};
-{const _r=render;render=function(){_r();const v=$("#view-processos");if(!v)return;const eq=typeof equipe==="function"&&equipe();if(!eq&&S.tab==="processos")S.tab="clientes";v.hidden=S.tab!=="processos";if(S.tab==="processos")renderProcessos()}}
+function tempoReal(){const ch=SB.channel("processos-lista");for(const t of ["processos","andamentos"])ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>{clearTimeout(rt);rt=setTimeout(()=>{P.ok=false;if(P.sel&&!window.PP_PROCESSO?.ficha)carregarAndamentos(P.sel);if(S.tab==="processos")garantir()},500)});ch.subscribe()}
+/* 10/12 — a ficha do processo tem endereço próprio (#processos/<id>) e entra no histórico do navegador: o botão Voltar do navegador
+   devolve a pessoa à lista, na linha em que estava; Avançar reabre a ficha; o endereço copiado abre direto no processo.
+   Antes o endereço era trocado de volta para #processos no mesmo instante, e o Voltar saía da tela de Processos. */
+{const _h=window.aplicarHash;window.aplicarHash=function(){const h=(location.hash||"").slice(1);const m=/^processos\/([0-9a-f-]{36})$/i.exec(h);
+  if(m){if(P.sel!==m[1])P.voltar=null;P.sel=m[1];if(!window.PP_PROCESSO?.ficha)carregarAndamentos(m[1])}
+  else if(h==="processos"&&P.sel){const id=P.sel;P.sel=null;P.voltar=null;V3.aberta=id;V3.focar=id}
+  return _h.apply(this,arguments)}}
+{const _ha=window.hashAtual;if(typeof _ha==="function")window.hashAtual=function(){return S.tab==="processos"&&P.sel?"#processos/"+P.sel:_ha.apply(this,arguments)}}
+window.PP_PROCESSOS={lista:()=>{garantir();return P.lista},recarregar:()=>{P.ok=false;garantir()},abrir:(id,opts={})=>{const daLista=S.tab==="processos"&&!P.sel&&!opts.voltar&&location.hash==="#processos";P.sel=id;P.voltar=opts.voltar||null;S.tab="processos";try{localStorage.setItem("pp-tab","processos")}catch(_){}
+  if(daLista)try{history.pushState({npDaLista:true},"","#processos/"+id)}catch(_){}
+  render()}}; /* o endereço #processos/<id> é posto pelo syncHash, como entrada nova do histórico */
+/* 10/12 — piloto de fluidez (só nesta tela): ao chegar em Processos, abrir ou fechar uma ficha, o conteúdo entra em 160 ms (classe
+   np-entra; quando só os dados chegam, np-chega, sem deslocar nada). Redesenhos da mesma tela não animam. Quem pediu menos movimento
+   ao sistema operacional não vê animação. A ficha abre no topo da página e dá nome à aba do navegador. */
+let vista=null;
+{const _r=render;render=function(){_r();const v=$("#view-processos");if(!v)return;const eq=typeof equipe==="function"&&equipe();if(!eq&&S.tab==="processos")S.tab="clientes";const antes=!v.hidden;v.hidden=S.tab!=="processos";
+  if(S.tab!=="processos"){vista=null;return}
+  renderProcessos();
+  const tela=P.sel&&window.PP_PROCESSO?.ficha?"f:"+P.sel:"lista",cheio=P.ok||P.lista.length>0,mudou=!antes||!vista||vista.tela!==tela;
+  if(procV3()){if(mudou)for(const c of v.children)c.classList.add("np-entra");else if(cheio&&!vista.cheio)for(const c of v.children)c.classList.add("np-chega");
+    if(mudou&&tela!=="lista")try{window.scrollTo(0,0)}catch(_){}}
+  vista={tela,cheio};
+  if(P.sel){const p=P.lista.find(x=>x.id===P.sel);if(p)document.title=(p.cliente_nome||p.parte_contraria||"Processo")+" · "+(p.numero_cnj?"Processo "+p.numero_cnj:"processo sem número")+" — Neves Pádua Advocacia"}}}
 window.__PP_LOGIN.then(()=>{if(typeof equipe==="function"&&equipe()){tempoReal()}});
 })();

@@ -2649,6 +2649,17 @@ html.np-casca-v3 .np-tf-l.c4{grid-template-columns:1.25fr 1fr 1fr .8fr}html.np-c
 .np-tar-fatal .er:empty{display:none}
 .np-tar-fatal-lnk{font-size:var(--np-fs-1,12.5px)}
 @media (max-width:600px){.np-tar-fatal{grid-template-columns:1fr}}
+/* ---------- Piloto de fluidez (10/12/2026) — Processos e pastas ----------
+   A tela chega em 160 ms (--np-d2) em vez de trocar de uma vez. np-entra: troca de tela (chegar em Processos, abrir ou fechar a
+   ficha), com 6 px de subida. np-chega: só os dados chegando ou a troca de seção da ficha, sem deslocar nada. As classes são postas
+   uma vez, na passada em que a tela muda; redesenhos da mesma tela não animam. Com "reduzir movimento" ligado, nada anima. */
+@keyframes np-entra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes np-chega{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:no-preference){
+  html.np-casca-v3 #view-processos>.np-entra{animation:np-entra var(--np-d2) var(--np-e-in)}
+  html.np-casca-v3 #view-processos>.np-chega,html.np-casca-v3 .np-pf-secao.np-chega{animation:np-chega var(--np-d2) var(--np-e-in)}
+  html.np-casca-v3 .np-pf-chegou :is(.np-pf-secao,.np-pf-abas .np-seg,.np-pf-foco-c:first-child>:not(.np-pf-foco-r)){animation:np-chega var(--np-d2) var(--np-e-in)}
+}
 
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14.5px;line-height:1.5;margin:0;-webkit-font-smoothing:antialiased}
@@ -4626,7 +4637,7 @@ async function renderUsuarios(){
 </script>
 <script>{const _r=render;render=function(){if(PP.perfil&&PP.temAcesso&&!PP.temAcesso(S.tab)){S.tab="painel";try{localStorage.setItem("pp-tab","painel")}catch(_){}}_r()}}</script>
 <script>
-PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","core"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mxgspdvq";PP.modulosCarregados=new Set();
+PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["painel","core"],["equipe","core"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mxgyywky";PP.modulosCarregados=new Set();
 PP.carregarModulos=async function(extra){
   const p=PP.perfil||{};const areas=new Set(extra||[]);
   if(p.papel==="cliente")areas.add("cliente");
