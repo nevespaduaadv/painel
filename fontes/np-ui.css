@@ -2225,8 +2225,11 @@ html.np-casca-v3 .np-tf-l.c4{grid-template-columns:1.25fr 1fr 1fr .8fr}html.np-c
    uma vez, na passada em que a tela muda; redesenhos da mesma tela não animam. Com "reduzir movimento" ligado, nada anima. */
 @keyframes np-entra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes np-chega{from{opacity:0}to{opacity:1}}
+/* "Tratar publicação": o conteúdo espera (≤ 700 ms) o que a janela busca e aparece de uma vez; sem animação com "reduzir movimento" */
+.np-tp-esperando{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
-  html.np-casca-v3 #view-processos>.np-entra{animation:np-entra var(--np-d2) var(--np-e-in)}
-  html.np-casca-v3 #view-processos>.np-chega,html.np-casca-v3 .np-pf-secao.np-chega{animation:np-chega var(--np-d2) var(--np-e-in)}
+  html.np-casca-v3 [id^="view-"]>.np-entra{animation:np-entra var(--np-d2) var(--np-e-in)}
+  html.np-casca-v3 [id^="view-"]>.np-chega,html.np-casca-v3 .np-pf-secao.np-chega{animation:np-chega var(--np-d2) var(--np-e-in)}
+  .np-tp-chegou{animation:np-chega var(--np-d2,160ms) var(--np-e-in,ease-out)}
   html.np-casca-v3 .np-pf-chegou :is(.np-pf-secao,.np-pf-abas .np-seg,.np-pf-foco-c:first-child>:not(.np-pf-foco-r)){animation:np-chega var(--np-d2) var(--np-e-in)}
 }

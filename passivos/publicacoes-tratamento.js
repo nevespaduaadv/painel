@@ -290,7 +290,8 @@
       if (!wfSel.value && !gen) { titulo.value = rot + " — " + (p.numero_processo || "publicação"); titulo.dataset.auto = "0"; }
       ajustar(); resE.replaceChildren((gen ? "data do prazo do ato — escolha o tipo em “Tipo de prazo” e confira nos autos · " : "data sugerida (" + rot + ") — confira nos autos · "), lnkData); mostraFim(); for (const b of sugBox.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.z === String(z.id))); };
     /* 0127: recurso planejado — se neste processo há “Aguardar julgamento dos embargos” aberta, a tela avisa e, com um clique, abre a cadeia do recurso contando desta publicação */
-    (async () => { if (!p.processo_id) return; try {
+    const chegando = [];   /* 10/12 (fluidez): o que esta tela busca depois de aberta — ver "np-tp-esperando" no fim */
+    chegando.push((async () => { if (!p.processo_id) return; try {
       const { data } = await SB.from("tarefas").select("id,analise,responsavel_id,workflow_codigo,created_at").eq("processo_id", p.processo_id).eq("etapa_codigo", "aguardar_ed").in("status", ["aberta", "em_andamento"]).order("created_at", { ascending: false }).limit(1);
       const esp = (data || [])[0]; if (!esp) return; const a = esp.analise || {}, cod = a.planeja || esp.workflow_codigo, w = WF.find((x) => x.codigo === cod), nome = a.planeja_rotulo || w?.nome || "recurso";
       const quando = a.decidido_em ? fmtD2(String(a.decidido_em).slice(0, 10)) : (esp.created_at ? fmtD2(String(esp.created_at).slice(0, 10)) : null);
@@ -299,8 +300,8 @@
       const desenhaPlano = () => planBox.replaceChildren(el("p", {}, el("b", {}, "Recurso planejado neste processo: " + nome.toLowerCase() + "."), el("small", {}, "Decidido" + (a.decidido_por_nome ? " por " + a.decidido_por_nome : "") + (quando ? " em " + quando : "") + ", ao analisar o ato anterior. Esta intimação é o julgamento dos embargos?")),
         el("button", { type: "button", class: "btn sm np-tp-sim", onclick: sim }, "Sim, abrir " + (/^[aeiou]/i.test(nome) ? "a " : "o ") + nome.toLowerCase()), el("button", { type: "button", class: "btn sm", onclick: () => { planBox.hidden = true; } }, "Não é"));
       desenhaPlano(); planBox.hidden = false;
-    } catch (e) {} })();
-    (async () => { try {
+    } catch (e) {} })());
+    chegando.push((async () => { try {
       const [f, z] = await Promise.all([SB.from("publicacao_fontes").select("publicacao_id,fonte,resumo:bruto->>resumo,tipo_ato:bruto->>tipo_ato").eq("publicacao_id", p.id).eq("fonte", "sync"),
         SB.from("publicacao_prazos").select("id,publicacao_id,origem,rotulo,data_sugerida,estado,data_conferida,tarefa_id").eq("publicacao_id", p.id).order("data_sugerida")]);
       const fonte = (f.data || []).filter((x) => String(x.publicacao_id) === String(p.id) && x.fonte === "sync" && String(x.resumo || "").trim()).sort((a, b) => String(b.resumo).length - String(a.resumo).length)[0];
@@ -312,7 +313,7 @@
           el("ul", {}, ...pz.map((x) => { const conf = x.estado !== "sugerido"; return el("li", {}, el("span", { class: "n" }, generico(x) ? "Prazo do ato" : x.rotulo), el("span", { class: "d" }, fmtD2(conf && x.data_conferida ? x.data_conferida : x.data_sugerida)),
             conf ? el("span", { class: "np-tp-nota" }, x.tarefa_id ? "já conferido, com tarefa" : "já conferido") : el("button", { type: "button", class: "btn sm", "data-z": String(x.id), "aria-pressed": "false", title: "Preenche a data e o título da tarefa com esta sugestão. Você confere e pode alterar.", onclick: () => usarSugestao(x) }, "Usar")); })),
           el("small", {}, "Sugestão automática, não é prazo do escritório. “Usar” só preenche; confira o ato, a regra e o calendário do juízo." + (pz.some(generico) ? " No “Prazo do ato”, escolha você o tipo de prazo." : "") + (!audDica.hidden ? " Em intimação de audiência, este prazo genérico costuma não se aplicar: use o modelo de audiência." : ""))); sugBox.hidden = false; }
-    } catch (e) { /* sem o Sync (ou sem permissão de leitura) a tela segue como sempre */ } })();
+    } catch (e) { /* sem o Sync (ou sem permissão de leitura) a tela segue como sempre */ } })());
     modal(ADD ? "Novo prazo desta publicação" : "Tratar publicação", body, async () => {
       if (!E.prov) throw new Error("Escolha o que fazer com esta publicação");
       const obsTxt = txt.value.trim();
@@ -376,7 +377,13 @@
     }, typeof opts.detalhes === "function" ? el("button", { class: "btn", type: "button", title: "Situação, prazos sugeridos, fontes e histórico", onclick: () => { $("#modalHost").replaceChildren(); opts.detalhes(); } }, "Ver detalhes e histórico") : null);
     const host = $("#modalHost"); btnSalvar = host?.querySelector(".np-f-salvar") || host?.querySelector("button.btn.primary");
     const card = host?.querySelector(".card.np-modal-v3") || host?.querySelector(".modal > .card"); if (card) { card.classList.add("np-modal-wide", "np-tp-card"); if (!card.classList.contains("np-modal-v3")) card.style.maxWidth = "1080px"; }
-    ajustar(); histCarregar();
+    ajustar(); chegando.push(histCarregar());
+    /* 10/12 (fluidez): o histórico do processo, o resumo, os prazos sugeridos e o recurso planejado chegavam um a um, depois de a janela
+       já estar na tela, e empurravam o texto da publicação e as opções (salto medido em produção: 0,13). Agora o conteúdo aparece de uma
+       vez, quando os três chegaram ou em 700 ms, o que vier primeiro. O título e os botões da janela aparecem na hora. Nada muda no que
+       é lido ou gravado. */
+    if (card && body?.classList) { let visto = false; const mostrar = () => { if (visto) return; visto = true; body.classList.remove("np-tp-esperando"); body.classList.add("np-tp-chegou"); };
+      body.classList.add("np-tp-esperando"); setTimeout(mostrar, 700); Promise.allSettled(chegando).then(mostrar); }
     if (!p.lida) SB.from("publicacoes").update({ lida: true }).eq("id", p.id).then(() => { p.lida = true; });
   }
   async function reabrir(p) { if (!confirm("Reabrir o tratamento desta publicação?")) return; const { error } = await SB.rpc("publicacao_reabrir", { p_id: p.id }); if (error) toast(error.message); else { toast("Reaberta"); recarregar(); } }
