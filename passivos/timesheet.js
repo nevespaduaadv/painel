@@ -75,7 +75,18 @@
     const cli = selCliente(a.cliente_id || tarefa?.cliente_id), tar = sel({ "": "— sem tarefa —" }, ""), proc = sel({ "": "— sem processo —" }, ""), ativ = selAtiv(a.tipo_atividade || (tarefa ? "outro" : "outro"));
     const cobr = el("input", { type: "checkbox", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }); cobr.checked = a.id ? !!a.cobravel : (H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true);
     ativ.onchange = () => { if (!a.id) cobr.checked = H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true; };
-    const desc = inp("text", a.descricao || tarefa?.titulo || "", { placeholder: "O que foi feito (aparece no relatório ao cliente)" });
+    /* 10/12/2026 (pedido da equipe): "o que foi feito" deixa de ser texto livre e passa a ser escolhido na lista de tarefas padrão
+       (Configurações › Tipos de tarefa), a mesma do título das tarefas. O que for específico vai no campo "Descrição (opcional)", logo
+       abaixo. No lançamento fica "Tarefa — descrição — com quem participou", como texto, sem mudar o banco. Lançamentos antigos, com
+       texto livre, continuam abrindo e podem ser salvos como estão; ao mudar o texto, vale a lista. */
+    const descOrig = String(a.descricao || tarefa?.titulo || "");
+    const desc = inp("text", descOrig, { placeholder: "Escolha na lista" }); desc.id = "h-desc";
+    const det = inp("text", "", { placeholder: "O que for específico deste lançamento" });
+    const descCampo = window.PP_TIPOS_TAREFA?.campo ? window.PP_TIPOS_TAREFA.campo(desc) : desc;
+    const descBloco = el("div", { class: "f full" }, el("label", { for: "h-desc" }, "O que foi feito"), descCampo, el("div", { class: "help" }, "Escolha na lista de tarefas padrão. Aparece no relatório ao cliente."));
+    /* lançamento antigo que já começa por uma tarefa da lista ("Tarefa — detalhe"): cada parte volta para o seu campo */
+    if (a.id && a.descricao) window.PP_TIPOS_TAREFA?.tipos?.().then((ls) => { if (desc.value !== descOrig || det.value) return; const o = descOrig.toLowerCase();
+      const n = (ls || []).map((t) => t.nome).sort((x, y) => y.length - x.length).find((x) => o.startsWith(x.toLowerCase() + " — ")); if (n) { desc.value = n; det.value = descOrig.slice(n.length + 3); } }).catch(() => {});
     const fre = sel({ "": "— automática (pela tarefa / processo) —", estrategico: "Estratégico / Consultivo", juridico: "Jurídico / Contencioso", negocial: "Negocial / Acordos" }, a.frente || "");
     const calc = () => { if (ini.value && fim.value) { const [h1, m1] = ini.value.split(":").map(Number), [h2, m2] = fim.value.split(":").map(Number); let mins = (h2 * 60 + m2) - (h1 * 60 + m1); if (mins > 0) hr.value = (Math.round(mins / 3) / 20).toFixed(2); } }; ini.onchange = fim.onchange = calc; if (!a.id && !a.horas) calc();
     const part = (aoParar || !a.id) ? inp("text", "", { placeholder: "Ex.: Dr. Luiz, o cliente" }) : null;
@@ -102,7 +113,8 @@
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--np-crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null,
         field("h-cli", "Cliente", cli),
         field("h-hr", "Tempo (horas)", hr, "Frações: 0,5 = 30 min · 1,25 = 1h15."),
-        el("div", { class: "f full" }, field("h-desc", "Descrição", desc)),
+        descBloco,
+        el("div", { class: "f full" }, field("h-det", "Descrição (opcional)", det)),
         blocoMaisTS
       );
     } else {
@@ -110,18 +122,24 @@
         horarioWrap,
         field("h-hr", "Horas", hr, "Preenche sozinho com início/fim. Frações: 0,5 = 30 min; 1,25 = 1h15."),
         field("h-ativ", "Atividade", ativ), cobrWrap,
-        field("h-cli", "Cliente", cli), field("h-proc", "Processo", proc), field("h-tar", "Tarefa", tar), field("h-fre", "Frente de trabalho", fre, "Em que divisão do serviço ao cliente essa hora entra. Vazio = o sistema deduz."), el("div", { class: "f full" }, field("h-desc", "Descrição", desc)),
+        field("h-cli", "Cliente", cli), field("h-proc", "Processo", proc), field("h-tar", "Tarefa", tar), field("h-fre", "Frente de trabalho", fre, "Em que divisão do serviço ao cliente essa hora entra. Vazio = o sistema deduz."), descBloco, el("div", { class: "f full" }, field("h-det", "Descrição (opcional)", det)),
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null);
     }
     if (part) body.insertBefore(el("div", { class: "f full" }, field("h-part", "Quem participou (opcional)", part, "Entra no fim da descrição.")), blocoMaisTS || null);
-    if (aoParar) { desc.placeholder = "O que foi feito"; body.prepend(el("div", { class: "f full np-ts-sub", id: "h-parou" }, `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas; complete os detalhes.`)); }
+    if (aoParar) { body.prepend(el("div", { class: "f full np-ts-sub", id: "h-parou" }, `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas; complete os detalhes.`)); }
     const extra = a.id ? el("button", { class: "btn danger", onclick: () => { npConfirmar({ titulo: "Excluir lançamento de horas?", mensagem: `Remover o lançamento de ${hFmt(a.horas)} em ${fmt(a.data)}?`, confirmar: "Excluir lançamento", perigo: true, onSim: async () => { const { error } = await SB.from("apontamentos_horas").delete().eq("id", a.id); $("#modalHost").replaceChildren(); toast(error ? "Não foi possível excluir" : "Excluído"); inval(); render(); } }); } }, "Excluir") : null;
     modal(aoParar ? "O que foi feito?" : a.id ? "Editar lançamento" : "Lançar horas", body, async () => {
-      if (aoParar && !desc.value.trim()) { const e = new Error("Escreva o que foi feito"); e.campo = desc; throw e; }
+      if (aoParar && !desc.value.trim()) { const e = new Error("Escolha na lista o que foi feito"); e.campo = desc; throw e; }
+      /* vale a lista de tarefas padrão; passam também o texto que o lançamento já tinha e o título da tarefa de origem */
+      const normT = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const tiposTT = await (window.PP_TIPOS_TAREFA?.tipos?.() || Promise.resolve([])).catch(() => []);
+      const vDesc = desc.value.trim(), daLista = (tiposTT || []).find((t) => normT(t.nome) === normT(vDesc));
+      if (vDesc && !daLista && (tiposTT || []).length && normT(vDesc) !== normT(descOrig) && normT(vDesc) !== normT(tarefa?.titulo)) { const e = new Error("Escolha na lista o que foi feito. O que for específico vai na Descrição."); e.campo = desc; throw e; }
+      const oQue = daLista ? daLista.nome : vDesc;
       const cid = colab ? colab.value : (a.colaborador_id || m?.id);
       if (!cid) { const e = new Error("Seu usuário não está vinculado a um colaborador. Peça ao administrador para salvar seu perfil na aba Usuários."); if (colab) e.campo = colab; throw e; }
       if (!(+hr.value > 0)) { const e = new Error("Informe as horas (ou início e fim)"); e.campo = hr; throw e; }
-      const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: tar.value || null, processo_id: proc.value || null, tipo_atividade: ativ.value, cobravel: cobr.checked, descricao: [desc.value.trim(), part && part.value.trim() ? "com " + part.value.trim() : null].filter(Boolean).join(" — ") || null, frente: fre.value || null };
+      const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: tar.value || null, processo_id: proc.value || null, tipo_atividade: ativ.value, cobravel: cobr.checked, descricao: [oQue, det.value.trim(), part && part.value.trim() ? "com " + part.value.trim() : null].filter(Boolean).join(" — ") || null, frente: fre.value || null };
       const { error } = a.id ? await SB.from("apontamentos_horas").update(row).eq("id", a.id) : await SB.from("apontamentos_horas").insert(row);
       if (error) throw new Error(error.code === "42501" ? "Você só pode lançar horas em seu próprio nome" : error.message || "Não foi possível salvar");
       toast("Horas lançadas"); inval(); render();

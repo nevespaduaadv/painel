@@ -150,13 +150,19 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   await pg.screenshot({ path: path.join(OUT, 'relogio-ligado.png'), clip: { x: 900, y: 0, width: 540, height: 60 } });
   n1 = req.length; await pg.click('#np-relogio'); await pg.waitForSelector('#h-parou', { timeout: 8000 }); await pg.waitForTimeout(300);
   const r2 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent || '', nota: document.querySelector('#h-parou')?.textContent || '', part: !!document.querySelector('#h-part'), desc: document.querySelector('#h-desc')?.placeholder, tempo: document.querySelector('.np-relogio-t').hidden }));
-  ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && r2.titulo === 'O que foi feito?' && /Cronômetro parado/.test(r2.nota) && r2.part && r2.desc === 'O que foi feito' && r2.tempo === true, 'outro clique para o cronômetro e abre "O que foi feito?" com descrição e quem participou ' + JSON.stringify(r2));
+  ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && r2.titulo === 'O que foi feito?' && /Cronômetro parado/.test(r2.nota) && r2.part && r2.desc === 'Escolha na lista' && r2.tempo === true, 'outro clique para o cronômetro e abre "O que foi feito?" com a lista de tarefas padrão e quem participou ' + JSON.stringify(r2));
   await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(400);
-  ok(await pg.evaluate(() => !!document.querySelector('#h-parou') && /Escreva o que foi feito/.test(document.querySelector('#modalHost').textContent)), 'sem descrição, a janela pede o que foi feito');
-  await pg.fill('#h-desc', 'Reunião de alinhamento'); await pg.fill('#h-part', 'Caio e o cliente'); await pg.selectOption('#h-cli', 'c1');
+  ok(await pg.evaluate(() => !!document.querySelector('#h-parou') && /Escolha na lista o que foi feito/.test(document.querySelector('#modalHost').textContent)), 'sem nada escolhido, a janela pede o que foi feito');
+  /* 10/12: "o que foi feito" vem da lista de tarefas padrão; texto livre fora da lista é recusado e o específico vai na Descrição */
+  await pg.click('#h-desc'); await pg.waitForTimeout(250);
+  const lst = await pg.evaluate(() => { const l = document.querySelector('#modalHost .np-tt-lista'); return { aberta: !!l && !l.hidden, ops: [...(l?.querySelectorAll('.np-tt-op') || [])].map(x => x.textContent), rot: document.querySelector('label[for="h-desc"]')?.textContent, det: document.querySelector('label[for="h-det"]')?.textContent }; });
+  ok(lst.aberta && lst.ops.includes('Contestação complexa') && lst.ops.includes('Conferir publicações') && lst.rot === 'O que foi feito' && /Descrição \(opcional\)/.test(lst.det || ''), 'o campo "O que foi feito" abre a lista de tarefas padrão; abaixo, "Descrição (opcional)" ' + JSON.stringify(lst));
+  await pg.fill('#h-desc', 'Reunião de alinhamento'); n1 = req.length; await pg.click('#modalHost h2'); await pg.waitForTimeout(200); await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(500);
+  ok(await pg.evaluate(() => !!document.querySelector('#h-parou') && /Escolha na lista o que foi feito\. O que for específico vai na Descrição/.test(document.querySelector('#modalHost').textContent)) && !req.slice(n1).some(x => /^PATCH \/rest\/v1\/apontamentos_horas/.test(x)), 'texto que não está na lista é recusado, e nada é gravado');
+  await pg.fill('#h-desc', 'conferir publicacoes'); await pg.fill('#h-det', 'Reunião de alinhamento'); await pg.fill('#h-part', 'Caio e o cliente'); await pg.selectOption('#h-cli', 'c1');
   n1 = req.length; await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(900);
   const patch = req.slice(n1).find(x => /^PATCH \/rest\/v1\/apontamentos_horas/.test(x)) || '';
-  ok(/"descricao":"Reunião de alinhamento — com Caio e o cliente"/.test(patch) && /"cliente_id":"c1"/.test(patch), 'os detalhes vão para o lançamento já gravado (descrição, participantes e cliente) ' + patch.slice(0, 50));
+  ok(/"descricao":"Conferir publicações — Reunião de alinhamento — com Caio e o cliente"/.test(patch) && /"cliente_id":"c1"/.test(patch), 'os detalhes vão para o lançamento já gravado: tarefa da lista (com a grafia da lista), descrição, participantes e cliente ' + patch.slice(0, 50));
   await fecharModal();
 
   // ---------- 5. horas a partir de um compromisso ----------
