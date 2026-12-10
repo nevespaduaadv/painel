@@ -43,6 +43,15 @@ html = html.replace('</style>', `
 .login .err{color:var(--crit);font-size:13px;min-height:18px}
 .login .btn.primary{width:100%;padding:11px;font-size:15px;gap:10px;margin-top:2px}
 .login .note{text-align:center;font-size:12.5px}
+/* 09/12: tela de abertura. Cobre o sistema enquanto a sessão, o perfil e os módulos carregam (antes aparecia a Carteira vazia). */
+.np-abrindo{z-index:60}
+.np-abrindo .card{align-items:center;text-align:center}
+.np-abrindo-l{display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:600;margin-top:6px}
+.np-abrindo-g{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid var(--line,#E8E6E1);border-top-color:var(--fg,#1A1A18);animation:np-abrindo-gira .8s linear infinite}
+@keyframes np-abrindo-gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.np-abrindo-g{animation:none}}
+.np-abrindo .note:empty{display:none}
+.np-abrindo .btn.primary{margin-top:6px}
 .modo-cliente .side,.modo-cliente .sb,.modo-cliente .sb-overlay,.modo-cliente .switch,.modo-cliente #btnSb,.modo-cliente .busca{display:none!important}
 .modo-cliente .app{grid-template-columns:1fr}
 .modo-cliente .grid{grid-template-columns:1fr}
@@ -234,6 +243,18 @@ html = html.replace('<script>', `<div class="login" id="login">
     <div class="note">Acesso restrito à equipe do escritório e aos clientes convidados. Esqueceu a senha? Fale com o escritório.</div>
   </div>
 </div>
+<div class="login np-abrindo" id="np-abrindo" role="status" aria-live="polite" hidden>
+  <div class="card">
+    <img class="logo" src="passivos/img/logo-escura.png" alt="">
+    <div class="eyebrow">Sistema interno</div>
+    <div class="np-abrindo-l"><span class="np-abrindo-g" aria-hidden="true"></span><span id="np-abrindo-t">Abrindo o sistema…</span></div>
+    <div class="note" id="np-abrindo-m"></div>
+    <button class="btn primary" id="np-abrindo-b" type="button" hidden>Tentar de novo</button>
+  </div>
+</div>
+<script>/* quem já tem sessão guardada vê a tela de abertura, não o formulário de login piscando */
+(function(){try{if(localStorage.getItem(${JSON.stringify('sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token')})&&!/access_token=|error=|error_code=/.test(location.hash)){document.getElementById("np-abrindo").hidden=false;document.getElementById("login").hidden=true}}catch(_){}})();
+</script>
 <!-- 26/11: a biblioteca do Supabase vem de uma cópia junto do sistema, em versão fixa (antes: jsDelivr, sem versão). O CDN fica só como reserva. -->
 <script src="vendor/supabase-js-2.119.2.umd.js"></script>
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"><\\/script>')</script>
@@ -360,6 +381,50 @@ function ligarTempoReal(){
   }
   ch.subscribe();
 }
+/* ---------- Abertura do sistema (09/12) ----------
+   Às vezes o sistema ficava parado na Carteira vazia ("Conectando ao banco de dados…"): um dos arquivos do sistema (ou a
+   consulta do perfil) ficava sem resposta e nada avisava. Agora: tela de abertura enquanto carrega; cada etapa concluída
+   conta como avanço; 15 s sem avanço com a aba visível = uma nova tentativa automática (recarrega a página, no máximo uma
+   vez a cada 2 min); se repetir, mensagem clara com o botão "Tentar de novo". */
+const NP_BOOT=(()=>{
+  const q=id=>document.getElementById(id);
+  const B={ativo:false,pronto:false,loginOk:false,parado:false,ini:Date.now(),ult:Date.now(),t:null};
+  const msg=t=>{const m=q("np-abrindo-m");if(m)m.textContent=t||""};
+  const botao=v=>{const b=q("np-abrindo-b");if(b)b.hidden=!v};
+  B.mostrar=()=>{const c=q("np-abrindo");if(!c||B.pronto)return;c.hidden=false;if(B.ativo)return;B.ativo=true;B.parado=false;B.ini=B.ult=Date.now();msg("");botao(false);titulo("Abrindo o sistema…",true);clearInterval(B.t);B.t=setInterval(B.vigia,200)};
+  B.fechar=()=>{B.ativo=false;clearInterval(B.t);const c=q("np-abrindo");if(c)c.hidden=true};
+  const titulo=(t,gira)=>{const e=q("np-abrindo-t");if(e)e.textContent=t;const g=document.querySelector("#np-abrindo .np-abrindo-g");if(g)g.hidden=!gira};
+  B.passo=()=>{B.ult=Date.now();if(B.parado){B.parado=false;msg("");botao(false);titulo("Abrindo o sistema…",true)}};
+  B.falha=t=>{B.parado=true;titulo("O sistema não abriu",false);msg(t);botao(true)};
+  B.concluir=()=>{B.pronto=true;B.fechar();try{sessionStorage.removeItem("np-abrir-de-novo")}catch(_){}};
+  B.vigia=()=>{
+    if(!B.ativo)return;
+    let banco=false;try{banco=S.dbStatus!=="pending"}catch(_){}
+    if(B.loginOk&&banco){B.concluir();return}
+    if(document.visibilityState!=="visible"){B.ult=Date.now();return}
+    if(B.parado)return;
+    if(Date.now()-B.ult>15000){
+      let ja=0,grava=true;try{ja=+sessionStorage.getItem("np-abrir-de-novo")||0;if(Date.now()-ja>120000)sessionStorage.setItem("np-abrir-de-novo",String(Date.now()))}catch(_){grava=false}
+      if(grava&&Date.now()-ja>120000){location.reload();return}
+      B.falha("Não foi possível terminar de abrir o sistema. A conexão pode estar instável.");
+    }else if(Date.now()-B.ini>6000)msg("A conexão está lenta. Aguarde mais um pouco…");
+  };
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")B.ult=Date.now()});
+  const bt=q("np-abrindo-b");if(bt)bt.onclick=()=>location.reload();
+  const cx=q("np-abrindo");if(cx&&!cx.hidden){cx.hidden=true;B.mostrar()}
+  return B;
+})();
+/* perfil com prazo e nova tentativa: null = a pessoa não tem perfil; false = não deu para consultar (não é "acesso em análise") */
+async function npLerPerfil(uid){
+  for(let i=0;i<3;i++){
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),i?15000:10000);
+    try{const {data,error}=await SB.from("perfis").select("*").eq("id",uid).abortSignal(ctl.signal).maybeSingle();if(!error){NP_BOOT.passo();return data||null}console.warn("perfil: tentativa "+(i+1)+" falhou:",error.message)}
+    catch(e){console.warn("perfil: tentativa "+(i+1)+" falhou:",e&&e.message)}
+    finally{clearTimeout(t)}
+    await new Promise(r=>setTimeout(r,600*(i+1)));
+  }
+  return false;
+}
 /* ---------- Login e perfil ---------- */
 window.__PP_LOGIN = new Promise(resolve=>{
   const show=(v)=>{document.querySelector("#login").hidden=!v};
@@ -392,14 +457,17 @@ window.__PP_LOGIN = new Promise(resolve=>{
   }
   SB.auth.onAuthStateChange(async(ev,session)=>{
     if(ev==="PASSWORD_RECOVERY")npCriarSenha("recovery");
-    if(!session){show(true);return}
+    if(!session){NP_BOOT.fechar();show(true);return}
     if(iniciado)return;iniciado=true;
+    show(false);NP_BOOT.mostrar();NP_BOOT.passo();
     if(NP_LINK&&(NP_LINK.tipo==="invite"||NP_LINK.tipo==="recovery"||NP_LINK.tipo==="signup"))npCriarSenha(NP_LINK.tipo);
-    const {data:perfil}=await SB.from("perfis").select("*").eq("id",session.user.id).maybeSingle();
+    const perfil=await npLerPerfil(session.user.id);
+    if(perfil===false){iniciado=false;NP_BOOT.falha("Não foi possível falar com o banco de dados. Confira a conexão e tente de novo.");return}
     PP.perfil=perfil||{id:session.user.id,papel:"pendente"};
     document.querySelector("#userbox").hidden=false;document.querySelector("#userName").textContent=perfil?.nome||session.user.email;
     show(false);
     if(PP.perfil.papel==="pendente"){
+      NP_BOOT.concluir();
       document.body.classList.add("modo-cliente");
       document.querySelector("#main").innerHTML='<div class="card pendente"><h2>Acesso em análise</h2><div>Seu usuário foi criado, mas ainda não recebeu um perfil. Peça ao administrador do escritório para liberar o acesso.</div></div>';
       document.querySelector("#clientList").innerHTML="";
@@ -423,6 +491,7 @@ window.__PP_LOGIN = new Promise(resolve=>{
     if(equipe()&&aplicarHash())setTimeout(()=>{try{render()}catch(_){}},0);
     if(S.tab==="usuarios"&&PP.perfil.papel!=="admin")S.tab="clientes";
     ligarTempoReal();
+    NP_BOOT.loginOk=true;NP_BOOT.passo();
     resolve();
   });
 });
@@ -556,7 +625,7 @@ PP.carregarModulos=async function(extra){
   for(const [nome,...tags] of PP.MODULOS){
     if(PP.modulosCarregados.has(nome)||!tags.some(t=>areas.has(t)))continue;
     PP.modulosCarregados.add(nome);
-    esperas.push(new Promise((ok)=>{const s=document.createElement("script");s.src="passivos/"+nome+".js"+PP.MODULOS_V;s.async=false;s.onload=ok;s.onerror=()=>{console.warn("módulo não carregou:",nome);ok()};document.body.appendChild(s)}));
+    esperas.push(new Promise((ok)=>{const s=document.createElement("script");s.src="passivos/"+nome+".js"+PP.MODULOS_V;s.async=false;s.onload=()=>{try{NP_BOOT.passo()}catch(_){}ok()};s.onerror=()=>{console.warn("módulo não carregou:",nome);ok()};document.body.appendChild(s)}));
   }
   await Promise.all(esperas);
 };

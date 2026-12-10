@@ -415,6 +415,15 @@ td input:not([type="checkbox"]):not([type="radio"]){width:84px;padding:4px 6px;b
 .login .err{color:var(--crit);font-size:13px;min-height:18px}
 .login .btn.primary{width:100%;padding:11px;font-size:15px;gap:10px;margin-top:2px}
 .login .note{text-align:center;font-size:12.5px}
+/* 09/12: tela de abertura. Cobre o sistema enquanto a sessão, o perfil e os módulos carregam (antes aparecia a Carteira vazia). */
+.np-abrindo{z-index:60}
+.np-abrindo .card{align-items:center;text-align:center}
+.np-abrindo-l{display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:600;margin-top:6px}
+.np-abrindo-g{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid var(--line,#E8E6E1);border-top-color:var(--fg,#1A1A18);animation:np-abrindo-gira .8s linear infinite}
+@keyframes np-abrindo-gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.np-abrindo-g{animation:none}}
+.np-abrindo .note:empty{display:none}
+.np-abrindo .btn.primary{margin-top:6px}
 .modo-cliente .side,.modo-cliente .sb,.modo-cliente .sb-overlay,.modo-cliente .switch,.modo-cliente #btnSb,.modo-cliente .busca{display:none!important}
 .modo-cliente .app{grid-template-columns:1fr}
 .modo-cliente .grid{grid-template-columns:1fr}
@@ -1817,7 +1826,7 @@ render();
   db.collection("contratos").onSnapshot(s=>{S.contratos=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>console.warn(e));
 })();
 </script>
-<script src="../passivos/carteira.js?v=mxgkhds9"></script>
-<script src="../passivos/ficha.js?v=mxgkhds9"></script>
+<script src="../passivos/carteira.js?v=mxgspdw2"></script>
+<script src="../passivos/ficha.js?v=mxgspdw2"></script>
 </body>
 </html>
