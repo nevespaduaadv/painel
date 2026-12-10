@@ -148,6 +148,124 @@ const completa = (pg) => pg.waitForFunction((V) => document.querySelectorAll(V +
     if (e.ficha && !e.entra && e.hash === '#processos/' + U1 && !erros.filter((x) => !/realtime|websocket|ERR_FAILED|net::/i.test(x)).length) ok('aparência anterior (V2): a ficha abre como antes, sem as classes de transição, com o endereço próprio'); else falha('V2: ' + JSON.stringify(e) + ' ' + JSON.stringify(erros.slice(0, 2)));
     await r.ctx.close(); }
 
-  await b.close(); srv.close && srv.close();
+  srv.close && srv.close();
+
+  /* =====================================================================================================================
+     Segunda leva (10/12, depois do piloto): Hoje, Publicações e Tarefas. Cada tela usa as fixtures do seu laboratório.
+     ===================================================================================================================== */
+  const cabeca = (lab, nomes) => { let s2 = fs.readFileSync(path.join(process.cwd(), 'docs/qa/' + lab + '-lab.cjs'), 'utf8'); s2 = s2.slice(0, s2.lastIndexOf('\n(async () => {')).replace(/const OUT = process\.argv\[2\] \|\| '[^']+'/, "const OUT = '" + OUT.replace(/'/g, "\\'") + "'");
+    const X = {}; new Function('module', 'exports', 'require', '__dirname', 'process', s2 + '\nmodule.exports={' + nomes + '};')(X, X, require, path.join(process.cwd(), 'docs/qa'), process); return X.exports; };
+  /* passadas de uma tela: cada vez que os filhos diretos da view são trocados (a faixa de abas do Jurídico não conta) */
+  const observar = (pg, view) => pg.evaluate((view) => { const v = document.querySelector(view); window.__fz = { log: [], t0: performance.now() };
+    new MutationObserver((ms) => { const n = ms.flatMap((m) => [...m.addedNodes]).filter((x) => x.nodeType === 1 && !x.classList.contains('hub-tabs')); if (!n.length) return;
+      window.__fz.log.push({ t: Math.round(performance.now() - window.__fz.t0), esq: n.some((x) => x.classList.contains('np-esqueleto')), erro: n.some((x) => x.classList.contains('np-erro')), entra: n.every((x) => x.classList.contains('np-entra')), chega: n.filter((x) => !x.classList.contains('np-toolbar')).every((x) => x.classList.contains('np-chega')), barraChega: n.some((x) => x.classList.contains('np-toolbar') && x.classList.contains('np-chega')) }); }).observe(v, { childList: true }); }, view);
+  const zerar = (pg) => pg.evaluate(() => { window.__fz.log = []; window.__fz.t0 = performance.now(); });
+  const lerLog = (pg) => pg.evaluate(() => window.__fz.log);
+  const irTela = (pg, tab) => pg.evaluate((t) => { location.hash = '#' + t; }, tab);
+  const atrasar = async (r, tabela, contar) => { await r.ctx.route(/supabase\.co\/rest\/v1\//, async (rota) => { const u = new URL(rota.request().url()); const t = u.pathname.replace('/rest/v1/', ''); if (rota.request().method() !== 'GET') return rota.fallback();
+    if (contar) contar[t] = (contar[t] || 0) + 1; const ms = typeof tabela === 'function' ? tabela(t, u) : tabela[t]; if (ms === 'erro') return rota.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ message: 'falha fictícia' }) });
+    if (ms) await new Promise((f) => setTimeout(f, ms)); return rota.fallback(); }); };
+
+  // ========== 7. Hoje ==========
+  rel.push('7. Tela Hoje com a rede atrasada (prazos em 300 ms, agenda em 450, cartões "agora" em 200)');
+  { const H = cabeca('hoje-agenda-avisos', 'servir,contexto,chromium'); const srvH = await H.servir();
+    const LAT = { v_prazos: 300, v_tarefas: 250, colaboradores: 200, tarefa_eventos: 150, v_tickets: 150, v_agenda: 450, ts_cronometros: 200, v_publicacoes: 200, solicitacoes_faturamento: 150, apontamentos_horas: 150 };
+    { const r = await H.contexto(b, { hash: '#clientes' }); const { pg, escritas } = r; const ped = {}; await atrasar(r, LAT, ped); await observar(pg, '#view-painel'); await zerar(pg);
+      await irTela(pg, 'painel'); await pg.waitForFunction(() => !!document.querySelector('#view-painel .np-hoje-obra'), null, { timeout: 8000 }).catch(() => {});
+      const foto = () => pg.evaluate(() => { const v = document.querySelector('#view-painel'); return { itens: v.querySelectorAll('li.np-it').length, resumo: v.querySelector('.np-resumo')?.textContent.replace(/\s+/g, ' ').trim(), cartoes: v.querySelectorAll('.np-agora, .np-hoje-cartao, .np-cartao').length, titulo: document.title }; });
+      const f1 = await foto(); await pg.waitForTimeout(1500); const f2 = await foto(); const l = await lerLog(pg);
+      rel.push(`        medição: ${l.length} passada(s) aos ${l.map((x) => x.t + ' ms' + (x.esq ? ' (esqueleto)' : '')).join(' e ')}`);
+      if (l.length === 2 && l[0].esq && !l[1].esq && l[0].t < 150) ok('a tela Hoje é desenhada 2 vezes: o esqueleto na hora e o conteúdo inteiro de uma vez (antes: 6 passadas, com os blocos chegando um a um)'); else falha('passadas de Hoje: ' + JSON.stringify(l));
+      if (l[1] && l[1].t >= 480 && l[1].t < 1300) ok(`o conteúdo vem quando prazos, agenda e cartões "agora" chegaram (${l[1].t} ms)`); else falha('hora do conteúdo: ' + JSON.stringify(l));
+      if (JSON.stringify(f1) === JSON.stringify(f2) && f1.itens > 0) ok(`nada chega depois: ${f1.itens} itens e o resumo "${(f1.resumo || '').slice(0, 60)}" iguais 1,5 s mais tarde`); else falha('conteúdo mudou depois: ' + JSON.stringify([f1, f2]));
+      if (l[0]?.entra && l[1] && l[1].chega && !l[1].barraChega) ok('o esqueleto entra com a transição (np-entra); o conteúdo esmaece ao chegar (np-chega) e a barra de cima não pisca'); else falha('classes de transição: ' + JSON.stringify(l));
+      if (/^Hoje · Meu dia — Neves Pádua Advocacia$/.test(f1.titulo)) ok('título da aba: "' + f1.titulo + '"'); else falha('título: ' + f1.titulo);
+      if (['v_prazos', 'v_agenda', 'ts_cronometros'].every((k) => ped[k] === 1)) ok('cada consulta saiu uma vez (prazos, agenda, cronômetro)'); else falha('consultas: ' + JSON.stringify(ped));
+      /* recarga com a tela aberta (tempo real ou depois de gravar): o conteúdo fica */
+      await zerar(pg); const sumiu = pg.evaluate(() => new Promise((f) => { let n = 0; const t0 = performance.now(); const olha = () => { if (!document.querySelector('#view-painel .np-hoje-obra')) n++; if (performance.now() - t0 < 900) requestAnimationFrame(olha); else f(n); }; olha(); }));
+      await pg.evaluate(() => { window.PP_PAINEL.recarregar(); render(); }); const nS = await sumiu; const l2 = await lerLog(pg);
+      if (nS === 0 && !l2.some((x) => x.esq)) ok('recarregar com a tela aberta: o conteúdo fica na tela até o novo chegar (antes voltava ao esqueleto)'); else falha(`conteúdo sumiu em ${nS} quadro(s): ` + JSON.stringify(l2));
+      /* voltar à tela depois de sair: uma passada, com a transição */
+      await irTela(pg, 'clientes'); await pg.waitForTimeout(300); await zerar(pg); await irTela(pg, 'painel'); await pg.waitForTimeout(500); const l3 = await lerLog(pg);
+      if (l3.length === 1 && l3[0].entra && !l3[0].esq) ok('voltar a Hoje: uma passada, já com o conteúdo, com a transição de entrada'); else falha('segunda visita: ' + JSON.stringify(l3));
+      await irTela(pg, 'agenda'); await pg.waitForTimeout(500); const ag = await pg.evaluate(() => ({ entra: !!document.querySelector('#view-agenda > .np-entra'), tit: document.title }));
+      if (!ag.entra && /^Agenda · /.test(ag.tit)) ok('tela fora da lista (Agenda): sem transição por enquanto; o título da aba acompanha ("' + ag.tit.split(' — ')[0] + '")'); else falha('agenda: ' + JSON.stringify(ag));
+      if (!escritas.filter((x) => !/lembretes/.test(x)).length) ok('nenhuma gravação'); else falha('escritas: ' + JSON.stringify(escritas.slice(0, 3)));
+      await r.ctx.close(); }
+    { const r = await H.contexto(b, { hash: '#clientes' }); const { pg } = r; const ped = {}; let falhar = true; await atrasar(r, (t) => (t === 'v_prazos' && falhar ? 'erro' : LAT[t]), ped); await observar(pg, '#view-painel'); await zerar(pg);
+      await irTela(pg, 'painel'); await pg.waitForFunction(() => !!document.querySelector('#view-painel .np-erro'), null, { timeout: 6000 }).catch(() => {}); await pg.waitForTimeout(1200);
+      const e = await pg.evaluate(() => ({ erro: document.querySelector('#view-painel .np-erro')?.textContent, esq: !!document.querySelector('#view-painel .np-esqueleto'), calmo: /Nada pendente/.test(document.querySelector('#view-painel')?.textContent || '') }));
+      if (/Não foi possível carregar/.test(e.erro || '') && /Tentar de novo/.test(e.erro || '') && !e.esq && !e.calmo && ped.v_prazos === 1) ok('se os prazos não carregam: aviso com "Tentar de novo" (antes: esqueleto e novas tentativas em laço), sem mostrar "nada pendente" e sem repetir a consulta sozinho'); else falha('falha de carga: ' + JSON.stringify([e, ped.v_prazos]));
+      falhar = false; await pg.click('#view-painel .np-erro .lnk'); await pg.waitForFunction(() => !!document.querySelector('#view-painel .np-hoje-obra'), null, { timeout: 6000 }).catch(() => {});
+      if (await pg.evaluate(() => !!document.querySelector('#view-painel .np-hoje-obra') && !document.querySelector('#view-painel .np-erro'))) ok('"Tentar de novo" carrega a tela'); else falha('tentar de novo não carregou');
+      await r.ctx.close(); }
+    { const r = await H.contexto(b, { hash: '#clientes' }); const { pg } = r; await atrasar(r, { ...LAT, v_agenda: 3600 }); await observar(pg, '#view-painel'); await zerar(pg);
+      await irTela(pg, 'painel'); await pg.waitForFunction(() => !!document.querySelector('#view-painel .np-hoje-obra'), null, { timeout: 8000 }).catch(() => {}); const la = await lerLog(pg);
+      if (la.length === 2 && la[1].t >= 2400 && la[1].t < 3300) ok(`agenda lenta (3,6 s): aos ${la[1].t} ms a tela mostra o que já chegou, sem ficar presa`); else falha('espera de Hoje: ' + JSON.stringify(la));
+      await pg.waitForTimeout(1600); const lb = await lerLog(pg); if (lb.length === 3) ok('quando a agenda responde, a tela se completa (3 passadas no pior caso)'); else falha('depois da agenda: ' + JSON.stringify(lb));
+      await r.ctx.close(); }
+    srvH.close && srvH.close(); }
+
+  // ========== 8. Publicações ==========
+  rel.push('8. Publicações — "Tratar publicação" com histórico, resumo e prazo sugerido chegando depois (250 a 400 ms)');
+  { const P2 = cabeca('publicacoes', 'servir,abrir,chromium,dia'); const srvP = await P2.servir(); const VP = '#view-publicacoes';
+    const jsonR = (rota, corpo) => rota.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'content-range': '0-0/0' }, body: JSON.stringify(corpo) });
+    const comDados = async (r, lat) => r.ctx.route(/supabase\.co\/rest\/v1\/(v_tarefas|v_dossie|publicacao_fontes|publicacao_prazos)/, async (rota) => { const u = new URL(rota.request().url()); const t = u.pathname.split('/').pop(); const sp = u.searchParams; if (rota.request().method() !== 'GET') return rota.fallback();
+      if (t === 'v_tarefas' && sp.get('processo_id') && /concluida_por_nome/.test(sp.get('select') || '')) { await new Promise((f) => setTimeout(f, lat.hist)); return jsonR(rota, [{ id: 'th1', numero: 11, titulo: 'Contestar a ação', status: 'aberta', prazo: P2.dia(4), prazo_fatal: true, responsavel_nome: 'Lucas Teste' }, { id: 'th2', numero: 9, titulo: 'Juntar procuração', status: 'concluida', prazo: P2.dia(-9), concluida_em: P2.dia(-10) + 'T12:00:00Z', concluida_por_nome: 'Ana Teste', responsavel_nome: 'Ana Teste' }]); }
+      if (t === 'v_dossie' && sp.get('processo_id') && sp.get('origem') === 'eq.registro') { await new Promise((f) => setTimeout(f, lat.hist)); return jsonR(rota, [{ quando: new Date(Date.now() - 864e5).toISOString(), autor: 'Ana Teste', texto: 'Anotação fictícia sobre o processo.' }]); }
+      if (t === 'publicacao_fontes' && sp.get('publicacao_id') === 'eq.101') { await new Promise((f) => setTimeout(f, lat.sync)); return jsonR(rota, [{ publicacao_id: 101, fonte: 'sync', resumo: 'Resumo fictício: intimação para manifestação em quinze dias sobre os documentos juntados.', tipo_ato: 'intimacao' }]); }
+      if (t === 'publicacao_prazos' && sp.get('publicacao_id') === 'eq.101') { await new Promise((f) => setTimeout(f, lat.sync)); return jsonR(rota, [{ id: 'z1', publicacao_id: 101, origem: 'sync', rotulo: 'Manifestação', data_sugerida: P2.dia(12), estado: 'sugerido', data_conferida: null, tarefa_id: null }]); }
+      return rota.fallback(); });
+    const tp = (pg) => pg.evaluate(() => { const c = document.querySelector('#modalHost .np-tp'); if (!c) return null; const y = (s) => { const e = c.querySelector(s); return e && !e.hidden ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null; };
+      return { esperando: c.classList.contains('np-tp-esperando'), chegou: c.classList.contains('np-tp-chegou'), opac: getComputedStyle(c).opacity, anim: getComputedStyle(c).animationName, titulo: !!document.querySelector('#modalHost h2, #modalHost .np-m-t, #modalHost .modal-h'), teor: y('.np-tp-teor'), opcoes: y('.np-tp-dec button'), hist: (() => { const h = c.querySelector('.np-tp-hist'); if (!h || h.hidden || !h.open) return 0; const t = h.textContent; return (/Contestar a ação/.test(t) ? 1 : 0) + (/1 concluída|Juntar procuração/.test(t) ? 1 : 0) + (/Anotação fictícia|1 anotação/.test(t) ? 1 : 0); })(), sync: y('.np-tp-sync'), sug: y('.np-tp-sug') }; });
+    { const r = await P2.abrir(b, {}); const { pg } = r; await comDados(r, { hist: 400, sync: 250 });
+      const tit = await pg.evaluate(() => document.title); if (/^Publicações · Jurídico — Neves Pádua Advocacia$/.test(tit)) ok('título da aba: "' + tit + '" (antes: "Clientes")'); else falha('título: ' + tit);
+      await irTela(pg, 'clientes'); await pg.waitForTimeout(300); await observar(pg, VP); await zerar(pg); await irTela(pg, 'publicacoes'); await pg.waitForTimeout(500); const le = await lerLog(pg);
+      if (le.length === 1 && le[0].entra && !le[0].esq) ok('chegar em Publicações: uma passada, com a transição de entrada'); else falha('entrada em Publicações: ' + JSON.stringify(le));
+      const t0 = Date.now(); await pg.evaluate((V) => document.querySelector(V + ' li.np-it[data-id="101"] .np-it-abrir, ' + V + ' li.np-it .np-it-abrir').click(), VP); await pg.waitForFunction(() => !!document.querySelector('#modalHost .np-tp'), null, { timeout: 4000 });
+      const a = await tp(pg);
+      if (a && a.esperando && a.opac === '0' && a.titulo) ok('a janela abre na hora (título e botões) e o conteúdo espera o que ela busca'); else falha('abertura do Tratar: ' + JSON.stringify(a));
+      await pg.waitForFunction(() => document.querySelector('#modalHost .np-tp')?.classList.contains('np-tp-chegou'), null, { timeout: 4000 }).catch(() => {}); const dt = Date.now() - t0; const c1 = await tp(pg);
+      await pg.waitForTimeout(700); const c2 = await tp(pg);
+      rel.push(`        medição: conteúdo mostrado aos ~${dt} ms; texto a ${c1?.teor} px e opções a ${c1?.opcoes} px; 0,7 s depois: ${c2?.teor} e ${c2?.opcoes} px`);
+      if (c1 && c1.chegou && !c1.esperando && c1.anim === 'np-chega' && dt >= 380 && dt < 690) ok(`o conteúdo aparece de uma vez, quando tudo chegou (~${dt} ms), esmaecendo`); else falha('revelação: ' + JSON.stringify([dt, c1]));
+      if (c1 && c1.hist === 3 && c1.sync != null && c1.sug != null) ok('ao aparecer já traz o histórico do processo aberto (2 tarefas e 1 anotação), o resumo e o prazo sugerido'); else falha('conteúdo ao aparecer: ' + JSON.stringify(c1));
+      if (c1 && c2 && c1.teor === c2.teor && c1.opcoes === c2.opcoes && c1.sug === c2.sug) ok('nada pula depois de aparecer (antes o histórico, o resumo e o prazo sugerido empurravam o texto e as opções)'); else falha('pulou: ' + JSON.stringify([c1, c2]));
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); await pg.evaluate(() => { document.querySelector('#modalHost')?.replaceChildren(); document.querySelector('#app')?.removeAttribute('inert'); });
+      /* recarregar a mesma página mantém a lista; trocar de dia mostra o esqueleto */
+      await zerar(pg); const sumiuL = pg.evaluate((V) => new Promise((f) => { let n = 0; const t0 = performance.now(); const olha = () => { if (!document.querySelector(V + ' li.np-it')) n++; if (performance.now() - t0 < 700) requestAnimationFrame(olha); else f(n); }; olha(); }), VP);
+      await pg.evaluate(() => { window.PP_PUBLICACOES.recarregar(); render(); }); const nL = await sumiuL;
+      if (nL === 0) ok('recarregar a mesma página (como depois de tratar): a lista fica na tela até a nova chegar'); else falha(`lista sumiu em ${nL} quadro(s)`);
+      await r.ctx.close(); }
+    { const r = await P2.abrir(b, {}); const { pg } = r; await comDados(r, { hist: 200, sync: 2000 });
+      const t0 = Date.now(); await pg.evaluate((V) => document.querySelector(V + ' li.np-it[data-id="101"] .np-it-abrir, ' + V + ' li.np-it .np-it-abrir').click(), VP);
+      await pg.waitForFunction(() => document.querySelector('#modalHost .np-tp')?.classList.contains('np-tp-chegou'), null, { timeout: 4000 }).catch(() => {}); const dt = Date.now() - t0; const c = await tp(pg);
+      if (c && c.chegou && dt >= 650 && dt < 1300 && c.hist === 3 && c.sync == null) ok(`consulta lenta (2 s): o conteúdo aparece em ~${dt} ms com o que já chegou; a janela não fica vazia esperando`); else falha('espera do Tratar: ' + JSON.stringify([dt, c]));
+      await r.ctx.close(); }
+    { const r = await P2.abrir(b, { porDia: true }); const { pg } = r; await atrasar(r, { v_publicacoes: 400 }); await observar(pg, VP); await zerar(pg);
+      await pg.click(VP + ' .np-pub-dia-nav .np-ib >> nth=0'); await pg.waitForTimeout(150); const meio = await pg.evaluate((V) => ({ esq: !!document.querySelector(V + ' .np-esqueleto'), itens: document.querySelectorAll(V + ' li.np-it').length }), VP);
+      if (meio.esq && meio.itens === 0) ok('trocar de dia continua mostrando o esqueleto (a lista é outra; não se mostra a do dia anterior)'); else falha('troca de dia: ' + JSON.stringify(meio));
+      await pg.waitForFunction((V) => document.querySelectorAll(V + ' li.np-it').length > 0, VP, { timeout: 8000 }).catch(() => {}); const lg = await lerLog(pg); const ult = lg[lg.length - 1];
+      if (ult && !ult.esq && ult.chega && !ult.barraChega) ok('quando o dia chega, a lista esmaece no lugar do esqueleto'); else falha('chegada do dia: ' + JSON.stringify(lg));
+      await r.ctx.close(); }
+    srvP.close && srvP.close(); }
+
+  // ========== 9. Tarefas ==========
+  rel.push('9. Tarefas e prazos');
+  { const T2 = cabeca('tarefas', 'servir,contexto,chromium'); const srvT = await T2.servir(); const VT = '#view-tarefas';
+    { const r = await T2.contexto(b, {}); const { pg } = r; await pg.waitForFunction((V) => document.querySelectorAll(V + ' li.np-it').length > 0, VT, { timeout: 15000 }).catch(() => {});
+      await irTela(pg, 'clientes'); await pg.waitForTimeout(300); await observar(pg, VT); await zerar(pg); await irTela(pg, 'tarefas'); await pg.waitForTimeout(500); const le = await lerLog(pg); const tit = await pg.evaluate(() => document.title);
+      if (le.length === 1 && le[0].entra && !le[0].esq) ok('chegar em Tarefas: uma passada, com a transição de entrada'); else falha('entrada em Tarefas: ' + JSON.stringify(le));
+      if (/^Tarefas e prazos · Meu dia — Neves Pádua Advocacia$/.test(tit)) ok('título da aba: "' + tit + '"'); else falha('título: ' + tit);
+      await atrasar(r, { v_tarefas: 400 }); await zerar(pg); const sumiuT = pg.evaluate((V) => new Promise((f) => { let n = 0; const t0 = performance.now(); const olha = () => { if (!document.querySelector(V + ' li.np-it')) n++; if (performance.now() - t0 < 900) requestAnimationFrame(olha); else f(n); }; olha(); }), VT);
+      await pg.evaluate(() => { window.PP_TAREFAS.recarregar(); render(); }); const nT = await sumiuT; const lt = await lerLog(pg);
+      if (nT === 0 && !lt.some((x) => x.esq)) ok('recarregar (como depois de gravar, ou quando outra pessoa mexe numa tarefa): a lista fica na tela até a nova chegar (antes voltava ao esqueleto)'); else falha(`lista sumiu em ${nT} quadro(s): ` + JSON.stringify(lt));
+      await pg.emulateMedia({ reducedMotion: 'reduce' }); await irTela(pg, 'clientes'); await pg.waitForTimeout(300); await irTela(pg, 'tarefas'); await pg.waitForTimeout(100);
+      const rm = await pg.evaluate((V) => { const e = document.querySelector(V + ' > .np-entra'); if (!e) return null; const cs = getComputedStyle(e); return { nome: cs.animationName, dur: parseFloat(cs.animationDuration) }; }, VT);
+      if (rm && (rm.nome === 'none' || rm.dur <= 0.001)) ok('com "reduzir movimento" ligado, a tela aparece sem animação'); else falha('movimento reduzido: ' + JSON.stringify(rm));
+      await r.ctx.close(); }
+    srvT.close && srvT.close(); }
+
+  await b.close();
   const txt = rel.join('\n') + '\n\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

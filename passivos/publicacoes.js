@@ -29,13 +29,14 @@ async function carregar(){
       if(U.modo==="pend")q=q.is("providencia",null).eq("ignorada",false);
       else q=q.gte("created_at",U.dia+"T00:00:00-03:00").lt("created_at",somaDia(U.dia,1)+"T00:00:00-03:00");
     }else if(U.periodo!=="todos")q=q.gte("data_disponibilizacao",hojeISO(-Number(U.periodo)));
+    const nPed=U.muda||0; /* 10/12: se a pessoa trocar de dia ou de modo enquanto esta consulta corre, a resposta é de outra página: não é mostrada, e o redesenho do fim pede a certa */
     const [a,b,c,d]=await Promise.all([q,SB.from("v_publicacoes_resumo").select("*").maybeSingle(),npTodas(()=>SB.from("processos").select("id,cliente_id,numero_cnj,tipo_acao,status").order("numero_cnj").order("id")),SB.from("colaboradores").select("id,perfil_id,nome,nucleo,ativo").order("nome")]);
-    if(a.error)throw a.error;U.lista=a.data||[];U.resumo=b.data||null;U.procs=c.data||[];U.colab=d.data||[];U.ok=true;U.erro=null;
+    if(a.error)throw a.error;if((U.muda||0)===nPed){U.lista=a.data||[];U.resumo=b.data||null;U.procs=c.data||[];U.colab=d.data||[];U.ok=true;U.erro=null;U.jaCarregou=true;U.outra=false;
     await carregarSync();
     await carregarVizinhas();
     /* 0127: processos com recurso planejado (embargos opostos, recurso a interpor depois do julgamento) — a intimação seguinte ganha a marca na lista */
     try{const pl=await SB.from("tarefas").select("processo_id,analise").eq("etapa_codigo","aguardar_ed").in("status",["aberta","em_andamento"]);U.planejados=new Map((pl.data||[]).filter(x=>x.processo_id).map(x=>[x.processo_id,x.analise?.planeja_rotulo||"recurso"]))}catch(e){U.planejados=new Map()}
-  }catch(e){console.warn("publicacoes",e);U.erro=e;toast("Não foi possível carregar as publicações")}
+  }}catch(e){console.warn("publicacoes",e);U.erro=e;toast("Não foi possível carregar as publicações")}
   finally{U.carregando=false}
   render();
 }
@@ -81,7 +82,9 @@ async function carregarVizinhas(){
 const vizinhasDe=p=>U.viz.get(p.id)||[];const parDe=p=>vizinhasDe(p).find(q=>q.forte)||null;
 const soPortal=p=>p.id<0&&/^\[Ato dos autos, ainda sem publicação no diário\]/.test(String(p.texto||""));
 const garantir=()=>{if(!U.ok&&!U.carregando&&!U.erro)carregar();return U.ok};
-const recarregar=()=>{U.ok=false;U.erro=null;garantir()};
+/* 10/12 (fluidez): ao recarregar a MESMA página (depois de tratar uma publicação, por exemplo) a lista anterior fica na tela até a nova
+   chegar; antes a tela voltava ao esqueleto. Ao trocar de dia ou de modo (outra=true) o esqueleto continua, porque a lista é outra. */
+const recarregar=(outra)=>{U.ok=false;U.erro=null;if(outra===true){U.outra=true;U.muda=(U.muda||0)+1}garantir()};
 
 function renderPublicacoes(){
   const v=$("#view-publicacoes");v.replaceChildren();
@@ -293,8 +296,8 @@ function filtrosPub(){
 /* Navegador de dias: setas pulam para o dia anterior/seguinte que tem publicação; o campo de data vai direto a um dia; a faixa lista os
    outros dias que ainda têm publicação a analisar, para nada ficar escondido atrás da página do dia. */
 const rotDia=d=>{const hj=hojeISO(),x=new Date(d+"T12:00:00"),sem=x.toLocaleDateString("pt-BR",{weekday:"long"}),dm=dBR(d);return (d===hj?"Hoje, ":d===somaDia(hj,-1)?"Ontem, ":"")+sem+", "+dm};
-const irDia=d=>{if(!d||(d===U.dia&&U.modo==="dia"))return;U.dia=d;U.modo="dia";try{localStorage.setItem("np-pub-modo","dia")}catch(e){}V3.aberta=null;recarregar();render()};
-const modoPub=k=>{if(k===U.modo)return;U.modo=k;try{localStorage.setItem("np-pub-modo",k)}catch(e){}V3.aberta=null;recarregar();render()};
+const irDia=d=>{if(!d||(d===U.dia&&U.modo==="dia"))return;U.dia=d;U.modo="dia";try{localStorage.setItem("np-pub-modo","dia")}catch(e){}V3.aberta=null;recarregar(true);render()};
+const modoPub=k=>{if(k===U.modo)return;U.modo=k;try{localStorage.setItem("np-pub-modo",k)}catch(e){}V3.aberta=null;recarregar(true);render()};
 /* 06/12 (sócia): separar à vista o que veio do Diário e o que veio do portal do tribunal. A publicação que chegou pelas duas fontes aparece nas duas. */
 function segOrigem(){
   if(!U.sync.instalada)return null;
@@ -324,7 +327,7 @@ function navDiaPub(){
 }
 function renderPubV3(v){
   V3.painel=null;
-  if(!garantir()){if(U.erro&&!U.carregando){v.append(NPUI.faixaErro({texto:"Não foi possível carregar as publicações. Confira a conexão.",onAcao:()=>{recarregar();render()}}));return}v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&(U.erro||U.outra||!U.jaCarregou)){if(U.erro&&!U.carregando){v.append(NPUI.faixaErro({texto:"Não foi possível carregar as publicações. Confira a conexão.",onAcao:()=>{recarregar();render()}}));return}v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
   const vivos=U.lista.filter(p=>!p.ignorada),nP=vivos.filter(p=>!p.providencia).length,nV=vivos.filter(p=>sitP(p)==="vencida").length,nS=vivos.filter(p=>p.sem_vinculo).length,nZ=vivos.filter(p=>aConferir(p)>0).length,nR=vivos.filter(p=>emRevisao(p)>0).length;
   const resumo=NPUI.resumo([{n:nP,label:"a analisar",tom:nP?"":"zero"},{n:nV,label:"fora do prazo de análise",tom:nV?"crit":"zero"},{n:nS,label:"sem processo",tom:nS?"att":"zero"},U.sync.instalada?{n:nZ,label:nZ===1?"prazo a conferir":"prazos a conferir",tom:nZ?"att":"zero"}:null,U.sync.instalada&&nR?{n:nR,label:nR===1?"prazo em revisão":"prazos em revisão",tom:"att"}:null],{quadros:true});
   const lista=filtrarPub();
@@ -431,6 +434,6 @@ function abrirPainelPub(p,{origem}={}){
 /* ---------- Integração ---------- */
 {const _c=window.PP_MOD.contagens;window.PP_MOD.contagens=c=>{const r=_c?_c(c):{};return r}}
 {const _r=render;render=function(){_r();const vp=$("#view-publicacoes");if(!vp)return;const eq=typeof equipe==="function"&&equipe();if(!eq&&S.tab==="publicacoes")S.tab="clientes";vp.hidden=S.tab!=="publicacoes";if(S.tab==="publicacoes")renderPublicacoes()}}
-window.PP_PUBLICACOES={vizinhas:p=>vizinhasDe(p),par:p=>parDe(p),soPortal:p=>soPortal(p),listaVizinhas:(p)=>listaVizinhas(p,null),abrirDetalhe:id=>{const p=U.lista.find(x=>String(x.id)===String(id));if(p)abrirPainelPub(p)},verIntegracoes:(v=true)=>{U.verFontes=!!v;render()},abrirId:id=>{V3.aberta=id;if(pubV3()&&!U.lista.some(x=>String(x.id)===String(id))){U.irPara=id;U.ok=false;U.erro=null}if(S.tab!=="publicacoes"){S.tab="publicacoes";try{location.hash="#publicacoes"}catch(_){}}render()},sync:()=>U.sync,lista:()=>U.lista,colab:()=>U.colab,procs:()=>U.procs,recarregar,abrir,atribuir,vincular,marcar,TIPOS_TAREFA_PUB};
+window.PP_PUBLICACOES={recarregar:()=>recarregar(),vizinhas:p=>vizinhasDe(p),par:p=>parDe(p),soPortal:p=>soPortal(p),listaVizinhas:(p)=>listaVizinhas(p,null),abrirDetalhe:id=>{const p=U.lista.find(x=>String(x.id)===String(id));if(p)abrirPainelPub(p)},verIntegracoes:(v=true)=>{U.verFontes=!!v;render()},abrirId:id=>{V3.aberta=id;if(pubV3()&&!U.lista.some(x=>String(x.id)===String(id))){U.irPara=id;U.ok=false;U.erro=null;U.outra=true;U.muda=(U.muda||0)+1}if(S.tab!=="publicacoes"){S.tab="publicacoes";try{location.hash="#publicacoes"}catch(_){}}render()},sync:()=>U.sync,lista:()=>U.lista,colab:()=>U.colab,procs:()=>U.procs,recarregar,abrir,atribuir,vincular,marcar,TIPOS_TAREFA_PUB};
 window.__PP_LOGIN.then(()=>{if(typeof equipe==="function"&&equipe()){const ch=SB.channel("publicacoes");ch.on("postgres_changes",{event:"*",schema:"public",table:"publicacoes"},()=>{U.ok=false;if(S.tab==="publicacoes")garantir()});ch.subscribe()}});
 })();

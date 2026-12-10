@@ -11,7 +11,7 @@ const fmtDT=v=>{if(!v)return"";const d=new Date(v);return d.toLocaleDateString("
 /* O prazo do processo que repete uma tarefa aberta do mesmo processo, na mesma data, não entra: a linha que se resolve é a tarefa.
    A view v_prazos já faz isso (0140); este filtro cobre o banco que ainda não recebeu a migration. */
 function semProcessoRepetido(l){const k=new Set(l.filter(z=>z.origem==="tarefa"&&z.processo_id).map(z=>z.processo_id+"|"+z.prazo));return l.filter(z=>!(z.origem==="processo"&&k.has((z.processo_id||z.id)+"|"+z.prazo)))}
-async function carregar(){
+async function carregar(quieto){
   if(D.carregando)return;D.carregando=true;
   try{
     const [p,t,c,e,l,tk]=await Promise.all([
@@ -22,10 +22,10 @@ async function carregar(){
       Promise.resolve({data:null,error:{message:"comercial fora do sistema (25/11/2026)"}}), // leads saíram do sistema jurídico
       SB.from("v_tickets").select("*")]);
     if(p.error)throw p.error;
-    D.prazos=semProcessoRepetido(p.data||[]);D.tarefas=t.data||[];D.colab=c.data||[];D.eventos=e.data||[];D.leads=l.error?null:(l.data||[]);D.tickets=tk?.data||[];D.ok=true;
-  }catch(err){console.warn("painel",err);toast("Não foi possível carregar o painel")}
+    D.prazos=semProcessoRepetido(p.data||[]);D.tarefas=t.data||[];D.colab=c.data||[];D.eventos=e.data||[];D.leads=l.error?null:(l.data||[]);D.tickets=tk?.data||[];D.ok=true;D.erro=null;
+  }catch(err){console.warn("painel",err);D.erro=Date.now();toast("Não foi possível carregar o painel")}
   finally{D.carregando=false}
-  if(S.tab==="painel")render();
+  if(!quieto&&S.tab==="painel")render();
 }
 function garantir(){if(!D.ok&&!D.carregando)carregar();return D.ok}
 const EVENTO={criada:"abriu",reatribuida:"passou",prazo_alterado:"adiou o prazo de",status:"mudou o status de",concluida:"concluiu",reaberta:"reabriu",cancelada:"cancelou",comentario:"comentou em",editada:"editou"};
@@ -44,12 +44,12 @@ function cardPrazos(lista,titulo,vazio){
 const isoD=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const addDia=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const hojeD=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
-async function carregarAgendaMes(ini,fim){
+async function carregarAgendaMes(ini,fim,quieto){
   const chave=isoD(ini);if(D.cal.chave===chave||D.cal.carregando)return;D.cal.carregando=true;
   try{const {data,error}=await SB.from("v_agenda").select("id,titulo,inicio,fim,dia_inteiro,colaborador_id,colaborador_nome,cliente_nome,tipo,origem,tarefa_id,lead_id,link").gte("inicio",ini.toISOString()).lt("inicio",fim.toISOString()).eq("cancelado",false).order("inicio");
     if(error)throw error;D.cal.agenda=data||[];D.cal.chave=chave}
   catch(e){console.warn("painel agenda",e)}finally{D.cal.carregando=false}
-  if(S.tab==="painel")render();
+  if(!quieto&&S.tab==="painel")render();
 }
 /* itens (prazos + compromissos) por dia — base do "O que fazer" e do calendário */
 /* Espelho de prazo fatal na Agenda: a tarefa fatal sem horário cria um evento de dia inteiro "PRAZO FATAL: título — cliente" (0047).
@@ -139,7 +139,7 @@ document.head.append(el("style",{},`.mc-grade{display:grid;grid-template-columns
 .mc-b{font-size:9.5px;line-height:14px;min-width:14px;padding:0 4px;border-radius:999px;color:#fff;background:var(--info)}.mc-b.warn{background:var(--warn)}.mc-b.crit{background:var(--crit)}`));
 /* ---------- "Agora": cronômetro rodando, publicações pendentes, faturamento em análise, horas da semana (beta) ---------- */
 const AG={ok:false,cron:null,pub:null,sf:null,horas:null,t:null};
-async function carregarAgora(meu){
+async function carregarAgora(meu,quieto){
   if(AG.ok)return;AG.ok=true;
   const temJur=PP.temAcesso?.("processos")??true,temFin=PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("financeiro");
   const d=new Date();const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);const ini=d.toISOString().slice(0,10);
@@ -150,7 +150,30 @@ async function carregarAgora(meu){
     meu?SB.from("apontamentos_horas").select("horas").eq("colaborador_id",meu.id).gte("data",ini):{data:null}]);
   AG.cron=c.data||null;AG.pub=p.count==null?null:{total:p.count,vencidas:(p.data||[]).filter(x=>x.dias_para_tratar!=null&&x.dias_para_tratar<0).length};
   AG.sf=f.data?{n:f.data.length,valor:f.data.reduce((s,x)=>s+(+x.valor_total||0),0)}:null;AG.horas=h.data?h.data.reduce((s,x)=>s+(+x.horas||0),0):null;
-  render();
+  if(!quieto)render();
+}
+/* 10/12/2026 (fluidez) — a tela Hoje abre de UMA vez. Antes: esqueleto, depois os prazos, depois a agenda do mês, depois os cartões
+   "agora" — cada consulta redesenhava a tela ao terminar (6 passadas no laboratório). Agora o esqueleto fica até chegarem os três
+   e a tela é desenhada uma vez. A agenda sai junto com os prazos; os cartões "agora" dependem de saber quem é a pessoa (vem com os
+   prazos). Se passar de ESPERA_HOJE com os prazos em mãos, mostra o que tem e completa depois. Se os prazos falharem, em vez do
+   esqueleto para sempre aparece o aviso com "Tentar de novo". Depois da primeira vez, recarregar não volta ao esqueleto:
+   o conteúdo anterior fica na tela até o novo chegar. Nenhuma consulta nova. */
+const ESPERA_HOJE=2500;
+function abrirHoje(){
+  if(D.pronta||D.abrindo||D.erro)return;D.abrindo=true;
+  const hoje=isoD(hojeD());if(!D.foco.dia)D.foco.dia=hoje;const dsel=parseD(D.foco.dia);
+  if(!D.cal.ref||D.cal.ref.getMonth()!==dsel.getMonth()||D.cal.ref.getFullYear()!==dsel.getFullYear()){D.cal.ref=new Date(dsel.getFullYear(),dsel.getMonth(),1);D.cal.chave=null}
+  const ini=(()=>{const x=new Date(D.cal.ref);const dow=(x.getDay()+6)%7;x.setDate(x.getDate()-dow);return x})();
+  const t0=Date.now();const redesenha=()=>{if(S.tab==="painel")render()};
+  const abre=()=>{D.pronta=true;D.abrindo=false;redesenha()};
+  (async()=>{
+    const ag=carregarAgendaMes(ini,addDia(ini,42),true);
+    if(!D.ok)await carregar(true);
+    if(!D.ok){D.abrindo=false;redesenha();return}
+    const resto=Promise.allSettled([ag,carregarAgora(meuColab(),true)]);
+    const venceu=await Promise.race([resto.then(()=>false),new Promise(f=>setTimeout(()=>f(true),Math.max(0,ESPERA_HOJE-(Date.now()-t0))))]);
+    abre();if(venceu)resto.then(redesenha);
+  })().catch(e=>{console.warn("painel",e);D.abrindo=false;if(D.ok)abre();else redesenha()});
 }
 function cardsAgora(meu){
   if(!AG.ok)carregarAgora(meu);
@@ -365,12 +388,17 @@ function grupoHojeV3(id,titulo,lista,{tom,aberto=true,vazio,comDia=true,acao}={}
   return NPUI.grupo({id,titulo,n:lista.length,tom,aberto:NPUI.pref.get("np-hoje-g-"+id,aberto?"1":"0")==="1",onToggle:ab=>NPUI.pref.set("np-hoje-g-"+id,ab?"1":"0"),itens});
 }
 function renderPainelV3(){
-  const v=$("#view-painel");v.replaceChildren();v.classList.add("np-v3");H3.obra=null;H3.painel=null;
+  const v=$("#view-painel");
+  if(!D.pronta){abrirHoje();v.classList.add("np-v3");H3.obra=null;H3.painel=null;
+    if(D.erro&&!D.abrindo){v.replaceChildren(NPUI.faixaErro({texto:"Não foi possível carregar a sua tela inicial. Confira a conexão.",onAcao:()=>{D.erro=null;render()}}));return}
+    if(!v.querySelector(":scope>.np-esqueleto"))v.replaceChildren(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7)); /* já está no esqueleto: não refaz (outros módulos redesenham a tela enquanto carregam) */
+    return}
+  v.replaceChildren();v.classList.add("np-v3");H3.obra=null;H3.painel=null;
   // nome da saudação: o da ficha de colaborador; se o perfil só tem o identificador de login ("nome.sobrenome"), a saudação sai sem nome
   const nomeBruto=String(meuColab()?.nome||PP.perfil?.nome||"").trim();const nome=/@/.test(nomeBruto)||(!/\s/.test(nomeBruto)&&/[._]/.test(nomeBruto))?"":nomeBruto.split(" ").slice(0,2).join(" ");
   const h=new Date().getHours(),sauda=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
   const esc=PP.escopoTarefas?.()||{tudo:true};if(!esc.tudo&&!esc.nucleos)D.escopo="minhas";
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!(D.erro&&Date.now()-D.erro<15000))garantir(); /* recarga (tempo real, gravação): o conteúdo anterior fica na tela até o novo chegar; depois de uma falha, só tenta de novo sozinha após 15 s */
   const meu=meuColab();const hoje=isoD(hojeD());
   const minhas=z=>D.escopo==="equipe"?(esc.tudo||(esc.nucleos||[]).includes(z.nucleo)||(meu&&z.responsavel_id===meu.id)):(!meu||z.responsavel_id===meu.id);
   const prazos=D.prazos.filter(minhas);const tarefas=D.tarefas.filter(minhas);

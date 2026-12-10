@@ -59,7 +59,7 @@ async function carregar(){
     SB.from("tarefas").select("id,recorrencia,recorrencia_ate").not("recorrencia","is",null).then(r=>{T.recor=r.error||!Array.isArray(r.data)?null:Object.fromEntries(r.data.map(x=>[x.id,x]))},()=>{T.recor=null});
     const [t,c,p,tk,mo]=await Promise.all([todasTarefas(),SB.from("colaboradores").select("id,perfil_id,nome,apelido,nucleo,ativo").order("nome"),npTodas(()=>SB.from("processos").select("id,cliente_id,numero_cnj,parte_contraria").order("id")),SB.from("v_tickets").select("*"),SB.from("motivos_reagendamento").select("*").eq("ativo",true).order("ordem")]);
     if(t.error)throw t.error;
-    T.tarefas=t.data;T.antigas=new Set();T.cliOk=new Set();T.colab=c.data||[];T.processos=p.data||[];T.tickets=Object.fromEntries((tk.data||[]).map(x=>[x.id,x]));T.motivos=mo.error?null:(mo.data||[]);T.ok=true;T.erro=null;
+    T.tarefas=t.data;T.antigas=new Set();T.cliOk=new Set();T.colab=c.data||[];T.processos=p.data||[];T.tickets=Object.fromEntries((tk.data||[]).map(x=>[x.id,x]));T.motivos=mo.error?null:(mo.data||[]);T.ok=true;T.erro=null;T.jaCarregou=true;
     // primeira carga: quem pode ver tarefas de outros começa vendo só as próprias (o seletor "Ver tarefas de" troca a pessoa)
     if(!T.respIni){T.respIni=true;const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();if((e.tudo||e.nucleos)&&m&&!T.f.resp&&!T.f.cliente)T.f.resp=m.id}
   }catch(e){console.warn("tarefas",e);T.erro=String(e.message||e);toast("Não foi possível carregar as tarefas")}
@@ -1026,7 +1026,7 @@ function renderTarefasV3(){
   const v=$("#view-tarefas");v.replaceChildren();v.classList.add("np-v3");V3.obra=null;V3.painel=null;clearInterval(V3.tick);
   /* abertura pedida por id (deep link / PP_TAREFAS.abrir): vira a tarefa aberta e é montada UMA vez no fim, junto com a reabertura silenciosa — evita a corrida entre o painel anterior (view transition) e o novo (Fase 4B) */
   if(T.abrir&&T.ok){const id=T.abrir;const t=T.tarefas.find(x=>x.id===id);T.abrir=null;if(t)V3.aberta=t.id;else SB.from("v_tarefas").select("*").eq("id",id).maybeSingle().then(({data})=>{if(data){juntar([data]);V3.aberta=id;render()}else toast("Tarefa não encontrada")})}
-  if(!garantir()){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return}
+  if(!garantir()&&!T.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return} /* 10/12 (fluidez): ao recarregar (depois de gravar, ou quando outra pessoa mexe numa tarefa) a lista anterior fica na tela até a nova chegar; antes a tela voltava ao esqueleto */
   const f=T.f;if(f.cadeias==null)f.cadeias=false;
   const abertas=T.tarefas.filter(t=>escopoOk(t)&&respOk(t,f.resp)&&(t.status==="aberta"||t.status==="em_andamento"));
   const n=k=>abertas.filter(t=>t.faixa===k).length;const fat=abertas.filter(t=>t.prazo_fatal&&["atrasada","hoje","d7"].includes(t.faixa)).length;
@@ -1187,7 +1187,7 @@ window.PP_TAREFAS={tipos:()=>ttTipos(),fasesTipos:FASES_TT,concluirAnalise,minha
   estado:()=>({carregado:T.ok,carregando:!!T.carregando,erro:T.erro||null,vazio:T.ok&&!T.tarefas.length}),
   // null = ainda não carregado; [] = carregado e vazio. Filtra só por campos existentes (cliente_id, nucleo, status); nenhuma relação inferida.
   porCliente:(cid,{nucleo,abertas=true}={})=>{if(!T.ok||!cid)return null;return T.tarefas.filter(t=>t.cliente_id===cid&&(!nucleo||t.nucleo===nucleo)&&(!abertas||t.status==="aberta"||t.status==="em_andamento"))},
-  carregar:()=>{garantir();return true}};
+  carregar:()=>{garantir();return true},recarregar:()=>{T.ok=false;garantir()}};
 window.__PP_LOGIN.then(()=>{if(equipe())tempoReal()});
 /* lateral: quantas tarefas minhas vencem hoje (atrasos antigos ficam fora: parte está em conciliação com o ADVBox) */
 (window.__NP_CONT=window.__NP_CONT||{}).tarefas={fn:()=>window.PP_TAREFAS.minhasHoje()??window.PP_HOJE_CONT?.()??null,rotulo:n=>n===1?"1 tarefa sua vence hoje":n+" tarefas suas vencem hoje"};

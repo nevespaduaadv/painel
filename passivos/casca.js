@@ -33,6 +33,19 @@
     v.append(card);
   }
   { const _r = render; render = function () { _r(); try { cardPerfil(); } catch (_) {} }; }
+  /* 10/12/2026 — fluidez, depois do piloto em Processos e pastas: ao CHEGAR numa destas telas o conteúdo entra em 160 ms (np-entra)
+     e, quando o esqueleto dá lugar aos dados, eles esmaecem sem deslocar (np-chega; a barra de cima não pisca). Só na troca de tela
+     ou na chegada dos dados: redesenhos da mesma tela não animam. Processos e pastas cuida da própria transição (lista e ficha).
+     As regras de CSS só valem com prefers-reduced-motion: no-preference. Para estender a outra tela, basta incluí-la na lista. */
+  { const TELAS = ["painel", "tarefas", "publicacoes"]; let telaAntes = null, esqAntes = false; const _r = render;
+    render = function () { _r(); try {
+      const t = S.tab, v = TELAS.includes(t) && document.documentElement.classList.contains("np-casca-v3") ? document.querySelector("#view-" + t) : null;
+      if (!v || v.hidden) { telaAntes = t; esqAntes = false; return; }
+      const filhos = [...v.children].filter((c) => !c.classList.contains("hub-tabs")), esq = filhos.some((c) => c.classList.contains("np-esqueleto"));
+      if (t !== telaAntes) for (const c of filhos) c.classList.add("np-entra");
+      else if (esqAntes && !esq) for (const c of filhos) if (!c.classList.contains("np-toolbar")) c.classList.add("np-chega");
+      telaAntes = t; esqAntes = esq;
+    } catch (_) {} }; }
 
   if (!ATIVA()) return; // casca V2 em uso: nada mais a fazer
 
@@ -396,6 +409,8 @@
       const i = todos.find(ativo);
       const titulo = i?.label || meta?.label || (cur === "ferramentas" ? "Ferramentas" : null);
       if (titulo) brand.textContent = titulo;
+      /* 10/12: a aba do navegador leva o nome da TELA (antes só o do grupo — "Jurídico" — e "Clientes" nas telas sem grupo, como Publicações) */
+      if (titulo) try { document.title = titulo + (trilhaTxt && trilhaTxt !== titulo ? " · " + trilhaTxt : "") + " — Neves Pádua Advocacia"; } catch (_) {}
     }
     if (flyG) atualizarFly();
   }
