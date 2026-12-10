@@ -5,7 +5,7 @@
    aberta por clique, com partes, movimentos e documentos recolhidos. A ficha antiga (V2) continua como estava. */
 (() => {
   "use strict";
-  const C = { dados: new Map(), pedindo: new Set(), aberto: new Map() };
+  const C = { dados: new Map(), pedindo: new Map(), aberto: new Map() };
   const dBR = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
   const dhBR = (s) => { const d = new Date(s); return isNaN(d) ? dBR(s) : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
   const nota = (...f) => el("p", { class: "np-nota note", style: "margin:0" }, ...f);
@@ -64,13 +64,18 @@
       docs.length ? recolhido(pid, "d", `Documentos nos autos (${docs.length})`, ul(docs, (x) => [el("b", {}, dBR(x.data) || "—"), " · ", x.nome || x.tipo || "documento", x.tipo && x.nome ? el("span", { class: "np-au-sub" }, " · " + String(x.tipo).toLowerCase()) : null]),
         el("p", { class: "np-nota" }, "Para abrir uma peça, use o sistema do tribunal. Os arquivos não são copiados para este sistema.")) : null);
   }
-  async function buscar(pid) {
-    if (C.pedindo.has(pid)) return; C.pedindo.add(pid);
+  /* 10/12: um pedido por processo de cada vez (quem chega depois recebe o mesmo); "quieto" = quem chamou redesenha a tela no fim */
+  function buscar(pid, quieto) {
+    if (C.pedindo.has(pid)) return C.pedindo.get(pid);
+    const pr = buscarJa(pid, quieto); C.pedindo.set(pid, pr); return pr;
+  }
+  async function buscarJa(pid, quieto) {
+    await null;
     try { const r = await SB.from("processo_sync").select("capa,partes,movimentos,documentos,audiencias,ultima_decisao,ultimo_andamento,sincronizado_fonte").eq("processo_id", pid).maybeSingle();
       C.dados.set(pid, r.error ? null : (r.data || null)); }
     catch (_) { C.dados.set(pid, null); }
     finally { C.pedindo.delete(pid); }
-    if (C.dados.get(pid) && typeof render === "function") render();
+    if (!quieto && C.dados.get(pid) && typeof render === "function") render();
   }
   const O = window.PP_PROCESSO; if (!O || typeof O.ficha !== "function") return;
   const _ficha = O.ficha;
@@ -81,5 +86,5 @@
     return box;
   };
   window.PP_PROCESSO_SYNC = { invalidar: (pid) => { pid ? C.dados.delete(pid) : C.dados.clear(); },
-    preparar: (pid) => { if (pid && !C.dados.has(pid)) buscar(pid); }, tem: (pid) => !!C.dados.get(pid), audiencias: (pid) => futurasDe(C.dados.get(pid)).length, secao: secaoV3 };
+    preparar: (pid, quieto) => (pid && !C.dados.has(pid) ? buscar(pid, quieto) : undefined), tem: (pid) => !!C.dados.get(pid), audiencias: (pid) => futurasDe(C.dados.get(pid)).length, secao: secaoV3 };
 })();

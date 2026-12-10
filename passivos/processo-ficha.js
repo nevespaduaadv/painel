@@ -4,18 +4,49 @@
    Supabase: v_tarefas (processo_id), andamentos. Só equipe. */
 (() => {
   "use strict";
-  const C = { ands: {}, tarefas: {}, regs: {}, aba: {}, mais: {} };
+  const C = { ands: {}, tarefas: {}, regs: {}, aba: {}, mais: {}, pronta: {}, chegou: null, trocou: null };
   const fmt = (s) => s ? new Date(String(s).slice(0, 10) + "T12:00:00").toLocaleDateString("pt-BR") : "—";
   const BRLx = (v) => v == null || isNaN(v) ? "—" : (+v).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
   const dias = (iso) => { if (!iso) return null; const a = new Date(iso.slice(0, 10) + "T12:00:00"), h = new Date(); h.setHours(12, 0, 0, 0); return Math.round((a - h) / 864e5); };
-  const invalidar = (pid) => { if (pid) { delete C.ands[pid]; delete C.tarefas[pid]; delete C.regs[pid]; } else { C.ands = {}; C.tarefas = {}; C.regs = {}; } };
-  async function carregar(pid) {
-    const [a, t, r] = await Promise.all([SB.from("andamentos").select("*").eq("processo_id", pid).order("data", { ascending: false }), SB.from("v_tarefas").select("*").eq("processo_id", pid).order("prazo", { ascending: true, nullsFirst: false }), SB.from("v_dossie").select("*").eq("processo_id", pid).order("quando", { ascending: false }).limit(100)]);
-    C.ands[pid] = a.data || []; C.tarefas[pid] = t.data || []; C.regs[pid] = r.data || []; render();
+  /* 10/12: um pedido por processo de cada vez. Antes, cada redesenho feito enquanto a resposta não chegava disparava as três
+     consultas de novo (e cada uma redesenhava a tela ao terminar). Se o processo for invalidado no meio do caminho (alguém gravou
+     um andamento), a resposta antiga é descartada e a ficha pede outra. "quieto" = quem chamou redesenha a tela no fim. */
+  const PED = new Map(); let nPed = 0;
+  const invalidar = (pid) => { if (pid) { delete C.ands[pid]; delete C.tarefas[pid]; delete C.regs[pid]; PED.delete(pid); } else { C.ands = {}; C.tarefas = {}; C.regs = {}; PED.clear(); } };
+  function carregar(pid, quieto) {
+    const em = PED.get(pid); if (em) return em.pr;
+    const n = ++nPed;
+    const pr = (async () => { await null; let vale = false;
+      try { const [a, t, r] = await Promise.all([SB.from("andamentos").select("*").eq("processo_id", pid).order("data", { ascending: false }), SB.from("v_tarefas").select("*").eq("processo_id", pid).order("prazo", { ascending: true, nullsFirst: false }), SB.from("v_dossie").select("*").eq("processo_id", pid).order("quando", { ascending: false }).limit(100)]);
+        vale = PED.get(pid)?.n === n; if (vale) { C.ands[pid] = a.data || []; C.tarefas[pid] = t.data || []; C.regs[pid] = r.data || []; } }
+      catch (e) { console.warn("processo-ficha:", e); if (PED.get(pid)?.n === n && C.ands[pid] === null) delete C.ands[pid]; }   /* falhou sem resposta: o próximo redesenho tenta de novo (como antes) */
+      finally { if (PED.get(pid)?.n === n) PED.delete(pid); }
+      if (vale && !quieto) render(); })();
+    PED.set(pid, { pr, n }); return pr;
+  }
+  /* 10/12/2026 (sócia: "o sistema parece menos fluido") — a ficha aberta em Processos e pastas é desenhada em DUAS passadas, não em
+     seis: a primeira na hora, com o que a lista já sabe (cabeçalho e dados) e o lugar das seções reservado; a segunda quando tudo
+     chegou junto (andamentos, tarefas, histórico, autos lidos no tribunal e processos relacionados). Antes cada consulta redesenhava
+     a tela inteira ao terminar. Se alguma consulta demorar mais que ESPERA, a ficha mostra o que já tem e completa depois.
+     Só a tela de Processos chama preparar(); a ficha dentro do cliente continua como era. Nada novo é lido nem gravado. */
+  const ESPERA = 2500;
+  const esperando = (pid) => !!C.pronta[pid] && !C.pronta[pid].ok;
+  function preparar(p) {
+    const pid = p?.id; if (!pid) return true; if (C.pronta[pid]) return C.pronta[pid].ok;
+    const st = C.pronta[pid] = { ok: false }; const partes = [];
+    if (!C.ands[pid]) { C.ands[pid] = null; partes.push(carregar(pid, true)); }   /* se já havia pedido em curso, espera por ele */
+    try { partes.push(window.PP_PROCESSO_SYNC?.preparar?.(pid, true)); } catch (_) {}
+    try { partes.push(window.PP_PASTAS?.prepararProcesso?.(pid)); } catch (_) {}
+    const pend = partes.filter((x) => x && typeof x.then === "function");
+    if (!pend.length) { st.ok = true; return true; }
+    const redesenhar = () => { if (typeof render === "function") render(); };
+    const relogio = setTimeout(() => { if (!st.ok) { st.ok = true; redesenhar(); } }, ESPERA);
+    Promise.allSettled(pend).then(() => { clearTimeout(relogio); st.ok = true; C.chegou = pid; redesenhar(); });
+    return false;
   }
   function ficha(p, { cliente = null, recarregar = () => {} } = {}) {
     if (v3()) return fichaV3(p, { cliente, recarregar });
-    const pid = p.id; if (!C.ands[pid]) { C.ands[pid] = null; carregar(pid); }
+    const pid = p.id; if (C.ands[pid] === undefined) { C.ands[pid] = null; carregar(pid); }
     const ands = C.ands[pid] || [], tarefas = C.tarefas[pid] || [];
     const abertas = tarefas.filter((t) => t.status === "aberta" || t.status === "em_andamento"), prazos = abertas.filter((t) => t.prazo).sort((x, y) => x.prazo.localeCompare(y.prazo)), semPrazo = abertas.filter((t) => !t.prazo);
     const pill = (cls, txt) => el("span", { class: "pill " + cls }, txt);
@@ -107,8 +138,8 @@
     catch (err) { toast(err.message || "Não foi possível consultar"); } finally { b.disabled = false; }
   }
   function fichaV3(p, { cliente = null, recarregar = () => {} } = {}) {
-    const U = window.NPUI, m = U.marca; const pid = p.id; if (!C.ands[pid]) { C.ands[pid] = null; carregar(pid); }
-    const carregandoF = C.ands[pid] === null; const andsTodos = C.ands[pid] || [], tarefasTodas = C.tarefas[pid] || [], regsTodos = C.regs[pid] || [];
+    const U = window.NPUI, m = U.marca; const pid = p.id; if (C.ands[pid] === undefined) { C.ands[pid] = null; carregar(pid); }
+    const carregandoF = C.ands[pid] === null || esperando(pid); const andsTodos = C.ands[pid] || [], tarefasTodas = C.tarefas[pid] || [], regsTodos = C.regs[pid] || [];
     const ands = andsTodos.filter((a) => !daPublicacao(a)), nIntim = andsTodos.length - ands.length;
     const tarefas = tarefasTodas.filter((t) => !ehAnalise(t.titulo)), regs = trabalhoDe(regsTodos);
     const abertas = tarefas.filter((t) => t.status === "aberta" || t.status === "em_andamento"), prazos = abertas.filter((t) => t.prazo).sort((x, y) => x.prazo.localeCompare(y.prazo)), semPrazo = abertas.filter((t) => !t.prazo);
@@ -116,7 +147,7 @@
     const ro = typeof readOnly === "function" && readOnly();
     const faltam = p.campos_faltando || [];
     const novaTarefa = () => window.PP_TAREFAS?.nova({ processo_id: p.id, cliente_id: p.cliente_id || null, titulo: "", prazo_fatal: false });
-    const irPara = (k) => { C.aba[pid] = k; render(); setTimeout(() => document.querySelector(".np-pf-abas")?.scrollIntoView({ block: "nearest", behavior: U.reduz?.() ? "auto" : "smooth" }), 0); };
+    const irPara = (k) => { C.aba[pid] = k; C.trocou = pid; render(); setTimeout(() => document.querySelector(".np-pf-abas")?.scrollIntoView({ block: "nearest", behavior: U.reduz?.() ? "auto" : "smooth" }), 0); };
     const link = (txt, fn, title) => el("button", { type: "button", class: "np-link", title: title || null, onclick: fn }, txt);
     // ---------- cabeçalho ----------
     const marcas = [m(p.status || "—", p.status === "ativo" ? "ok" : ""), p.fase ? m(p.fase) : null, p.area ? m(p.area) : null, p.polo ? m(p.polo === "ativo" ? "polo ativo" : "polo passivo") : null, p.relevante ? m("relevante", "att") : null, p.sigiloso ? m("sigiloso", "crit") : null, p.visivel_cliente === false ? m("oculto do cliente") : null].filter(Boolean);
@@ -136,7 +167,7 @@
       cel("Próximo prazo", carregandoF ? el("span", { class: "np-sem" }, "…")
           : prox ? [el("span", {}, pzx.exata), m(d0 < 0 ? `${-d0} d atrasado` : d0 === 0 ? "hoje" : `em ${d0} d`, d0 < 0 ? "crit" : d0 <= 7 ? "att" : ""), prox.prazo_fatal ? m("fatal", "crit") : null]
           : el("span", { class: "np-sem" }, "sem prazo em aberto"),
-        carregandoF ? null : prox ? link(prox.titulo, () => window.PP_TAREFAS?.abrir(prox.id), "Abrir a tarefa") : null),
+        carregandoF ? (p.proximo_prazo ? el("span", { class: "np-link", "aria-hidden": "true", style: "visibility:hidden" }, "\u00a0") : null) : prox ? link(prox.titulo, () => window.PP_TAREFAS?.abrir(prox.id), "Abrir a tarefa") : null),   /* enquanto carrega, a linha de baixo já ocupa o lugar (a tela não pula quando o prazo chega) */
       cel("Publicações", nPub ? m(plural(nPub, "a tratar", "a tratar"), "att") : el("span", { class: "np-sem" }, "nenhuma a tratar"), nPub ? link("Ver publicações", () => irPara("publicacoes")) : null),
       cel("Responsável", p.responsavel_nome ? U.quem(p.responsavel_nome) : el("span", { class: "np-sem" }, "— ninguém —"))));
     // ---------- dados (cinco à vista; o resto em "Mais dados") ----------
@@ -161,13 +192,16 @@
       mais));
     // ---------- seções ----------
     /* 04/12 (sócia): os autos lidos no tribunal (captura) são uma seção própria, aberta por clique; só aparece quando há leitura */
-    const SY = window.PP_PROCESSO_SYNC; SY?.preparar?.(pid); const temAutos = !!SY?.tem?.(pid), nAud = temAutos ? SY.audiencias(pid) : 0;
+    const SY = window.PP_PROCESSO_SYNC; SY?.preparar?.(pid); const temAutos = !esperando(pid) && !!SY?.tem?.(pid), nAud = temAutos ? SY.audiencias(pid) : 0;
     const secoes = temAutos ? [...SECOES, ["autos", "Autos no tribunal"]] : SECOES;
     let aba = C.aba[pid] || "visao"; if (!secoes.some(([k]) => k === aba)) aba = "visao";
     const cont = { visao: abertas.length, publicacoes: nPub, andamentos: ands.length, registros: regs.length };
-    const seg = U.seg(secoes.map(([k, l]) => [k, l + (k === "autos" ? (nAud ? " · " + plural(nAud, "audiência", "audiências") : "") : cont[k] ? " · " + cont[k] : "")]), aba, (k) => { C.aba[pid] = k; render(); }, "Seções do processo");
+    const seg = U.seg(secoes.map(([k, l]) => [k, l + (k === "autos" ? (nAud ? " · " + plural(nAud, "audiência", "audiências") : "") : cont[k] ? " · " + cont[k] : "")]), aba, (k) => { C.aba[pid] = k; C.trocou = pid; render(); }, "Seções do processo");
     box.append(el("div", { class: "np-pf-abas" }, seg));
     const corpo = el("div", { class: "np-pf-secao", "data-secao": aba }); box.append(corpo);
+    /* movimento curto (160 ms, só opacidade): quando os dados chegam e quando a pessoa troca de seção; nunca nas demais passadas */
+    if (C.chegou === pid) { C.chegou = null; box.classList.add("np-pf-chegou"); } else if (C.trocou === pid) corpo.classList.add("np-chega");
+    C.trocou = null;
     const quando = (q) => new Date(q).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
     const cabSec = (titulo, ...dir) => el("div", { class: "np-pf-sec-h" }, el("h3", {}, titulo), el("div", { class: "np-pf-sec-a" }, ...dir.filter(Boolean)));
     if (aba === "visao") {
@@ -203,6 +237,6 @@
     }
     return box;
   }
-  window.PP_PROCESSO = { ficha, invalidar };
+  window.PP_PROCESSO = { ficha, invalidar, preparar, esperando };
   window.__PP_LOGIN?.then(() => { if (typeof equipe === "function" && equipe()) { const ch = SB.channel("processo-ficha"); ch.on("postgres_changes", { event: "*", schema: "public", table: "andamentos" }, (m) => { invalidar(m.new?.processo_id || m.old?.processo_id); render(); }); ch.on("postgres_changes", { event: "*", schema: "public", table: "tarefas" }, (m) => { const pid = m.new?.processo_id || m.old?.processo_id; if (pid) { invalidar(pid); render(); } }); ch.on("postgres_changes", { event: "*", schema: "public", table: "entradas_timeline" }, (m) => { const pid = m.new?.processo_id || m.old?.processo_id; if (pid) { invalidar(pid); render(); } }); ch.on("postgres_changes", { event: "*", schema: "public", table: "tarefa_eventos" }, () => { C.regs = {}; }); ch.subscribe(); } });
 })();
