@@ -1621,6 +1621,9 @@ html.np-casca-v3 .np-neg-calc-hint{margin-top:4px;font:400 var(--np-fs-1)/1.4 va
 html.np-casca-v3 .np-neg-calc-hint.crit{color:var(--np-crit);font-weight:500}
 html.np-casca-v3 .np-ts-tempo-wrap{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
 html.np-casca-v3 .np-ts-tempo-wrap input[type=time]{min-width:0;flex:1}
+/* 11/12: a faixa de horário é o campo principal do lançamento de horas — ocupa duas colunas no computador e os dois horários têm largura para "11:00" (ou "11:00 AM") sem cortar */
+@media (min-width:720px){html.np-casca-v3 .np-ts-faixa{grid-column:span 2}}
+html.np-casca-v3 .np-ts-faixa .np-ts-tempo-wrap input[type=time]{flex:0 1 160px;min-width:112px}
 
 /* Responsivo Onda 4C · 1024px / 768px / 375px + alvos >= 44px */
 @media (max-width:768px){
