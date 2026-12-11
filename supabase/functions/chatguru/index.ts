@@ -280,7 +280,7 @@ async function enviar(req: Request): Promise<Response> {
   if (acao === "growth") { // atualizar os dados de Growth agora (admin)
     const adm = await rest("rpc/sou_admin", jwt, { method: "POST", body: "{}" });
     if (!adm.ok || (await adm.json().catch(() => null)) !== true) return json(403, { ok: false, erro: "Só administradores atualizam o Growth." });
-    try { return json(200, await coletarGrowth({ dias: Math.min(Number(corpo.dias ?? 3), 90), inicio: txt(corpo.inicio) ?? undefined, fim: txt(corpo.fim) ?? undefined, posts: corpo.posts !== false })); }
+    try { return json(200, await coletarGrowth({ dias: Math.min(Number(corpo.dias ?? 3), 90), inicio: txt(corpo.inicio) ?? undefined, fim: txt(corpo.fim) ?? undefined, posts: corpo.posts !== false, crmCompleto: corpo.crm_completo === true })); }
     catch (e) { const erro = e instanceof Error ? e.message : String(e); await rest("rpc/growth_gravar", service(), { method: "POST", body: JSON.stringify({ log: { ok: false, erro } }) }); return json(502, { ok: false, erro }); }
   }
   if (acao !== "mensagem" && acao !== "anotacao" && acao !== "localizar") return json(400, { ok: false, erro: "Ação inválida." });
@@ -467,7 +467,76 @@ function linhaMeta(r: Dict): Dict {
   return { data: r.date_start, ad_id: r.ad_id, ad_name: r.ad_name, adset_id: r.adset_id, adset_name: r.adset_name, campaign_id: r.campaign_id, campaign_name: r.campaign_name, objective: r.objective,
     spend: r.spend, impressions: r.impressions, reach: r.reach, frequency: r.frequency, clicks: r.clicks, link_clicks: r.inline_link_clicks, leads: leadsDe(m), conversas: conversasDe(m), acoes: m };
 }
-async function coletarGrowth(opts: { dias?: number; inicio?: string; fim?: string; posts?: boolean }): Promise<Dict> {
+// ---------- Growth: CRM comercial externo → tabelas growth_crm_* (só leitura; segredos CRM_API_URL, CRM_API_KEY e CRM_FUNIL no Vault) ----------
+// Nada é escrito no CRM e nada é gravado em public.leads (lá há cadências e automações). Dado pessoal mínimo: só o telefone, em dígitos.
+const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const CAMPO_PESSOAL = /nome|telefone|celular|whats|e-?mail|cpf|cnpj|\brg\b|documento|endere|nascimento/i;
+function camposSemDadoPessoal(c: unknown): Dict {
+  const o: Dict = {};
+  for (const [k, v] of Object.entries((c && typeof c === "object" && !Array.isArray(c) ? c : {}) as Dict)) if (!CAMPO_PESSOAL.test(k)) o[k] = typeof v === "string" ? v.slice(0, 300) : v;
+  return o;
+}
+async function crmGet(base: string, chave: string, caminho: string, params: Record<string, string>): Promise<Dict> {
+  const u = new URL(`${base.replace(/\/+$/, "")}/${caminho}`); for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v);
+  for (let tentativa = 0; ; tentativa++) {
+    const r = await fetch(u, { headers: { Authorization: `Bearer ${chave}`, Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (r.status === 429 && tentativa < 3) { await new Promise((ok) => setTimeout(ok, Math.min(Math.max(Number(r.headers.get("retry-after")) || 5, 1), 20) * 1000)); continue; }
+    const j = (await r.json().catch(() => ({}))) as Dict;
+    if (!r.ok) { const e = (j.error ?? {}) as Dict; throw new Error(`CRM ${caminho} ${r.status}: ${String(e.code ?? "")} ${String(e.message ?? "").slice(0, 160)}`.trim()); }
+    return j;
+  }
+}
+async function crmTodos(base: string, chave: string, caminho: string, params: Record<string, string>, maxPaginas: number): Promise<{ itens: Dict[]; completo: boolean }> {
+  const itens: Dict[] = []; let cursor = "";
+  for (let i = 0; i < maxPaginas; i++) {
+    const j = await crmGet(base, chave, caminho, { ...params, limit: "100", cursor });
+    itens.push(...((Array.isArray(j.data) ? j.data : []) as Dict[]));
+    cursor = String((j.meta as Dict | undefined)?.next_cursor ?? ""); if (!cursor) return { itens, completo: true };
+  }
+  return { itens, completo: false };
+}
+const nomeDe = (v: unknown) => (v && typeof v === "object" ? txt((v as Dict).name) : txt(v));
+function linhaNegocio(d: Dict): Dict {
+  const c = (d.contact ?? {}) as Dict, p = (d.pipeline ?? {}) as Dict, s = (d.stage ?? {}) as Dict, o = (d.owner ?? {}) as Dict;
+  return { id: d.id, contato_id: c.id ?? null, telefone: String(c.phone ?? "").replace(/\D/g, "") || null, funil_id: p.id ?? null, funil_nome: p.name ?? null,
+    etapa_id: s.id ?? null, etapa_nome: s.name ?? null, etapa_posicao: s.position ?? null, valor: d.value ?? null, status: d.status ?? null,
+    responsavel_id: o.id ?? null, responsavel_nome: o.name ?? null, origem: nomeDe(d.source), motivo_perda: nomeDe(d.lost_reason), meta_lead_id: d.meta_lead_id ?? null,
+    criado_em: d.created_at ?? null, atualizado_em_crm: d.updated_at ?? null, etapa_mudou_em: d.stage_changed_at ?? null, ganho_em: d.won_at ?? null, perdido_em: d.lost_at ?? null,
+    campos: camposSemDadoPessoal(d.custom_fields) };
+}
+function linhaEtapa(h: Dict): Dict {
+  const s = (h.stage ?? {}) as Dict;
+  return { id: h.id, negocio_id: h.deal_id, funil_id: h.pipeline_id ?? null, etapa_id: s.id ?? null, etapa_nome: s.name ?? null, etapa_posicao: s.position ?? null, entrou_em: h.entered_at, movido_por: nomeDe(h.moved_by) };
+}
+async function ultimoInstante(tabela: string, coluna: string): Promise<string> {
+  const r = await rest(`${tabela}?select=${coluna}&${coluna}=not.is.null&order=${coluna}.desc&limit=1`, service());
+  const v = r.ok ? ((await r.json().catch(() => [])) as Dict[])[0]?.[coluna] : null;
+  const t = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? new Date(t - 24 * 3600_000).toISOString() : ""; // um dia de folga: reler é barato, perder não
+}
+async function coletarCrm(opts: { completo?: boolean }): Promise<Dict> {
+  const chave = await segredo("CRM_API_KEY"); const base = await segredo("CRM_API_URL");
+  if (!chave || !base) return { configurado: false };
+  if (!/^https:\/\//i.test(base)) throw new Error("CRM_API_URL precisa começar com https://");
+  const funis = ((await crmGet(base, chave, "pipelines", {})).data ?? []) as Dict[];
+  const alvo = (await segredo("CRM_FUNIL")) || "passivo";
+  const funil = funis.find((f) => String(f.id) === alvo) ?? funis.find((f) => semAcento(String(f.name ?? "")).includes(semAcento(alvo)));
+  if (!funil) throw new Error(`Funil "${alvo}" não encontrado no CRM.`);
+  const desdeNeg = opts.completo ? "" : await ultimoInstante("growth_crm_negocios", "atualizado_em_crm");
+  const desdeHist = opts.completo ? "" : await ultimoInstante("growth_crm_etapas", "entrou_em");
+  const neg = await crmTodos(base, chave, "deals", { pipeline_id: String(funil.id), updated_since: desdeNeg }, 150);
+  const hist = await crmTodos(base, chave, "deals/history", { pipeline_id: String(funil.id), since: desdeHist }, 150);
+  const negocios = neg.itens.map(linhaNegocio).filter((x) => x.id); const etapas = hist.itens.map(linhaEtapa).filter((x) => x.id && x.negocio_id && x.entrou_em);
+  const etapasFunil = (Array.isArray(funil.stages) ? funil.stages : []).map((e: Dict) => ({ id: e.id, name: e.name, position: e.position }));
+  let gNeg = 0, gEt = 0;
+  for (let i = 0; i === 0 || i < Math.max(negocios.length, etapas.length); i += 500) {
+    const g = await rest("rpc/growth_crm_gravar", service(), { method: "POST", body: JSON.stringify({ negocios: negocios.slice(i, i + 500), etapas: etapas.slice(i, i + 500), funil: i === 0 ? { id: funil.id, nome: funil.name, etapas: etapasFunil } : null }) });
+    if (!g.ok) throw new Error(`growth_crm_gravar ${g.status}: ${(await g.text()).slice(0, 300)}`);
+    const j = (await g.json().catch(() => ({}))) as Dict; gNeg += Number(j.crm_negocios ?? 0); gEt += Number(j.crm_etapas ?? 0);
+  }
+  return { configurado: true, funil: funil.name, desde: desdeNeg || "tudo", negocios: gNeg, etapas: gEt, completo: neg.completo && hist.completo };
+}
+async function coletarGrowth(opts: { dias?: number; inicio?: string; fim?: string; posts?: boolean; crmCompleto?: boolean }): Promise<Dict> {
   const token = await segredo("META_ACCESS_TOKEN"); const conta = await segredo("META_AD_ACCOUNT_ID"); const ig = await segredo("META_IG_USER_ID");
   if (!token || !conta) throw new Error("Falta META_ACCESS_TOKEN / META_AD_ACCOUNT_ID no Vault.");
   const fim = opts.fim ?? diasAtras(0); const inicio = opts.inicio ?? diasAtras(Math.max(1, Math.min(opts.dias ?? 3, 90)));
@@ -509,7 +578,11 @@ async function coletarGrowth(opts: { dias?: number; inicio?: string; fim?: strin
       } catch (e) { avisos.push(`IG posts: ${e instanceof Error ? e.message : e}`); }
     }
   } else avisos.push("META_IG_USER_ID não configurado: Instagram ignorado.");
-  const log = { ok: true, inicio, fim, avisos, anuncios: anuncios.length, conta_dias: contaDias.length, ig_dias: igDias.length, ig_posts: igPosts.length };
+  // CRM comercial: falha aqui vira aviso e não derruba a coleta de Meta/Instagram.
+  let crm: Dict = { configurado: false };
+  try { crm = await coletarCrm({ completo: opts.crmCompleto }); if (crm.configurado && crm.completo === false) avisos.push("CRM: leitura parou no limite de páginas; a próxima coleta continua."); }
+  catch (e) { crm = { configurado: true, erro: e instanceof Error ? e.message : String(e) }; avisos.push(`CRM: ${crm.erro}`); }
+  const log = { ok: true, inicio, fim, avisos, anuncios: anuncios.length, conta_dias: contaDias.length, ig_dias: igDias.length, ig_posts: igPosts.length, crm };
   const g = await rest("rpc/growth_gravar", service(), { method: "POST", body: JSON.stringify({ meta_anuncios: anuncios, meta_conta: contaDias, ig_dias: igDias, ig_posts: igPosts, log }) });
   if (!g.ok) throw new Error(`growth_gravar ${g.status}: ${(await g.text()).slice(0, 300)}`);
   return { ...log, gravado: await g.json() };
@@ -520,7 +593,7 @@ async function growth(req: Request): Promise<Response> {
   const v = await rest("rpc/automacoes_token_valido", service(), { method: "POST", body: JSON.stringify({ token }) });
   if (!v.ok || (await v.json().catch(() => null)) !== true) return json(401, { ok: false, erro: "Token inválido." });
   const corpo = (await req.json().catch(() => ({}))) as Dict;
-  try { return json(200, await coletarGrowth({ dias: Number(corpo.dias ?? 3), inicio: txt(corpo.inicio) ?? undefined, fim: txt(corpo.fim) ?? undefined, posts: corpo.posts !== false })); }
+  try { return json(200, await coletarGrowth({ dias: Number(corpo.dias ?? 3), inicio: txt(corpo.inicio) ?? undefined, fim: txt(corpo.fim) ?? undefined, posts: corpo.posts !== false, crmCompleto: corpo.crm_completo === true })); }
   catch (e) { const erro = e instanceof Error ? e.message : String(e); await rest("rpc/growth_gravar", service(), { method: "POST", body: JSON.stringify({ log: { ok: false, erro } }) }); return json(502, { ok: false, erro }); }
 }
 
