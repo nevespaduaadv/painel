@@ -620,7 +620,7 @@ async function cascatearCadeia(t,novoPrazo,motivo){
    campo(input) devolve o campo com a lista: clicar ou focar abre todas; digitar filtra; quem não achar escreve outra e o texto fica. */
 const REC_OPC={"":"Não repete",diaria:"Todo dia útil",semanal:"Toda semana",mensal:"Todo mês"},REC_FRASE={diaria:"todo dia útil",semanal:"toda semana",mensal:"todo mês"};
 const TT={lista:null,pedindo:null};
-const FASES_TT=["Judicial","Recursal","Execução e cobrança","Negociação","Consultoria","Administrativo","Financeiro e RH","Marketing","Arquivamento","Geral"];
+const FASES_TT=["Judicial","Recursal","Execução e cobrança","Negociação","Consultoria","Administrativo","Financeiro e RH","Marketing","Gestão e estratégia","Arquivamento","Geral"];
 const ttTipos=()=>{if(TT.lista)return Promise.resolve(TT.lista);if(!TT.pedindo)TT.pedindo=SB.from("tipos_tarefa").select("*").eq("ativo",true).order("ordem").order("nome").then(r=>{TT.lista=r.error?[]:(r.data||[]).map(x=>({nome:x.nome,fase:x.fase||null,natureza:x.natureza||null}));return TT.lista},()=>{TT.lista=[];return TT.lista});return TT.pedindo};
 const ttNorm=x=>String(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 let ttSeq=0;
