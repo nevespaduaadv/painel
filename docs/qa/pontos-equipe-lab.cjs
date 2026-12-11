@@ -150,6 +150,8 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   await pg.screenshot({ path: path.join(OUT, 'relogio-ligado.png'), clip: { x: 900, y: 0, width: 540, height: 60 } });
   n1 = req.length; await pg.click('#np-relogio'); await pg.waitForSelector('#h-parou', { timeout: 8000 }); await pg.waitForTimeout(300);
   const r2 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent || '', nota: document.querySelector('#h-parou')?.textContent || '', part: !!document.querySelector('#h-part'), desc: document.querySelector('#h-desc')?.placeholder, tempo: document.querySelector('.np-relogio-t').hidden }));
+  { const fx = await pg.evaluate(() => ({ ini: document.querySelector('#h-ini')?.value, fim: document.querySelector('#h-fim')?.value, dur: document.querySelector('#h-dur')?.textContent, fracao: !!document.querySelector('#modalHost input[type=number]'), rot: document.querySelector('label[for="h-ini"]')?.textContent, hrOculto: document.querySelector('#h-hr')?.type }));
+    ok(/^\d\d:\d\d$/.test(fx.ini || '') && /^\d\d:\d\d$/.test(fx.fim || '') && fx.fim >= fx.ini && /^(Duração|Lançado): \dh/.test(fx.dur || '') && !fx.fracao && /Horário \(início → fim\)/.test(fx.rot || '') && fx.hrOculto === 'hidden', 'cronômetro parado: a faixa de horário já vem preenchida (início → fim) e não há mais campo de horas em fração ' + JSON.stringify(fx)); }
   ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && r2.titulo === 'O que foi feito?' && /Cronômetro parado/.test(r2.nota) && r2.part && r2.desc === 'Escolha na lista' && r2.tempo === true, 'outro clique para o cronômetro e abre "O que foi feito?" com a lista de tarefas padrão e quem participou ' + JSON.stringify(r2));
   await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(400);
   ok(await pg.evaluate(() => !!document.querySelector('#h-parou') && /Escolha na lista o que foi feito/.test(document.querySelector('#modalHost').textContent)), 'sem nada escolhido, a janela pede o que foi feito');
@@ -167,9 +169,23 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
 
   // ---------- 5. horas a partir de um compromisso ----------
   await pg.evaluate((d) => window.PP_TS.lancarDoEvento({ id: 'e1', titulo: 'Audiência de conciliação', inicio: new Date(d + 'T10:00:00').toISOString(), fim: new Date(d + 'T11:30:00').toISOString(), dia_inteiro: false, cliente_id: 'c1', tipo: 'reuniao' }), HOJE);
-  await pg.waitForSelector('#h-hr', { timeout: 8000 }); await pg.waitForTimeout(300);
+  await pg.waitForSelector('#h-ini', { timeout: 8000 }); await pg.waitForTimeout(300);
   const c1 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent, data: document.querySelector('#h-data')?.value, hr: document.querySelector('#h-hr')?.value, desc: document.querySelector('#h-desc')?.value, cli: document.querySelector('#h-cli')?.value, ativ: document.querySelector('#h-ativ')?.value }));
   ok(c1.titulo === 'Lançar horas' && c1.data === HOJE && c1.hr === '1.50' && c1.desc === 'Audiência de conciliação' && c1.cli === 'c1' && c1.ativ === 'reuniao', 'compromisso › Lançar horas: data, 1h30, cliente, atividade e título já preenchidos ' + JSON.stringify(c1));
+  /* 11/12: o tempo é uma faixa de horário (início → fim); a duração é calculada */
+  { const f0 = await pg.evaluate(() => ({ ini: document.querySelector('#h-ini').value, fim: document.querySelector('#h-fim').value, dur: document.querySelector('#h-dur').textContent }));
+    ok(f0.ini === '10:00' && f0.fim === '11:30' && f0.dur === 'Duração: 1h30.', 'a faixa do compromisso vem preenchida (10:00 → 11:30) e a duração aparece calculada ' + JSON.stringify(f0));
+    await pg.fill('#h-ini', '11:00'); await pg.fill('#h-fim', '11:15'); const f1 = await pg.evaluate(() => ({ dur: document.querySelector('#h-dur').textContent, hr: document.querySelector('#h-hr').value }));
+    ok(f1.dur === 'Duração: 0h15.' && f1.hr === '0.25', '11:00 → 11:15 dá 0h15, sem digitar fração ' + JSON.stringify(f1));
+    await pg.fill('#h-fim', '10:40'); n1 = req.length; await pg.click('#modalHost button:has-text("Lançar horas")'); await pg.waitForTimeout(400);
+    ok(await pg.evaluate(() => /O fim precisa ser depois do início/.test(document.querySelector('#modalHost').textContent)) && !req.slice(n1).some(x => /^POST \/rest\/v1\/apontamentos_horas/.test(x)), 'fim antes do início é recusado, e nada é gravado');
+    await pg.fill('#h-fim', '11:10'); await pg.fill('#h-desc', 'Contestação complexa'); n1 = req.length; await pg.click('#modalHost h2'); await pg.waitForTimeout(200); await pg.click('#modalHost button:has-text("Lançar horas")'); await pg.waitForTimeout(900);
+    const post = req.slice(n1).find(x => /^POST \/rest\/v1\/apontamentos_horas/.test(x)) || '';
+    ok(/"horas":0\.17/.test(post) && /"inicio":"11:00"/.test(post) && /"fim":"11:10"/.test(post), 'grava início, fim e a duração exata (11:00 → 11:10 = 0,17 h; antes arredondava de 3 em 3 minutos) ' + post.slice(0, 40)); }
+  await fecharModal();
+  await pg.evaluate(() => window.PP_TS.lancar({})); await pg.waitForSelector('#h-ini', { timeout: 8000 }); await pg.waitForTimeout(300);
+  await pg.fill('#h-desc', 'Contestação complexa'); n1 = req.length; await pg.click('#modalHost h2'); await pg.waitForTimeout(200); await pg.click('#modalHost button:has-text("Lançar horas")'); await pg.waitForTimeout(400);
+  ok(await pg.evaluate(() => /Informe o horário de início e de fim/.test(document.querySelector('#modalHost').textContent) && document.querySelector('#h-dur').textContent === 'Ex.: 11:00 → 11:15.') && !req.slice(n1).some(x => /^POST \/rest\/v1\/apontamentos_horas/.test(x)), 'lançamento novo sem horário: a janela pede início e fim');
   await fecharModal();
 
   // ---------- 6. compromisso recorrente ----------

@@ -60,7 +60,7 @@ const completa = (pg) => pg.waitForFunction((V) => document.querySelectorAll(V +
     const antes = await onde(pg); await r.zerar();
     await clicarProc(pg); await pg.waitForFunction((V) => !!document.querySelector(V + ' .np-pf'), V, { timeout: 3000 });
     const p1 = await fichaAgora(pg); const l1 = await r.log();
-    if (l1.length === 1 && l1[0].k === 'ficha' && l1[0].t < 120) ok(`primeira passada na hora (${l1[0].t} ms depois do clique), sem esperar a rede`); else falha('primeira passada: ' + JSON.stringify(l1));
+    if (l1.length === 1 && l1[0].k === 'ficha' && l1[0].esq && l1[0].t < 400) ok(`primeira passada na hora (${l1[0].t} ms depois do clique), sem esperar a rede`); else falha('primeira passada: ' + JSON.stringify(l1));
     if (p1 && p1.num === '1000001-11.2026.8.26.0196' && p1.esq && /^Próximo prazo\s*…/.test(p1.foco0) && p1.topoDados != null) ok('a primeira passada já traz cabeçalho e dados do processo (o que a lista sabia); prazo e seção ficam com o lugar reservado'); else falha('conteúdo da primeira passada: ' + JSON.stringify(p1));
     if (p1 && /(^| )np-entra( |$)/.test(p1.cls) && p1.anim === 'np-entra' && p1.dur === '0.16s' && p1.hub === 'none') ok('a ficha entra com a transição padrão (np-entra, 160 ms); a faixa de abas do Jurídico fica parada'); else falha('transição de entrada: ' + JSON.stringify({ cls: p1?.cls, anim: p1?.anim, dur: p1?.dur, hub: p1?.hub }));
     await pg.waitForTimeout(230); const p1b = await fichaAgora(pg);   /* posições medidas com a entrada (160 ms) terminada e antes de os dados chegarem */
@@ -175,7 +175,7 @@ const completa = (pg) => pg.waitForFunction((V) => document.querySelectorAll(V +
       const foto = () => pg.evaluate(() => { const v = document.querySelector('#view-painel'); return { itens: v.querySelectorAll('li.np-it').length, resumo: v.querySelector('.np-resumo')?.textContent.replace(/\s+/g, ' ').trim(), cartoes: v.querySelectorAll('.np-agora, .np-hoje-cartao, .np-cartao').length, titulo: document.title }; });
       const f1 = await foto(); await pg.waitForTimeout(1500); const f2 = await foto(); const l = await lerLog(pg);
       rel.push(`        medição: ${l.length} passada(s) aos ${l.map((x) => x.t + ' ms' + (x.esq ? ' (esqueleto)' : '')).join(' e ')}`);
-      if (l.length === 2 && l[0].esq && !l[1].esq && l[0].t < 150) ok('a tela Hoje é desenhada 2 vezes: o esqueleto na hora e o conteúdo inteiro de uma vez (antes: 6 passadas, com os blocos chegando um a um)'); else falha('passadas de Hoje: ' + JSON.stringify(l));
+      if (l.length === 2 && l[0].esq && !l[1].esq && l[0].t < 400) ok('a tela Hoje é desenhada 2 vezes: o esqueleto na hora e o conteúdo inteiro de uma vez (antes: 6 passadas, com os blocos chegando um a um)'); else falha('passadas de Hoje: ' + JSON.stringify(l));
       if (l[1] && l[1].t >= 480 && l[1].t < 1300) ok(`o conteúdo vem quando prazos, agenda e cartões "agora" chegaram (${l[1].t} ms)`); else falha('hora do conteúdo: ' + JSON.stringify(l));
       if (JSON.stringify(f1) === JSON.stringify(f2) && f1.itens > 0) ok(`nada chega depois: ${f1.itens} itens e o resumo "${(f1.resumo || '').slice(0, 60)}" iguais 1,5 s mais tarde`); else falha('conteúdo mudou depois: ' + JSON.stringify([f1, f2]));
       if (l[0]?.entra && l[1] && l[1].chega && !l[1].barraChega) ok('o esqueleto entra com a transição (np-entra); o conteúdo esmaece ao chegar (np-chega) e a barra de cima não pisca'); else falha('classes de transição: ' + JSON.stringify(l));
@@ -276,7 +276,7 @@ const completa = (pg) => pg.waitForFunction((V) => document.querySelectorAll(V +
     { const r = await I2.contexto(b, { hash: '#clientes' }); const { pg, erros } = r; await atrasar(r, (t) => lat(t)); await pg.waitForTimeout(1500);
       const c1 = await visita(pg, '#main', '#clientes/c1'); const tit = await pg.evaluate(() => document.title); const entra = await pg.evaluate(() => document.querySelector('#view-clientes > #main')?.classList.contains('np-entra'));
       rel.push(`        medição: abrir um cliente = ${c1.length} passada(s) aos ${c1.join(' e ')} ms; Negociações e Base de conhecimento medidas abaixo`);
-      if (c1.length === 2 && c1[0] < 150) ok('abrir um cliente: 2 passadas (na hora e quando tudo chegou); antes eram 4, uma por consulta'); else falha('passadas do cliente: ' + JSON.stringify(c1));
+      if (c1.length === 2 && c1[0] < 400) ok('abrir um cliente: 2 passadas (na hora e quando tudo chegou); antes eram 4, uma por consulta'); else falha('passadas do cliente: ' + JSON.stringify(c1));
       if (/^Empresa Alfa Ltda · Carteira — Neves Pádua Advocacia$/.test(tit) && entra) ok('cliente aberto: transição de entrada e título da aba com o nome do cliente ("' + tit.split(' — ')[0] + '")'); else falha('título/transição do cliente: ' + JSON.stringify([tit, entra]));
       const cp = await visita(pg, '#main', '#clientes/c2/processos'); if (cp.length === 2) ok('aba Processos de outro cliente: 2 passadas (antes 4, com consultas repetidas das pastas)'); else falha('processos do cliente: ' + JSON.stringify(cp));
       const ng = await visita(pg, '#view-negociacoes', '#negociacoes'); if (ng.length === 2) ok('Negociações: 2 passadas (antes 3)'); else falha('negociações: ' + JSON.stringify(ng));

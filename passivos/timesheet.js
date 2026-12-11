@@ -71,7 +71,7 @@
     const v3 = tsV3();
     const a = ap || {}; const m = meu();
     const colab = gestor() ? selColab(a.colaborador_id || H.sem.colab || m?.id) : null;
-    const dt = inp("date", a.data || data || hoje()), ini = inp("time", a.inicio ? a.inicio.slice(0, 5) : ""), fim = inp("time", a.fim ? a.fim.slice(0, 5) : ""), hr = inp("number", a.horas || "", { step: "0.05", min: "0.05", max: 24, placeholder: "Ex.: 1,5 (1h30)" });
+    const dt = inp("date", a.data || data || hoje()), ini = inp("time", a.inicio ? a.inicio.slice(0, 5) : ""), fim = inp("time", a.fim ? a.fim.slice(0, 5) : ""), hr = el("input", { type: "hidden", id: "h-hr", value: a.horas || "" });   /* 11/12: o tempo deixou de ser digitado em fração de hora; vem da faixa início → fim (ver "faixa de tempo" abaixo) */
     const cli = selCliente(a.cliente_id || tarefa?.cliente_id), tar = sel({ "": "— sem tarefa —" }, ""), proc = sel({ "": "— sem processo —" }, ""), ativ = selAtiv(a.tipo_atividade || (tarefa ? "outro" : "outro"));
     const cobr = el("input", { type: "checkbox", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }); cobr.checked = a.id ? !!a.cobravel : (H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true);
     ativ.onchange = () => { if (!a.id) cobr.checked = H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true; };
@@ -88,21 +88,30 @@
     if (a.id && a.descricao) window.PP_TIPOS_TAREFA?.tipos?.().then((ls) => { if (desc.value !== descOrig || det.value) return; const o = descOrig.toLowerCase();
       const n = (ls || []).map((t) => t.nome).sort((x, y) => y.length - x.length).find((x) => o.startsWith(x.toLowerCase() + " — ")); if (n) { desc.value = n; det.value = descOrig.slice(n.length + 3); } }).catch(() => {});
     const fre = sel({ "": "— automática (pela tarefa / processo) —", estrategico: "Estratégico / Consultivo", juridico: "Jurídico / Contencioso", negocial: "Negocial / Acordos" }, a.frente || "");
-    const calc = () => { if (ini.value && fim.value) { const [h1, m1] = ini.value.split(":").map(Number), [h2, m2] = fim.value.split(":").map(Number); let mins = (h2 * 60 + m2) - (h1 * 60 + m1); if (mins > 0) hr.value = (Math.round(mins / 3) / 20).toFixed(2); } }; ini.onchange = fim.onchange = calc; if (!a.id && !a.horas) calc();
+    /* 11/12/2026 (pedido da equipe) — faixa de tempo: a pessoa informa o horário de início e o de fim (11:00 → 11:15) e o sistema
+       calcula a duração; não se digita mais "0,25". Parou o cronômetro: a faixa já vem preenchida (terminou agora, começou há tanto
+       tempo). Lançamento antigo sem horário: mostra a duração que tem e só muda se a pessoa informar a faixa. O banco não muda:
+       continuam gravados início, fim e horas (agora com a duração exata em minutos, antes arredondada de 3 em 3). */
+    const minutos = () => { if (!ini.value || !fim.value) return null; const [h1, m1] = ini.value.split(":").map(Number), [h2, m2] = fim.value.split(":").map(Number); return (h2 * 60 + m2) - (h1 * 60 + m1); };
+    const dur = el("div", { class: "help", id: "h-dur", "aria-live": "polite" });
+    const pintarDur = () => { const mi = minutos(); dur.textContent = mi != null && mi > 0 ? "Duração: " + hFmt(mi / 60) + "." : mi != null ? "O fim precisa ser depois do início." : (+hr.value > 0 ? "Lançado: " + hFmt(+hr.value) + ". Informe início e fim para alterar." : "Ex.: 11:00 → 11:15."); };
+    const calc = () => { const mi = minutos(); if (mi != null && mi > 0) hr.value = (Math.round(mi / 60 * 100) / 100).toFixed(2); pintarDur(); }; ini.onchange = fim.onchange = ini.oninput = fim.oninput = calc;
+    if (aoParar && !ini.value && !fim.value && +a.horas > 0) { const f2 = new Date(), i2 = new Date(f2.getTime() - Math.round(+a.horas * 60) * 60000), hm = (d) => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); if (i2.getDate() === f2.getDate()) { ini.value = hm(i2); fim.value = hm(f2); } }
+    if (!a.id && !a.horas) calc(); else pintarDur();
     const part = (aoParar || !a.id) ? inp("text", "", { placeholder: "Ex.: Dr. Luiz, o cliente" }) : null;
     let blocoMaisTS = null;
     const vincular = () => { const cid = cli.value; const selT = a.tarefa_id || tarefa?.id; const ts = (window.PP_TAREFAS?.lista?.() || []).filter((t) => (!cid || t.cliente_id === cid) && (t.status === "aberta" || t.status === "em_andamento" || t.id === selT));
       tar.replaceChildren(el("option", { value: "" }, "— sem tarefa —"), ...ts.map((t) => el("option", { value: t.id, selected: t.id === selT ? "" : null }, t.titulo)));
       const selP = a.processo_id || tarefa?.processo_id; proc.replaceChildren(el("option", { value: "" }, "— sem processo —"), ...H.procs.filter((p) => !cid || p.cliente_id === cid || p.id === selP).map((p) => el("option", { value: p.id, selected: p.id === selP ? "" : null }, (p.numero_cnj || "s/ nº") + (p.tipo_acao ? " · " + p.tipo_acao : "")))); blocoMaisTS?.atualizarContador?.(); };
     cli.onchange = vincular; vincular();
-    const horarioWrap = el("div", { class: "f" }, el("label", {}, "Início → fim (opcional)"), el("div", { class: v3 ? "np-ts-tempo-wrap" : "", style: v3 ? "" : "display:flex;gap:6px;align-items:center" }, ini, el("span", { class: "note" }, "→"), fim));
+    ini.id = "h-ini"; fim.id = "h-fim"; ini.setAttribute("aria-label", "Início"); fim.setAttribute("aria-label", "Fim");
+    const horarioWrap = el("div", { class: "f np-ts-faixa" }, el("label", { for: "h-ini" }, "Horário (início → fim)"), el("div", { class: v3 ? "np-ts-tempo-wrap" : "", style: v3 ? "" : "display:flex;gap:6px;align-items:center" }, ini, el("span", { class: "note", "aria-hidden": "true" }, "→"), fim), hr, dur);
     const cobrWrap = el("div", { class: "f", style: "justify-content:center" }, el("label", { style: "display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;color:var(--fg);cursor:pointer;min-height:38px" }, cobr, "Cobrável (entra no relatório ao cliente)"));
     let body;
     if (v3) {
       blocoMaisTS = NPUI.maisCampos("Mais detalhes do lançamento", [
         field("h-proc", "Processo", proc),
         field("h-data", "Data", dt),
-        horarioWrap,
         field("h-ativ", "Atividade", ativ),
         cobrWrap,
         field("h-tar", "Tarefa", tar),
@@ -112,7 +121,7 @@
       body = el("div", { class: "form" },
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--np-crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null,
         field("h-cli", "Cliente", cli),
-        field("h-hr", "Tempo (horas)", hr, "Frações: 0,5 = 30 min · 1,25 = 1h15."),
+        horarioWrap,
         descBloco,
         el("div", { class: "f full" }, field("h-det", "Descrição (opcional)", det)),
         blocoMaisTS
@@ -120,7 +129,6 @@
     } else {
       body = el("div", { class: "form" }, colab ? field("h-colab", "Colaborador", colab) : null, field("h-data", "Data", dt),
         horarioWrap,
-        field("h-hr", "Horas", hr, "Preenche sozinho com início/fim. Frações: 0,5 = 30 min; 1,25 = 1h15."),
         field("h-ativ", "Atividade", ativ), cobrWrap,
         field("h-cli", "Cliente", cli), field("h-proc", "Processo", proc), field("h-tar", "Tarefa", tar), field("h-fre", "Frente de trabalho", fre, "Em que divisão do serviço ao cliente essa hora entra. Vazio = o sistema deduz."), descBloco, el("div", { class: "f full" }, field("h-det", "Descrição (opcional)", det)),
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null);
@@ -138,7 +146,12 @@
       const oQue = daLista ? daLista.nome : vDesc;
       const cid = colab ? colab.value : (a.colaborador_id || m?.id);
       if (!cid) { const e = new Error("Seu usuário não está vinculado a um colaborador. Peça ao administrador para salvar seu perfil na aba Usuários."); if (colab) e.campo = colab; throw e; }
-      if (!(+hr.value > 0)) { const e = new Error("Informe as horas (ou início e fim)"); e.campo = hr; throw e; }
+      { const mi = minutos();
+        if (mi == null && (ini.value || fim.value)) { const e = new Error("Informe o início e o fim"); e.campo = ini.value ? fim : ini; throw e; }
+        if (mi != null && mi <= 0) { const e = new Error("O fim precisa ser depois do início. Se passou da meia-noite, faça dois lançamentos."); e.campo = fim; throw e; }
+        if (mi == null && !(a.id && +hr.value > 0)) { const e = new Error("Informe o horário de início e de fim"); e.campo = ini; throw e; }
+        if (mi != null && !(a.id && ini.value === (a.inicio || "").slice(0, 5) && fim.value === (a.fim || "").slice(0, 5) && +a.horas > 0)) hr.value = (Math.round(mi / 60 * 100) / 100).toFixed(2); }
+      if (!(+hr.value > 0)) { const e = new Error("Informe o horário de início e de fim"); e.campo = ini; throw e; }
       const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: tar.value || null, processo_id: proc.value || null, tipo_atividade: ativ.value, cobravel: cobr.checked, descricao: [oQue, det.value.trim(), part && part.value.trim() ? "com " + part.value.trim() : null].filter(Boolean).join(" — ") || null, frente: fre.value || null };
       const { error } = a.id ? await SB.from("apontamentos_horas").update(row).eq("id", a.id) : await SB.from("apontamentos_horas").insert(row);
       if (error) throw new Error(error.code === "42501" ? "Você só pode lançar horas em seu próprio nome" : error.message || "Não foi possível salvar");
