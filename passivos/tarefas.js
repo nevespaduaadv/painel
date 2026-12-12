@@ -150,7 +150,7 @@ function csvTarefas(lista){
   const f=T.f||{},slug=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
   const quem=f.resp===SEM_RESP?"sem-responsavel":f.resp?slug(T.colab.find(c=>c.id===f.resp)?.nome||"pessoa"):"toda-a-equipe";
   if(!lista.length){toast("Nenhuma tarefa com estes filtros para exportar");return}
-  csv(["tarefas",quem,hojeISO()].join("-"),lista,["numero","natureza","titulo","cliente_nome","responsavel_nome","nucleo","prazo","fatal_em","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
+  csv(["tarefas",quem,hojeISO()].join("-"),lista.map(t=>({...t,processo:t.numero_cnj||""})),["numero","natureza","titulo","cliente_nome","processo","responsavel_nome","nucleo","prazo","fatal_em","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
 }
 function filtrar(lista,f){
   return lista.filter(t=>escopoOk(t)&&(f.status==="abertas"?t.status==="aberta"||t.status==="em_andamento":f.status==="todas"?true:t.status===f.status)
@@ -808,7 +808,7 @@ async function carregarHoras(){
   if(!ap.periodoIni){const h=hojeISO();ap.periodoIni=h.slice(0,8)+"01";ap.periodoFim=h}
   const [l,r,p,rg,ts]=await Promise.all([
     ap.colab?SB.from("v_apontamentos").select("*").eq("colaborador_id",ap.colab).gte("data",ap.semana.ini).lte("data",ap.semana.fim).order("data").order("created_at"):{data:[]},
-    SB.from("v_apontamentos").select("colaborador_id,colaborador_nome,nucleo,cliente_id,cliente_nome,tipo_atividade,horas,data").gte("data",ap.periodoIni).lte("data",ap.periodoFim),
+    SB.from("v_apontamentos").select("colaborador_id,colaborador_nome,nucleo,cliente_id,cliente_nome,numero_cnj,tipo_atividade,horas,data").gte("data",ap.periodoIni).lte("data",ap.periodoFim),
     SB.from("v_tarefas_pontualidade").select("*"),
     SB.from("v_reagendamentos_mes").select("*").eq("mes",hojeISO().slice(0,8)+"01"),
     PP.perfil?.papel==="admin"||PP.temAcesso?.("equipe")?SB.rpc("ts_dias_sem_lancamento",{p_ini:semanaDe(hojeISO()).ini,p_fim:semanaDe(hojeISO()).fim}):{data:[]}]);
@@ -842,7 +842,7 @@ function renderHoras(){
   const ini=inp("date",ap.periodoIni),fim=inp("date",ap.periodoFim);
   const aplicar=()=>{ap.periodoIni=ini.value;ap.periodoFim=fim.value;carregarHoras()};
   const mes=(n)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+n);const i=iso(d);d.setMonth(d.getMonth()+1);d.setDate(0);ap.periodoIni=i;ap.periodoFim=iso(d);carregarHoras()};
-  const rel=el("section",{class:"card section"},el("div",{class:"section-h"},el("h2",{},"Relatório de horas"),el("div",{class:"actions"},el("button",{class:"btn sm",onclick:()=>mes(0)},"Mês atual"),el("button",{class:"btn sm",onclick:()=>mes(-1)},"Mês anterior"),ini,fim,el("button",{class:"btn sm",onclick:aplicar},"Aplicar"),el("button",{class:"btn sm",onclick:()=>csv("horas",ap.rel,["data","colaborador_nome","nucleo","cliente_nome","tipo_atividade","horas"])},"CSV"))));
+  const rel=el("section",{class:"card section"},el("div",{class:"section-h"},el("h2",{},"Relatório de horas"),el("div",{class:"actions"},el("button",{class:"btn sm",onclick:()=>mes(0)},"Mês atual"),el("button",{class:"btn sm",onclick:()=>mes(-1)},"Mês anterior"),ini,fim,el("button",{class:"btn sm",onclick:aplicar},"Aplicar"),el("button",{class:"btn sm",onclick:()=>csv("horas",ap.rel.map(a=>({...a,processo:a.numero_cnj||""})),["data","colaborador_nome","nucleo","cliente_nome","processo","tipo_atividade","horas"])},"CSV"))));
   const agrupar=(chave,rotulo)=>{const m=new Map();for(const a of ap.rel){const k=a[chave]||"—";m.set(k,(m.get(k)||0)+(+a.horas))}const tot=[...m.values()].reduce((s,x)=>s+x,0);
     const rows=[...m.entries()].sort((a,b)=>b[1]-a[1]);
     return el("div",{class:"tbl",style:"flex:1;min-width:240px"},el("table",{},el("thead",{},el("tr",{},el("th",{},rotulo),el("th",{class:"r"},"Horas"),el("th",{class:"r"},"%"))),el("tbody",{},rows.length?rows.map(([k,h])=>el("tr",{},el("td",{},chave==="tipo_atividade"?(TIPOS_ATIV[k]||k):k),el("td",{class:"r num"},horasFmt(h)),el("td",{class:"r num"},tot?Math.round(h/tot*100)+"%":"—"))):el("tr",{},el("td",{colspan:3,class:"note"},"Sem lançamentos no período")))))};

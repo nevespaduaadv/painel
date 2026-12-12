@@ -270,7 +270,7 @@
   }
   function exportarCSV(L) {
     const cols = ["data", "inicio", "fim", "colaborador_nome", "cliente_nome", "frente_nome", "numero_cnj", "pasta_codigo", "tarefa_titulo", "atividade_nome", "descricao", "horas", "cobravel", ...(dinheiro() ? ["valor_hora", "valor"] : []), "status"];
-    const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"'; const txt = [cols.join(";"), ...L.map((a) => cols.map((c) => esc(typeof a[c] === "number" ? String(a[c]).replace(".", ",") : a[c])).join(";"))].join("\n");
+    const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"'; const txt = [cols.map((c) => c === "numero_cnj" ? "processo" : c === "pasta_codigo" ? "pasta" : c).join(";"), ...L.map((a) => cols.map((c) => esc(typeof a[c] === "number" ? String(a[c]).replace(".", ",") : a[c])).join(";"))].join("\n");
     const u = URL.createObjectURL(new Blob(["﻿" + txt], { type: "text/csv;charset=utf-8" })); const a = el("a", { href: u, download: `timesheet_${H.rel.ini}_${H.rel.fim}.csv` }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u);
   }
   // relatório imprimível para o cliente (só cobráveis, agrupado por dia)
