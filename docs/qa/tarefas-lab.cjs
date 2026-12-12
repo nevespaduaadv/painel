@@ -223,6 +223,11 @@ async function wikiPrints(b, pasta) {
     if (chk.foco === 'TEXTAREA' && chk.noPainel && !chk.checked) ok('marcar uma aberta → não conclui direto: abre o painel com foco no andamento (nota obrigatória, como na V2)'); else falha('check: ' + JSON.stringify(chk));
     // Nova tarefa e CSV existem
     const tb = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas .np-tb-dir button, #np-acao button, #np-barra-vista button')].map(b => b.textContent.trim())); if (tb.includes('Nova tarefa') && tb.includes('CSV') && tb.includes('Lista') && tb.includes('Quadro')) ok(`toolbar: ${tb.join(' · ')}`); else falha('toolbar dir: ' + JSON.stringify(tb));
+    // CSV: leva o número do processo quando a tarefa tem processo (pedido de 12/12)
+    const csvTxt = await pg.evaluate(async () => { let blob = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { blob = b; return orig.call(URL, b); }; const btn = [...document.querySelectorAll('#view-tarefas .np-tb-dir button, #np-acao button, #np-barra-vista button')].find(b => b.textContent.trim() === 'CSV'); btn.click(); await new Promise(r => setTimeout(r, 400)); URL.createObjectURL = orig; return blob ? await blob.text() : null; });
+    { const linhas = (csvTxt || '').replace(/^\ufeff/, '').split('\r\n'), cab = (linhas[0] || '').split(';'), iP = cab.indexOf('processo');
+      const vals = linhas.slice(1).map(l => l.split(';')[iP] || ''), comNumero = vals.filter(v => /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(v)).length;
+      if (iP > 0 && cab[iP - 1] === 'cliente_nome' && comNumero >= 1 && vals.every(v => v === '' || /^\d{7}-/.test(v))) ok(`CSV: coluna "processo" depois do cliente, com o número CNJ em ${comNumero} de ${vals.length} linha(s) e vazia nas demais`); else falha('CSV processo: ' + JSON.stringify({ cab, comNumero, n: vals.length, amostra: vals.slice(0, 4) })); }
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
     await ctx.close(); }
   // ---------- 3b. navegação entre etapas da cadeia no painel ----------

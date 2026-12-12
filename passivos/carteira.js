@@ -108,7 +108,7 @@ function renderTimeline(c,host){
     el("div",{class:"actions"},
       cliente?null:Object.assign(sel({"":"Todos os tipos",...TIPOS},M.filtroTipo),{onchange:e=>{M.filtroTipo=e.target.value;render()}}),
       cliente?null:(()=>{const k=check("Só o que o cliente vê",M.soVisiveis);k.input.onchange=()=>{M.soVisiveis=k.input.checked;render()};k.wrap.className="";return k.wrap})(),
-      ...exportBtns(`timeline-${(c.nome||c.id).replace(/\W+/g,"_")}`,M.timeline,["data","tipo","descricao","responsavel_id","horas","contrato_id","processo_id","visivel_cliente","automatica","links","created_at"]),
+      ...exportBtns(`timeline-${(c.nome||c.id).replace(/\W+/g,"_")}`,M.timeline.map(x=>({...x,processo:(M.processos||[]).find(p=>p.id===x.processo_id)?.numero_cnj||""})),["data","tipo","descricao","processo","responsavel_id","horas","contrato_id","visivel_cliente","automatica","links","created_at"]),
       el("button",{class:"btn sm primary edit-only",onclick:()=>openEntradaForm(c)},"+ Registrar atuação"))));
   if(!garantirCarregado(c)){host.append(el("div",{class:"note"},"Carregando…"));return}
   let evs=M.timeline;

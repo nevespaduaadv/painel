@@ -33,7 +33,7 @@
   // ---------- exportar linha do tempo ----------
   function exportarCSV(c, itens) {
     const cols = ["quando", "frente", "origem", "tipo", "autor", "numero_cnj", "texto", "visivel_cliente"]; const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-    const txt = [cols.join(";"), ...itens.map((i) => cols.map((k) => esc(k === "quando" ? fmtDH(i.quando) : k === "frente" ? (FRENTES[i.frente] || "") : k === "tipo" ? rotuloTipo(i) : i[k])).join(";"))].join("\n");
+    const txt = [cols.map((k) => k === "numero_cnj" ? "processo" : k).join(";"), ...itens.map((i) => cols.map((k) => esc(k === "quando" ? fmtDH(i.quando) : k === "frente" ? (FRENTES[i.frente] || "") : k === "tipo" ? rotuloTipo(i) : i[k])).join(";"))].join("\n");
     const u = URL.createObjectURL(new Blob(["\ufeff" + txt], { type: "text/csv;charset=utf-8" })); const a = el("a", { href: u, download: `dossie_${(c.nome || c.id).replace(/\W+/g, "_")}.csv` }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u);
   }
   function exportarPDF(c, itens, fl) {
