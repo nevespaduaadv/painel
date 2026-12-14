@@ -60,15 +60,16 @@ async function carregar(){
     const [t,c,p,tk,mo]=await Promise.all([todasTarefas(),SB.from("colaboradores").select("id,perfil_id,nome,apelido,nucleo,ativo").order("nome"),npTodas(()=>SB.from("processos").select("id,cliente_id,numero_cnj,parte_contraria").order("id")),SB.from("v_tickets").select("*"),SB.from("motivos_reagendamento").select("*").eq("ativo",true).order("ordem")]);
     if(t.error)throw t.error;
     T.tarefas=t.data;T.antigas=new Set();T.cliOk=new Set();T.colab=c.data||[];T.processos=p.data||[];T.tickets=Object.fromEntries((tk.data||[]).map(x=>[x.id,x]));T.motivos=mo.error?null:(mo.data||[]);T.ok=true;T.erro=null;T.jaCarregou=true;
-    // primeira carga: quem pode ver tarefas de outros começa vendo só as próprias (o seletor "Ver tarefas de" troca a pessoa)
-    if(!T.respIni){T.respIni=true;const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();if((e.tudo||e.nucleos)&&m&&!T.f.resp&&!T.f.cliente)T.f.resp=m.id}
+    // primeira carga: a tela abre nas tarefas em que a pessoa é a RESPONSÁVEL (quem pode ver as de outros troca no seletor "Ver tarefas de").
+    // 14/12 (sócia): valia só para quem tem permissão de equipe; os demais viam junto, como se fossem suas, as tarefas que abriram para outra pessoa.
+    if(!T.respIni){T.respIni=true;const m=meuColab();if(m&&!T.f.resp&&!T.f.cliente)T.f.resp=m.id}
   }catch(e){console.warn("tarefas",e);T.erro=String(e.message||e);toast("Não foi possível carregar as tarefas")}
   finally{T.carregando=false}
   render();
 }
 function garantir(){if(!T.ok&&!T.carregando)carregar();return T.ok}
 const juntar=linhas=>{const m=new Map(T.tarefas.map(t=>[t.id,t]));for(const l of linhas||[])m.set(l.id,l);T.tarefas=[...m.values()]};
-const filtroPadrao=()=>{const e=PP.escopoTarefas?.()||{tudo:true},m=meuColab();return {status:"abertas",resp:(e.tudo||e.nucleos)&&m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,q:"",natureza:""}};
+const filtroPadrao=()=>{const m=meuColab();return {status:"abertas",resp:m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,q:"",natureza:"",pedidas:false}};
 /* histórico anterior à janela, sob pedido: de uma pessoa (seletor), das sem responsável ou de todos ("") */
 const chaveAntigas=resp=>resp||"*";
 const antigasOk=resp=>T.antigas.has("*")||T.antigas.has(chaveAntigas(resp));
@@ -116,6 +117,17 @@ function csv(nome,linhas,colunas){
 /* ---------- Lista de tarefas ---------- */
 const escopoOk=t=>{const e=PP.escopoTarefas?.()||{tudo:true};if(e.tudo)return true;const meu=T.colab.find(c=>c.perfil_id===PP.perfil?.id);const minha=(meu&&t.responsavel_id===meu.id)||t.created_by===PP.perfil?.id;return minha||(e.nucleos||[]).includes(t.nucleo)};
 const respOk=(t,resp)=>!resp||(resp===SEM_RESP?!t.responsavel_id:t.responsavel_id===resp);
+/* 14/12 (sócia): tarefa que eu abri para outra pessoa não é minha — fica fora da minha lista e dos meus números, e é acompanhada no filtro "Abri para outros".
+   Quem abriu continua avisado no sino quando ela é concluída, cancelada ou reagendada (0034/0083). */
+const pedida=t=>{const m=meuColab();return !!PP.perfil?.id&&t.created_by===PP.perfil.id&&!(m&&t.responsavel_id===m.id)};
+const quemOk=(t,f)=>f.pedidas?pedida(t):respOk(t,f.resp);
+/* concluir a tarefa que abri para outra pessoa encerra a tarefa DELA: pede confirmação antes (resolve true para seguir) */
+const confirmarDeOutro=t=>new Promise(res=>{
+  if(!(pedida(t)&&t.responsavel_id)||!window.NPUI?.confirmar){res(true);return}
+  const quem=t.responsavel_nome||nomeColab(t.responsavel_id)||"outra pessoa";let sim=false;
+  const p=NPUI.confirmar({titulo:"Concluir a tarefa de "+quem+"?",mensagem:"Você abriu esta tarefa para "+quem+". Concluir encerra a tarefa para "+quem+" também. Para só registrar o que você fez, use Feito.",confirmar:"Concluir mesmo assim",cancelar:"Voltar",onSim:()=>{sim=true}});
+  Promise.resolve(p).then(()=>res(sim),()=>res(false));
+});
 /* ---------- número da tarefa (04/12, parecer do coordenador jurídico e da controller) ----------
    Toda tarefa tem um número próprio e curto (#1234), dado pelo banco (0141). As que vieram do ADVBox guardam também o número de lá
    (na descrição: "(ADVBox #…)"). A busca acha pelos dois; "#1234" escrito num comentário ou na descrição vira atalho para a tarefa. */
@@ -154,7 +166,7 @@ function csvTarefas(lista){
 }
 function filtrar(lista,f){
   return lista.filter(t=>escopoOk(t)&&(f.status==="abertas"?t.status==="aberta"||t.status==="em_andamento":f.status==="todas"?true:t.status===f.status)
-    &&respOk(t,f.resp)&&(!f.nucleo||t.nucleo===f.nucleo)&&(!f.cliente||t.cliente_id===f.cliente)&&(!f.fatais||t.prazo_fatal)&&(!f.natureza||(f.natureza==="sem"?!t.natureza:t.natureza===f.natureza))&&(!f.atrasadas||t.faixa==="atrasada")&&(!f.semResp||!t.responsavel_id)
+    &&quemOk(t,f)&&(!f.nucleo||t.nucleo===f.nucleo)&&(!f.cliente||t.cliente_id===f.cliente)&&(!f.fatais||t.prazo_fatal)&&(!f.natureza||(f.natureza==="sem"?!t.natureza:t.natureza===f.natureza))&&(!f.atrasadas||t.faixa==="atrasada")&&(!f.semResp||!t.responsavel_id)
     &&(tarefasV3()||!TICKETS_ATIVOS||!f.tickets||(f.tickets==="minhas"?(ticketDe(t)&&minhasAreas().includes(ticketDe(t).aguardando_area)):!!ticketDe(t))));
 }
 /* 09/12 (sócia): a lista de tarefas dentro da ficha do cliente abria a janela antiga, sem "Corrigir prazo fatal". Fora da tela Tarefas e prazos,
@@ -202,7 +214,7 @@ function renderTarefas(){
   const nTk=Object.keys(T.tickets||{}).length,nMeus=Object.values(T.tickets||{}).filter(x=>minhasAreas().includes(x.aguardando_area)).length;
   const fTk=sel({"":"Tickets: todos os estados",minhas:`Aguardando a minha área (${nMeus})`,todas:`Aguardando alguma área (${nTk})`},f.tickets||"");fTk.onchange=()=>{f.tickets=fTk.value;render()};
   const escT=PP.escopoTarefas?.()||{tudo:true};
-  v.append(el("div",{class:"card section",style:"flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center"},fStatus,(escT.tudo||escT.nucleos)?fResp:null,fNuc,fCli,fFat.wrap,TICKETS_ATIVOS?fTk:null,(!escT.tudo&&!escT.nucleos)?el("span",{class:"note"},"Você vê as tarefas atribuídas a você ou criadas por você."):(!escT.tudo?el("span",{class:"note"},"Você vê as suas tarefas e as do jurídico (controle)."):null)));
+  v.append(el("div",{class:"card section",style:"flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center"},fStatus,(escT.tudo||escT.nucleos)?fResp:null,fNuc,fCli,fFat.wrap,TICKETS_ATIVOS?fTk:null,(!escT.tudo&&!escT.nucleos)?el("span",{class:"note"},"Você vê as tarefas atribuídas a você."):(!escT.tudo?el("span",{class:"note"},"Você vê as suas tarefas e as do jurídico (controle)."):null)));
   const vista=T.vista||(()=>{try{return localStorage.getItem("pp-tarefas-vista")||"lista"}catch(_){return "lista"}})();T.vista=vista;
   const vistaBtns=el("div",{class:"tabs",style:"font-size:12px;margin-left:auto"},[["lista","Lista"],["kanban","Kanban"]].map(([k,l])=>el("button",{class:"tab","aria-selected":String(vista===k),onclick:()=>{T.vista=k;try{localStorage.setItem("pp-tarefas-vista",k)}catch(_){}render()}},l)));
   v.querySelector(".card.section")?.append(vistaBtns);
@@ -297,7 +309,7 @@ function concluirComNota(t){
   if(t.etapa_codigo==="analise_ato"){concluirAnalise(t);return}   /* a análise do ato conclui escolhendo o caminho (0126) */
   const ta=el("textarea",{placeholder:"Ex.: petição protocolada (ID 1234); aguardando intimação. Cliente avisado por WhatsApp.",rows:3});const arq=el("input",{type:"file",multiple:""});
   const body=el("div",{class:"form"},el("div",{class:"f full"},el("label",{},"O que foi feito?"),ta,el("div",{class:"help"},"Obrigatório. Vira o último registro do histórico e do dossiê; quem abriu a tarefa é avisado.")),el("div",{class:"f full"},el("label",{},"Anexar (opcional)"),arq));
-  modal("Concluir: "+t.titulo,body,async()=>{if(!ta.value.trim())throw new Error("Escreva o que foi feito");await mudarStatus(t,"concluida",ta.value.trim(),[...arq.files]);toast("Tarefa concluída");if(t.etapa_codigo==="revisar"&&t.cadeia_id)setTimeout(()=>decidirRevisao(t),350)});
+  modal("Concluir: "+t.titulo,body,async()=>{if(!ta.value.trim())throw new Error("Escreva o que foi feito");if(!await confirmarDeOutro(t))throw new Error("Nada foi concluído");await mudarStatus(t,"concluida",ta.value.trim(),[...arq.files]);toast("Tarefa concluída");if(t.etapa_codigo==="revisar"&&t.cadeia_id)setTimeout(()=>decidirRevisao(t),350)});
   const btn=$("#modalHost button.btn.primary");if(btn)btn.textContent="Concluir tarefa";
 }
 const comentarConclusao=concluirComNota;
@@ -526,6 +538,7 @@ function openTarefa(t){
   const concluir=async()=>{
     if(t.etapa_codigo==="analise_ato"){close();concluirAnalise(t);return}
     const txt=(com?.value||"").trim();if(!txt&&!temRegistro){toast("Escreva na caixa de andamento o que foi feito antes de concluir");com?.focus();return}
+    if(!await confirmarDeOutro(t))return;
     try{if(window.PP_TS&&cronDaTarefa())await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
       await mudarStatus(t,"concluida",txt||null,[...(arqCom?.files||[])]);toast("Tarefa concluída");close();
       if(t.etapa_codigo==="analisar"&&t.cadeia_id)await decidirCadeia(t);
@@ -985,7 +998,7 @@ function filtrosV3(){
   const chips=[];const C=(o)=>{const c=NPUI.chip(o);chips.push(c);return c};
   const esc=(k,l)=>C({label:l,on:f.status===k,grupo:"status",onclick:()=>{f.status=k;render()}});
   const abertasEsc=T.tarefas.filter(t=>escopoOk(t)&&(t.status==="aberta"||t.status==="em_andamento"));
-  const abertas=abertasEsc.filter(t=>respOk(t,f.resp));
+  const abertas=abertasEsc.filter(t=>quemOk(t,f));
   const nFat=abertas.filter(t=>t.prazo_fatal).length,nCad=abertas.filter(t=>t.cadeia_id).length;
   esc("abertas","Abertas");esc("concluida","Feitas");esc("todas","Todas");
   chips.push(NPUI.sepv());
@@ -993,6 +1006,9 @@ function filtrosV3(){
   const nAtr=abertas.filter(t=>t.faixa==="atrasada").length;
   C({label:"Atrasadas",n:nAtr,on:!!f.atrasadas,grupo:"attr",title:"Só as que já passaram do prazo",onclick:()=>{f.atrasadas=!f.atrasadas;render()}});
   C({label:"Cadeias",n:nCad,on:!!f.cadeias,grupo:"attr",title:"Só etapas de cadeia de prazo",onclick:()=>{f.cadeias=!f.cadeias;render()}});
+  /* 14/12: o que eu abri para outra pessoa (aparece só quando existe alguma aberta) */
+  const nPed=abertasEsc.filter(pedida).length;
+  if(meu&&(nPed||f.pedidas)){const cp=C({label:"Abri para outros",n:nPed,on:!!f.pedidas,grupo:"attr",title:"Tarefas que você abriu para outra pessoa. Você acompanha por aqui; elas não entram na sua lista e quem conclui é o responsável.",onclick:()=>{f.pedidas=!f.pedidas;render()}});cp.setAttribute("data-np-pedidas","1")}
   const nucs=Object.keys(NUCLEOS).filter(k=>abertas.some(t=>t.nucleo===k)||f.nucleo===k);
   if(nucs.length){chips.push(NPUI.sepv());for(const k of nucs.slice(0,3))C({label:NUCLEOS[k],on:f.nucleo===k,grupo:"nucleo",onclick:()=>{f.nucleo=f.nucleo===k?"":k;render()}})}
   /* "Mais filtros": seletores completos (status, responsável, núcleo, cliente) */
@@ -1014,7 +1030,7 @@ function filtrosV3(){
     for(const c of T.colab)if(c.id!==meu.id&&(c.ativo!==false||c.id===f.resp||nDe(c.id)))ops[c.id]=`${c.nome} (${nDe(c.id)})`;
     if(!f.resp)ops[""]="Toda a equipe (filtro aplicado)";
     const sv=sel(ops,f.resp||"");sv.setAttribute("aria-label","Ver tarefas de");sv.setAttribute("data-np-ver-de","1");sv.title="Ver tarefas de";sv.style.maxWidth="230px";
-    sv.onchange=()=>{f.resp=sv.value;render()};
+    sv.onchange=()=>{f.resp=sv.value;f.pedidas=false;render()};
     fixos.unshift(el("label",{class:"np-rodape",style:"display:inline-flex;align-items:center;gap:6px;padding:0 2px"},el("span",{},"Ver tarefas de"),sv));
   }
   if(!escT.tudo&&!escT.nucleos)fixos.push(el("span",{class:"np-rodape",style:"padding:0 6px",title:"Escopo definido pela gestão"},"Só as suas"));
@@ -1028,7 +1044,7 @@ function renderTarefasV3(){
   if(T.abrir&&T.ok){const id=T.abrir;const t=T.tarefas.find(x=>x.id===id);T.abrir=null;if(t)V3.aberta=t.id;else SB.from("v_tarefas").select("*").eq("id",id).maybeSingle().then(({data})=>{if(data){juntar([data]);V3.aberta=id;render()}else toast("Tarefa não encontrada")})}
   if(!garantir()&&!T.jaCarregou){v.append(NPUI.toolbar({resumo:NPUI.resumo([{n:"…",label:"carregando"}])}),NPUI.carregando(7));return} /* 10/12 (fluidez): ao recarregar (depois de gravar, ou quando outra pessoa mexe numa tarefa) a lista anterior fica na tela até a nova chegar; antes a tela voltava ao esqueleto */
   const f=T.f;if(f.cadeias==null)f.cadeias=false;
-  const abertas=T.tarefas.filter(t=>escopoOk(t)&&respOk(t,f.resp)&&(t.status==="aberta"||t.status==="em_andamento"));
+  const abertas=T.tarefas.filter(t=>escopoOk(t)&&quemOk(t,f)&&(t.status==="aberta"||t.status==="em_andamento"));
   const n=k=>abertas.filter(t=>t.faixa===k).length;const fat=abertas.filter(t=>t.prazo_fatal&&["atrasada","hoje","d7"].includes(t.faixa)).length;
   // ordem do Figma (18/11): primeiro o que já passou, depois o fatal de hoje, o dia e a semana
   const fatHoje=abertas.filter(t=>t.prazo_fatal&&fatalDe(t)===hojeISO()).length; // 04/12: pela data fatal, não mais pelo prazo ideal
@@ -1129,7 +1145,8 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   com.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();registrar()}});
   SB.from("tarefa_eventos").select("id").eq("tarefa_id",t.id).eq("tipo","comentario").limit(1).then(({data})=>{temRegistro=!!(data&&data.length);liberar();nota.textContent=temRegistro?"Já há andamento registrado — pode concluir direto ou acrescentar.":"Concluir exige o andamento preenchido (o que foi feito)."});
   const nota=el("div",{class:"np-rodape",style:"padding:4px 0 0"},"");
-  const andamento=NPUI.secao("Andamento",el("div",{style:"display:flex;gap:6px;align-items:flex-start"},com,btnArq,arqCom),nota,hist);
+  const notaPed=aberta&&pedida(t)&&t.responsavel_id?el("div",{class:"np-rodape","data-np-nota-pedida":"1",style:"padding:4px 0 0"},"Você abriu esta tarefa para "+(t.responsavel_nome||"outra pessoa")+": ela está na lista de "+(t.responsavel_nome||"quem recebeu")+", não na sua. Feito registra o seu recado; Concluir encerra a tarefa para os dois."):null;
+  const andamento=NPUI.secao("Andamento",el("div",{style:"display:flex;gap:6px;align-items:flex-start"},com,btnArq,arqCom),nota,notaPed,hist);
   /* feedback no lugar: a mensagem aparece no rodapé do painel, não em toast */
   const aviso=el("span",{class:"np-marca ok",role:"status","aria-live":"polite"});const noPe=(txt)=>{aviso.textContent=txt;aviso.animate([{opacity:0},{opacity:1}],{duration:NPUI.ms(160)});clearTimeout(noPe.t);noPe.t=setTimeout(()=>{aviso.textContent=""},4000)};
   /* cronômetro (PP_TS), Feito e Concluir — mesmas regras da V2 */
@@ -1137,6 +1154,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const reabrirTela=()=>{T.ok=false;carregar().then(()=>{const n=T.tarefas.find(x=>x.id===t.id);if(n)abrirPainelV3(n,{silencioso:true});else P.fechar()})};
   const concluir=async()=>{if(t.etapa_codigo==="analise_ato"){V3.aberta=null;P.fechar();concluirAnalise(t);return}
     const txt=com.value.trim();if(!txt&&!temRegistro){com.focus();nota.textContent="Escreva no andamento o que foi feito antes de concluir.";return}
+    if(!await confirmarDeOutro(t))return;
     try{if(window.PP_TS&&cronDaTarefa())await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
       await mudarStatus(t,"concluida",txt||null,[...arqCom.files]);V3.recem.set(t.id,{quando:Date.now()});
       const li=S.tab==="tarefas"?V3.obra?.querySelector(`.np-it[data-id="${t.id}"]`):null;if(li)NPUI.feito(li,{texto:"feita · "+t.titulo,acao:"Reabrir",onAcao:async()=>{try{await mudarStatus(t,"aberta");V3.recem.delete(t.id);toast("Tarefa reaberta");recarregar()}catch(e){toast(e.message)}}});

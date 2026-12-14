@@ -18,7 +18,7 @@ const faixa = (n) => n == null ? 'sem_prazo' : n < 0 ? 'atrasada' : n === 0 ? 'h
 const COLAB = [{ id: 'col-ana', perfil_id: 'u-admin', nome: 'Ana Teste', apelido: 'Ana', nucleo: 'socios', ativo: true }, { id: 'col-caio', perfil_id: 'u-jur', nome: 'Caio Teste', apelido: 'Caio', nucleo: 'juridico', ativo: true }, { id: 'col-maria', perfil_id: 'u-maria', nome: 'Maria Eduarda Teste', apelido: 'Duda', nucleo: 'acordos', ativo: true }];
 const CLIENTES = [{ id: 'c1', nome: 'Empresa Alfa Ltda', nome_fantasia: 'Alfa', cnpj: '00.000.000/0001-01', cidade: 'Franca/SP', status: 'ativo', created_at: '2026-01-10' }, { id: 'c2', nome: 'Beta Comércio ME', nome_fantasia: 'Beta', cnpj: '00.000.000/0001-02', cidade: 'Batatais/SP', status: 'ativo', created_at: '2026-02-10' }, { id: 'c3', nome: 'Gama Indústria SA', nome_fantasia: 'Gama', cnpj: '00.000.000/0001-03', cidade: 'Ribeirão Preto/SP', status: 'onboarding', created_at: '2026-10-10' }];
 let seq = 0; const uuid = () => { const h = (seq++).toString(16).padStart(12, '0'); return `00000000-0000-4000-8000-${h}`; };
-const tarefa = (o) => { const n = o.dias; const id = uuid(); return { id, titulo: o.t, descricao: o.d || null, cliente_id: o.c || null, cliente_nome: o.c ? CLIENTES.find(x => x.id === o.c).nome : null, responsavel_id: o.r, responsavel_nome: COLAB.find(x => x.id === o.r)?.nome || null, nucleo: o.n || 'juridico', prazo: n == null ? null : dia(n), hora: o.h || null, prazo_fatal: !!o.f, status: o.s || 'aberta', prioridade: o.p || 2, faixa: o.s === 'concluida' || o.s === 'cancelada' ? 'fechada' : faixa(n), dias_para_prazo: n == null ? null : n, horas_apontadas: o.ha || 0, created_at: '2026-11-01T14:10:00Z', criado_por_nome: 'Maria Eulália Teste', created_by: 'u-admin', concluida_em: o.s === 'concluida' ? new Date(Date.now() - 86400000).toISOString() : null, concluida_por_nome: o.s === 'concluida' ? 'Caio Teste' : null, cadeia_id: o.cad || null, etapa_codigo: o.et || null, numero_cnj: o.cnj || null, processo_id: o.cnj ? 'p1' : null, contrato_id: null }; };
+const tarefa = (o) => { const n = o.dias; const id = uuid(); return { id, titulo: o.t, descricao: o.d || null, cliente_id: o.c || null, cliente_nome: o.c ? CLIENTES.find(x => x.id === o.c).nome : null, responsavel_id: o.r, responsavel_nome: COLAB.find(x => x.id === o.r)?.nome || null, nucleo: o.n || 'juridico', prazo: n == null ? null : dia(n), hora: o.h || null, prazo_fatal: !!o.f, status: o.s || 'aberta', prioridade: o.p || 2, faixa: o.s === 'concluida' || o.s === 'cancelada' ? 'fechada' : faixa(n), dias_para_prazo: n == null ? null : n, horas_apontadas: o.ha || 0, created_at: '2026-11-01T14:10:00Z', criado_por_nome: 'Maria Eulália Teste', created_by: 'u-eulalia', /* 14/12: quem abriu não é nenhum dos perfis de teste; o cenário "aberta para outra pessoa" troca isso em memória */ concluida_em: o.s === 'concluida' ? new Date(Date.now() - 86400000).toISOString() : null, concluida_por_nome: o.s === 'concluida' ? 'Caio Teste' : null, cadeia_id: o.cad || null, etapa_codigo: o.et || null, numero_cnj: o.cnj || null, processo_id: o.cnj ? 'p1' : null, contrato_id: null }; };
 const CAD = 'cadeia-0001';
 const TAREFAS = [
   tarefa({ t: 'Protocolar embargos à execução — Banco Sigma', c: 'c1', r: 'col-caio', dias: -3, f: true, h: '23:59:00', p: 1, cnj: '0000001-11.2026.8.26.0196', cad: CAD, et: 'protocolar', d: 'Embargos prontos; aguardando guia de custas.' }),
@@ -542,7 +542,53 @@ async function wikiPrints(b, pasta) {
     await ctx.close(); }
   { const { ctx, pg } = await contexto(b, { perfil: 'juridico', casca: 'v3', minhas: true });
     const j = await pg.evaluate(() => ({ seletor: !!document.querySelector('#view-tarefas [data-np-ver-de]'), resp: window.PP_TAREFAS.filtroAtual().resp, so: document.querySelector('#view-tarefas .np-toolbar')?.textContent.includes('Só as suas') }));
-    if (!j.seletor && j.resp === '' && j.so) ok('perfil sem permissão de equipe: sem seletor, continua em "Só as suas"'); else falha('perfil comum: ' + JSON.stringify(j));
+    if (!j.seletor && j.resp === 'col-caio' && j.so) ok('perfil sem permissão de equipe: sem seletor, "Só as suas", abrindo nas tarefas em que é o responsável'); else falha('perfil comum: ' + JSON.stringify(j));
+    await ctx.close(); }
+  // ---------- 14/12 (sócia): tarefa aberta para outra pessoa ----------
+  rel.push('tarefa aberta para outra pessoa: fora da lista de quem abriu, filtro "Abri para outros", Feito não conclui e Concluir pede confirmação');
+  { const c0 = await contexto(b, { perfil: 'juridico', casca: 'v3', minhas: true });
+    const semChip = await c0.pg.evaluate(() => !document.querySelector('#view-tarefas [data-np-pedidas]'));
+    if (semChip) ok('sem tarefa aberta para outros, o filtro "Abri para outros" não aparece'); else falha('chip apareceu sem tarefas');
+    await c0.ctx.close(); }
+  { // Caio (colaborador, sem permissão de equipe) abriu as duas tarefas abertas da Maria Eduarda (troca feita na fixture, só em memória do laboratório)
+    const alvoFx = TAREFAS.filter(t => t.responsavel_id === 'col-maria' && (t.status === 'aberta' || t.status === 'em_andamento')); alvoFx.forEach(t => { t.created_by = 'u-jur'; });
+    const pre = { ids: alvoFx.map(t => t.id) };
+    const { ctx, pg, erros, escritas } = await contexto(b, { perfil: 'juridico', casca: 'v3', minhas: true });
+    const a = await pg.evaluate((ids) => { const vis = [...document.querySelectorAll('#view-tarefas .np-it[data-id]')].map(e => e.dataset.id); const L = window.PP_TAREFAS.lista(); const chip = document.querySelector('#view-tarefas [data-np-pedidas]'); return { resp: window.PP_TAREFAS.filtroAtual().resp, linhas: vis.length, minhas: L.filter(t => t.responsavel_id === 'col-caio' && (t.status === 'aberta' || t.status === 'em_andamento')).length, vazou: vis.filter(id => ids.includes(id)).length, chip: chip ? chip.textContent.replace(/\s+/g, ' ').trim() : null, resumo: document.querySelector('#view-tarefas .np-resumo')?.textContent.replace(/\s+/g, ' ') }; }, pre.ids);
+    if (pre.ids.length === 2 && a.resp === 'col-caio' && a.linhas === a.minhas && a.linhas > 0 && a.vazou === 0) ok(`quem abriu vê só as tarefas em que é responsável (${a.linhas}); as 2 que abriu para a colega ficam fora da lista e dos números: ${a.resumo}`); else falha('lista de quem abriu: ' + JSON.stringify({ pre, a }));
+    if (a.chip && /^Abri para outros\s*2$/.test(a.chip)) ok('filtro "Abri para outros" aparece com a contagem: ' + a.chip); else falha('chip: ' + JSON.stringify(a.chip));
+    await pg.click('#view-tarefas [data-np-pedidas]'); await pg.waitForTimeout(250);
+    const c = await pg.evaluate((ids) => { const vis = [...document.querySelectorAll('#view-tarefas .np-it[data-id]')].map(e => e.dataset.id); return { linhas: vis.length, so: vis.every(id => ids.includes(id)), quem: [...document.querySelectorAll('#view-tarefas .np-it .np-quem')].map(e => e.getAttribute('title') || e.textContent.trim()), f: window.PP_TAREFAS.filtroAtual() }; }, pre.ids);
+    if (c.linhas === 2 && c.so && c.f.pedidas === true && c.f.resp === 'col-caio') ok('o filtro mostra só as 2 tarefas abertas para a colega, com o nome dela na linha'); else falha('filtro pedidas: ' + JSON.stringify(c));
+    // abre uma delas: aviso no painel, Feito só registra, Concluir pede confirmação
+    await pg.click(`#view-tarefas .np-it[data-id="${pre.ids[0]}"] .np-it-abrir`); await pg.waitForTimeout(700);
+    const pn = await pg.evaluate(() => ({ nota: document.querySelector('#view-tarefas .np-painel [data-np-nota-pedida]')?.textContent || null }));
+    if (pn.nota && /Você abriu esta tarefa para Maria Eduarda Teste/.test(pn.nota) && /Concluir encerra a tarefa para os dois/.test(pn.nota)) ok('painel avisa quem abriu: ' + pn.nota); else falha('aviso no painel: ' + JSON.stringify(pn));
+    await pg.fill('#view-tarefas .np-painel textarea', 'Segue a inicial para conferência.'); await pg.waitForTimeout(100);
+    let antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Feito")'); await pg.waitForTimeout(1800); /* Feito recarrega a lista e reabre o painel */
+    const novF = escritas.slice(antes); const stF = await pg.evaluate((id) => window.PP_TAREFAS.lista().find(t => t.id === id)?.status, pre.ids[0]);
+    if (novF.some(x => /POST \/rest\/v1\/tarefa_eventos/.test(x)) && !novF.some(x => /PATCH \/rest\/v1\/tarefas/.test(x)) && stF === 'aberta') ok('Feito registra o recado no histórico e não muda o estado da tarefa'); else falha('Feito: ' + JSON.stringify({ novF, stF }));
+    await pg.fill('#view-tarefas .np-painel textarea', 'Tudo certo.'); await pg.waitForTimeout(100);
+    antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(350);
+    const dlg = await pg.evaluate(() => { const d = document.querySelector('.np-confirm-dlg'); return d ? { titulo: d.querySelector('h2')?.textContent, txt: d.querySelector('.np-confirm-txt')?.textContent, botoes: [...d.querySelectorAll('.np-alert-f button')].map(x => x.textContent) } : null; });
+    if (dlg && dlg.titulo === 'Concluir a tarefa de Maria Eduarda Teste?' && /encerra a tarefa para Maria Eduarda Teste também/.test(dlg.txt) && dlg.botoes.join('|') === 'Voltar|Concluir mesmo assim') ok('Concluir pede confirmação: "' + dlg.titulo + '" (' + dlg.botoes.join(' / ') + ')'); else falha('confirmação: ' + JSON.stringify(dlg));
+    await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Voltar")'); await pg.waitForTimeout(350);
+    const volta = await pg.evaluate(() => ({ dlg: !!document.querySelector('.np-confirm-dlg'), painel: !document.querySelector('#view-tarefas .np-painel')?.hidden }));
+    if (!volta.dlg && volta.painel && !escritas.slice(antes).some(x => /PATCH \/rest\/v1\/tarefas/.test(x))) ok('Voltar: nada é gravado e o painel continua aberto'); else falha('voltar: ' + JSON.stringify({ volta, esc: escritas.slice(antes) }));
+    antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(350); await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Concluir mesmo assim")'); await pg.waitForTimeout(900);
+    if (escritas.slice(antes).some(x => new RegExp('PATCH /rest/v1/tarefas\\?id=eq\\.' + pre.ids[0]).test(x) && /concluida/.test(x))) ok('Concluir mesmo assim: grava a conclusão da tarefa'); else falha('concluir confirmado: ' + JSON.stringify(escritas.slice(antes)));
+    if (!erros.length) ok('sem erros de página'); else falha('erros: ' + JSON.stringify(erros));
+    alvoFx.forEach(t => { t.created_by = 'u-eulalia'; });
+    await ctx.close(); }
+  // responsável concluindo a própria tarefa (aberta por outra pessoa): sem confirmação
+  { const { ctx, pg, escritas } = await contexto(b, { perfil: 'juridico', casca: 'v3', minhas: true });
+    const id = await pg.evaluate(() => window.PP_TAREFAS.lista().find(t => t.responsavel_id === 'col-caio' && t.status === 'aberta' && !t.cadeia_id && t.etapa_codigo == null)?.id);
+    await pg.click(`#view-tarefas .np-it[data-id="${id}"] .np-it-abrir`); await pg.waitForTimeout(700);
+    const semNota = await pg.evaluate(() => !document.querySelector('#view-tarefas .np-painel [data-np-nota-pedida]'));
+    await pg.fill('#view-tarefas .np-painel textarea', 'Feito pelo responsável.'); await pg.waitForTimeout(100);
+    const antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(700);
+    const dlg = await pg.evaluate(() => !!document.querySelector('.np-confirm-dlg'));
+    if (semNota && !dlg && escritas.slice(antes).some(x => /PATCH \/rest\/v1\/tarefas/.test(x) && /concluida/.test(x))) ok('responsável conclui a própria tarefa sem confirmação nem aviso'); else falha('responsável: ' + JSON.stringify({ semNota, dlg, esc: escritas.slice(antes) }));
     await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + '\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); console.log(txt); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); process.exit(falhas ? 1 : 0);

@@ -395,6 +395,8 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Menções no @ da barra de cima</b> (14/12): quando alguém marca você com ${ui('@')} em uma tarefa, processo, cliente ou outro registro, o aviso aparece no ícone ${ui('@')}, ao lado do sino, com contagem própria. As menções saíram do sino, que fica só com os demais avisos. Clicar na menção abre o registro e marca como lida.</li>
+<li><b>Ícones da barra de cima alinhados</b> (14/12): tema, chat, relógio, menções e sino ficaram na mesma linha, com o mesmo tamanho e o mesmo espaço entre eles.</li>
 <li><b>Número do processo nos CSVs</b> (12/12): a exportação de ${ui('Tarefas')} ganhou a coluna ${ui('processo')} (número CNJ), logo depois do cliente; fica vazia quando a tarefa não tem processo. A linha do tempo do cliente passou a trazer o número no lugar do código interno, e em ${ui('Horas')} e no ${ui('Dossiê')} a coluna que já existia agora se chama ${ui('processo')}. Agenda, Processos e Publicações já traziam o número.</li>
 <li><b>Growth lê o CRM comercial</b> (11/12): a parte comercial do Growth (leads, MQL, reuniões, propostas e contratos) passa a vir do CRM usado pelo Comercial, atualizado junto com Meta e Instagram na coleta diária. MQL é o lead que chegou à etapa de SQL ou além. Leads antigos, carregados no CRM já como perdidos, contam como entrada, mas ficam sem avaliação. Contrato só aparece quando o negócio é marcado como ganho no CRM. As conversas novas do ChatGuru deixaram de contar como lead no Growth.</li>
 <li><b>Tarefas de gestão e estratégia</b> (11/12): a lista de tarefas padrão ganhou o grupo ${ui('Gestão e estratégia')}, com 30 atividades da gestão do escritório (reuniões estratégicas, planejamento, metas, pessoas, processos internos). Aparecem ao criar tarefa e em ${ui('O que foi feito')} ao lançar horas; a lista continua editável em Configurações › Tipos de tarefa.</li>
@@ -444,7 +446,7 @@ ${tabela(['Antes','Agora'],[
 <li><b>Saída de colaborador</b> (29/11): quem sai é desativado, não apagado. O histórico do que a pessoa fez continua com o nome dela.</li>
 <li><b>Várias tarefas ao tratar uma publicação</b> (28/11, à tarde): na tela de tratamento, abra quantas tarefas precisar, para pessoas diferentes ou para a mesma. Para intimação de audiência, há um modelo com as quatro tarefas de sempre. ${ir('tratar','Ver Tratar publicação')}.</li>
 <li><b>Adimplência com o escritório na Carteira</b> (28/11): cada cliente mostra a marca verde “adimplente com o escritório” ou vermelha “inadimplente com o escritório”, na lista e no cabeçalho da ficha. A marca vem do Asaas (parcela atrasada) ou do que o Financeiro informar quando o cliente pagou no cartão ou à vista. Toda a equipe vê a marca; valores e cobranças continuam só no Financeiro. Quando um cliente fica inadimplente, o líder da carteira (PF ou PJ) recebe aviso no sino.</li>
-<li><b>Marcar alguém com @</b> (28/11): em qualquer comentário ou descrição, digite ${ui('@')} e escolha a pessoa. Ela recebe um aviso no sino com o link do registro. Vale para tarefas, cartões e pauta de conteúdo, dossiê do cliente, agenda e demais caixas de texto de várias linhas.</li>
+<li><b>Marcar alguém com @</b> (28/11): em qualquer comentário ou descrição, digite ${ui('@')} e escolha a pessoa. Ela recebe um aviso com o link do registro (desde 14/12, no ${ui('@')} da barra de cima, não mais no sino). Vale para tarefas, cartões e pauta de conteúdo, dossiê do cliente, agenda e demais caixas de texto de várias linhas.</li>
 <li><b>Conteúdo para aprovação avisa as sócias</b> (28/11): quando um conteúdo entra na pauta como “aguardando aprovação”, as sócias recebem aviso no sino e uma mensagem no canal do Discord de aprovação.</li>
 <li><b>Foto do perfil</b> (28/11): quem envia a foto em ${ir('perfil','Meu perfil')} passa a aparecer com ela no rodapé do menu, na barra superior e como responsável nas listas, no lugar das iniciais.</li>
 <li><b>Financeiro › Visão geral</b> (28/11): abre sempre no mês vigente.</li>
@@ -462,6 +464,7 @@ ${tabela(['Antes','Agora'],[
 <h2>Mudou o jeito de usar</h2>
 <ul>
 <li><b>Tarefas e prazos abre só com as suas tarefas.</b> Quem pode ver as dos colegas escolhe em ${ui('Ver tarefas de')}. A visão da equipe fica em ${ir('gestao-visao','Gestão › Visão geral')}.</li>
+<li><b>Tarefa que você abriu para um colega não fica mais na sua lista (14/12).</b> Ela aparece só para o responsável. Para acompanhar, use o filtro ${ui('Abri para outros')} em ${ir('tarefas','Tarefas e prazos')}; você continua avisado no sino quando ela for concluída.</li>
 <li><b>Só os últimos 30 dias</b> carregam nas listas de tarefas. O histórico mais antigo fica disponível sob pedido.</li>
 <li><b>Clientes e Processos são listas simples</b>, paginadas de 40 em 40, com clientes em ordem alfabética e filtro PF/PJ. Clicar abre direto a ficha.</li>
 <li><b>Reagendar exige motivo.</b> A gestão e a controladoria recebem o aviso. ${ir('nova-tarefa','Ver como reagendar')}.</li>
@@ -552,7 +555,7 @@ ${shot('casca',['Recolhe ou abre o menu lateral.','Busca global — atalho '+ui(
 ${shot('busca',[],'Resultados da busca global','estreita')}
 <p>Digite o nome do cliente, CNPJ, número do processo ou nome de lead. Os resultados vêm agrupados (Clientes, Negociações, Acompanhamento PJ). Alguns grupos carregam só quando você pede, em “carregar para buscar”.</p>
 <h2>Notificações</h2>
-${dupla(shot('notificacoes',[],'Sino de notificações'),`<div><p>O sino avisa o que precisa de você: tarefa nova atribuída, publicação para analisar, compromisso que começa em 60 minutos, requisição respondida.</p><p>Avisos de atendimento e do comercial não aparecem mais no sino.</p></div>`)}
+${dupla(shot('notificacoes',[],'Sino de notificações'),`<div><p>O sino avisa o que precisa de você: tarefa nova atribuída, publicação para analisar, compromisso que começa em 60 minutos, requisição respondida.</p><p>Avisos de atendimento e do comercial não aparecem mais no sino.</p><p>Ao lado do sino fica o ${ui('@')}: é onde chegam as <b>menções</b>, quando alguém escreve @ e o seu nome em uma tarefa, processo, cliente ou outro registro. Menção não aparece mais no sino.</p></div>`)}
 <h2>Chat da equipe</h2>
 ${dupla(shot('chat',['Espelhado no Discord do escritório: o que você escreve aqui vai para lá, e o que escrevem lá aparece aqui.','Canal da conversa.','Campo de mensagem — Enter envia, Shift+Enter quebra linha.','Enviar.'],'Chat da equipe'),`<div>${nota('O chat é para recados rápidos. Pedido de trabalho vira '+ir('nova-tarefa','tarefa')+'; comunicado para todos vira '+ir('avisos','aviso')+'.')}</div>`)}
 <h2>Menu da conta</h2>
@@ -629,6 +632,13 @@ P.push({id:'tarefas',g:'Meu dia',t:'Tarefas e prazos',lead:'Todas as suas tarefa
 ${shot('tarefas',['Quadros: atrasadas, fatais hoje, para hoje, em até 7 dias e abertas. Clique para filtrar.','Filtros rápidos: Abertas, Feitas, Todas, Fatais, Atrasadas, Cadeias, por núcleo.','Ver tarefas de: escolha um colega ou toda a equipe (para quem tem acesso).','Buscar pelo número (#1234) ou pelo título.','Mais filtros: status, núcleo, cliente e natureza.','Lista ou Quadro.','Exportar a lista em CSV.','Marcar a tarefa: abre no campo de andamento.','Prazo ideal em destaque e, abaixo, o prazo fatal.','Tarja da natureza.','Linha da tarefa: título, número, cliente, núcleo e processo.','Prioridade alta, “fazendo” e o responsável.'],'Tarefas e prazos em lista')}
 ${regra('A tela abre só com as <b>suas</b> tarefas. Quem pode ver as dos colegas escolhe a pessoa em '+ui('Ver tarefas de')+'. A visão de toda a equipe fica em '+ir('gestao-visao','Gestão › Visão geral')+'.')}
 ${nota('Para o sistema ficar leve, a lista carrega os últimos 30 dias. Precisa de algo mais antigo? Peça à gestão.')}
+<h2>Tarefa aberta para outra pessoa</h2>
+<p>Quando você abre uma tarefa para um colega, a tarefa é dele: fica na lista dele e sai da sua. Para acompanhar o que você pediu, clique em ${ui('Abri para outros')}, ao lado dos filtros rápidos. O filtro só aparece quando existe alguma tarefa sua nessa situação.</p>
+<ul>
+<li>${ui('Feito')} registra o seu recado ou anexo no histórico e a tarefa continua aberta para o responsável.</li>
+<li>${ui('Concluir')} encerra a tarefa para os dois. Por isso o sistema pede confirmação quando quem conclui é quem abriu, e não o responsável.</li>
+<li>Quando o responsável concluir, cancelar ou mudar o prazo, você é avisado no sino.</li>
+</ul>
 <h2>Número da tarefa e busca</h2>
 <p>Cada tarefa tem um número próprio, como <b>#1234</b>. Ele aparece no começo da segunda linha da tarefa e na janela dela, em ${ui('Número')}. Tarefas que vieram do ADVBox mostram também o número de lá.</p>
 ${tabela(['O que digitar em '+ui('Buscar nº ou título…'),'O que acontece'],[
@@ -1405,7 +1415,7 @@ ${faq([
 
 P.push({id:'sobre',g:'Referência',t:'Sobre este manual',lead:'Como o manual foi feito, como os prints foram protegidos e como pedir uma atualização.',kw:'sobre manual versão atualização prints anonimização',rel:['novidades','inicio'],h:`
 <h2>Versão</h2>
-<p>Versão 2, de 27/11/2026, feita a partir de um tour completo pelo sistema em 26 e 27/11/2026. Última atualização: 09/12/2026. Substitui a versão 1 (esqueleto de 24/11/2026). O que mudou está em ${ir('novidades','O que mudou')}.</p>
+<p>Versão 2, de 27/11/2026, feita a partir de um tour completo pelo sistema em 26 e 27/11/2026. Última atualização: 14/12/2026. Substitui a versão 1 (esqueleto de 24/11/2026). O que mudou está em ${ir('novidades','O que mudou')}.</p>
 <h2>Prints e privacidade</h2>
 <ul>
 <li>Os nomes de clientes são fictícios e consistentes entre os prints (o mesmo cliente tem sempre o mesmo nome inventado).</li>
