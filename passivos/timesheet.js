@@ -168,7 +168,7 @@
       const desc = inp("text", c.descricao || "", { placeholder: "O que você está fazendo?", style: "flex:1;min-width:200px" });
       return el("div", { class: "card", style: "padding:12px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:var(--gold)" }, el("span", { class: "pill e2" }, "● rodando"), t,
         el("span", { class: "note" }, [c.cliente_id ? S.clientes.find((x) => x.id === c.cliente_id)?.nome : null, ativNome(c.tipo_atividade)].filter(Boolean).join(" · ")), desc,
-        el("button", { class: "btn primary", onclick: async () => { const { error } = await SB.rpc("ts_cronometro_parar", { p_descricao: desc.value.trim() || null, p_descartar: false }); if (error) { toast(error.message); return; } clearInterval(H.cronT); H.cron = null; toast("Horas gravadas"); inval(); render(); } }, "■ Parar e gravar"),
+        el("button", { class: "btn primary", onclick: async () => { const { data, error } = await SB.rpc("ts_cronometro_parar", { p_descricao: desc.value.trim() || null, p_descartar: false }); if (error) { toast(error.message); return; } clearInterval(H.cronT); H.cron = null; if (data) toast("Horas gravadas"); else setTimeout(() => avisoSemGravar(c), 300); inval(); render(); } }, "■ Parar e gravar"),
         el("button", { class: "btn", onclick: () => { npConfirmar({ titulo: "Descartar cronômetro?", mensagem: "O tempo decorrido neste cronômetro será descartado sem gerar apontamento de horas.", confirmar: "Descartar tempo", perigo: true, onSim: async () => { const { error } = await SB.rpc("ts_cronometro_parar", { p_descartar: true }); if (error) throw error; clearInterval(H.cronT); H.cron = null; render(); } }); } }, "Descartar"));
     }
     return el("div", { class: "card", style: "padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, el("b", {}, "Cronômetro"), el("span", { class: "note" }, "Inicie ao começar uma atividade; ao parar, o lançamento é criado com início e fim."), el("button", { class: "btn", onclick: () => iniciarCron() }, "▶ Iniciar"));
@@ -394,9 +394,9 @@
         ctx ? el("span", { class: "np-cron-meta" }, ctx) : null,
         desc,
         NPUI.btn("Parar e gravar", { variante: "pri", onclick: async () => {
-          const { error } = await SB.rpc("ts_cronometro_parar", { p_descricao: desc.value.trim() || null, p_descartar: false });
+          const { data, error } = await SB.rpc("ts_cronometro_parar", { p_descricao: desc.value.trim() || null, p_descartar: false });
           if (error) { toast(error.message); return; }
-          clearInterval(H.cronT); H.cron = null; toast("Horas gravadas"); inval(); render();
+          clearInterval(H.cronT); H.cron = null; if (data) toast("Horas gravadas"); else setTimeout(() => avisoSemGravar(c), 300); inval(); render();
         } }),
         NPUI.btn("Descartar", { variante: "ghost", onclick: () => {
           npConfirmar({ titulo: "Descartar cronômetro?", mensagem: "O tempo decorrido neste cronômetro será descartado sem gerar apontamento de horas.", confirmar: "Descartar tempo", perigo: true, onSim: async () => {
@@ -599,9 +599,21 @@
     const { data, error } = await SB.rpc("ts_cronometro_iniciar", { p_cliente: t.cliente_id || null, p_tarefa: t.id, p_processo: t.processo_id || null, p_atividade: "outro", p_descricao: t.titulo || null }); if (error) throw new Error(error.message);
     H.cron = data; inval(); return data;
   }
+  /* 14/12 (sócia): cronômetro esquecido ligado por mais de 12 h é encerrado SEM gravar horas (banco, 0160): a função devolve vazio e a pessoa
+     lança o tempo real à mão. A janela abaixo diz isso com a data em que ele foi ligado; o banco deixa o mesmo aviso no sino. */
+  const avisoSemGravar = (c) => {
+    const h = c?.inicio ? Math.round((Date.now() - new Date(c.inicio).getTime()) / 36e5) : null;
+    const desde = c?.inicio ? new Date(c.inicio).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    const msg = "O cronômetro ficou ligado por " + (h != null ? h + " horas" : "mais de 12 horas") + (desde ? " (desde " + desde + ")" : "") + ". Ele foi parado sem gravar horas. Lance o tempo que você trabalhou em Horas.";
+    const tarefa = c?.tarefa_id ? (window.PP_TAREFAS?.lista?.() || []).find((t) => t.id === c.tarefa_id) || null : null;
+    try { if (window.NPUI?.confirmar) { NPUI.confirmar({ titulo: "Cronômetro parado sem gravar horas", mensagem: msg, confirmar: "Lançar horas agora", cancelar: "Depois", onSim: () => { setTimeout(() => lancar(tarefa ? { tarefa } : {}), 60); } }); return; } } catch (_) {}
+    toast(msg);
+  };
   async function pararDireto({ descricao, atividade, cobravel, descartar } = {}) {
+    const antes = descartar ? null : (H.cron || await cronAtual().catch(() => null));
     const { data, error } = await SB.rpc("ts_cronometro_parar", { p_descricao: descricao || null, p_descartar: !!descartar }); if (error) throw new Error(error.message);
     clearInterval(H.cronT); H.cron = null; inval();
+    if (!data && !descartar) { setTimeout(() => avisoSemGravar(antes), 450); return null; }
     if (data && (atividade || cobravel != null)) { const upd = {}; if (atividade) upd.tipo_atividade = atividade; if (cobravel != null) upd.cobravel = cobravel; await SB.from("apontamentos_horas").update(upd).eq("id", data.id); }
     return data;
   }

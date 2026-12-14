@@ -395,6 +395,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Cronômetro esquecido ligado</b> (14/12): passou de 12 horas, parar o cronômetro não grava mais horas. O sistema avisa quando ele foi ligado e a pessoa lança o tempo trabalhado à mão. Antes, depois de 24 horas o cronômetro não parava mais.</li>
 <li><b>Menções no @ da barra de cima</b> (14/12): quando alguém marca você com ${ui('@')} em uma tarefa, processo, cliente ou outro registro, o aviso aparece no ícone ${ui('@')}, ao lado do sino, com contagem própria. As menções saíram do sino, que fica só com os demais avisos. Clicar na menção abre o registro e marca como lida.</li>
 <li><b>Ícones da barra de cima alinhados</b> (14/12): tema, chat, relógio, menções e sino ficaram na mesma linha, com o mesmo tamanho e o mesmo espaço entre eles.</li>
 <li><b>Número do processo nos CSVs</b> (12/12): a exportação de ${ui('Tarefas')} ganhou a coluna ${ui('processo')} (número CNJ), logo depois do cliente; fica vazia quando a tarefa não tem processo. A linha do tempo do cliente passou a trazer o número no lugar do código interno, e em ${ui('Horas')} e no ${ui('Dossiê')} a coluna que já existia agora se chama ${ui('processo')}. Agenda, Processos e Publicações já traziam o número.</li>
@@ -608,6 +609,7 @@ ${nota('Em “Minhas” a tela mostra só o que é seu. As tarefas e a atividade
 <p>Ao lado do sino, em todas as telas, há um relógio. Ele é o cronômetro das suas horas.</p>
 ${passos(['Clique no relógio: a contagem começa e o tempo aparece ao lado.','Trabalhe. Pode trocar de tela: o cronômetro continua.','Clique de novo para parar. As horas são gravadas.','Na janela '+ui('O que foi feito?')+', escreva o que foi feito, quem participou e, se for o caso, o cliente, o processo e a atividade. Clique em '+ui('Gravar detalhes')+'.'])}
 <p>Se o cronômetro foi ligado por ${ui('Iniciar trabalho')} numa tarefa, o relógio mostra esse mesmo tempo.</p>
+${nota('Cronômetro esquecido ligado por mais de 12 horas para <b>sem gravar horas</b>. O sistema avisa, com o dia e a hora em que ele foi ligado, e você lança à mão o tempo que realmente trabalhou em '+ui('Horas')+'. O mesmo aviso fica no sino.')}
 <h2>A sua lista do dia</h2>
 ${shot('hoje-lista',['Prazo ideal da tarefa (a meta interna). É ele que conta o atraso.','Prazo fatal, quando a tarefa tem data-limite.','Tarefa e cliente — clique para abrir.','Responsável e, no dia fatal, o botão '+ui('Confirmar protocolo')+'.',ui('Criar lembrete')+': abre um post-it em branco.','Post-it: um lembrete pendente.','Bolinha: um clique conclui e tira o post-it do mural.'],'Lista do dia e lembretes')}
 <p>Os prazos fatais de hoje vêm primeiro, depois os avisos não lidos, os atrasados, as tarefas de hoje e as próximas. Clique na tarefa para abrir a janela com prazos, descrição, histórico e as ações. Cada tarefa aparece uma vez só.</p>

@@ -27,7 +27,7 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const sessao = { access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: EU.id, email: EU.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
   await ctx.addInitScript(({ sessao, ref }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(sessao)); localStorage.setItem('np-casca', 'v3'); localStorage.setItem('pp-tab', 'painel'); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { sessao, ref: REF });
-  const req = []; let cron = null;
+  const req = []; let cron = null; let cronVelho = false; // 14/12: cronômetro esquecido ligado (o banco para sem gravar horas e devolve vazio)
   await ctx.route(/supabase\.co/, async (rota) => {
     const r = rota.request(); const u = new URL(r.url()); const p = u.pathname; const m = r.method();
     if (m !== 'GET' && m !== 'OPTIONS' && m !== 'HEAD' && !p.startsWith('/auth/v1/token')) req.push(m + ' ' + p + ' ' + (r.postData() || ''));
@@ -37,7 +37,8 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
     if (p.startsWith('/auth/v1/token')) return json({ ...sessao });
     if (p.startsWith('/realtime/')) return rota.abort();
     if (p.startsWith('/storage/')) return json({});
-    if (p.startsWith('/rest/v1/rpc/ts_cronometro_iniciar')) { cron = { colaborador_id: 'c-ana', inicio: new Date(Date.now() - 65000).toISOString(), cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null }; return json(cron); }
+    if (p.startsWith('/rest/v1/rpc/ts_cronometro_iniciar')) { cron = { colaborador_id: 'c-ana', inicio: new Date(Date.now() - (cronVelho ? 30 * 3600000 : 65000)).toISOString(), cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null }; return json(cron); }
+    if (p.startsWith('/rest/v1/rpc/ts_cronometro_parar') && cronVelho) { cron = null; return rota.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: 'null' }); }
     if (p.startsWith('/rest/v1/rpc/ts_cronometro_parar')) { cron = null; return json({ id: 'ap-novo', colaborador_id: 'c-ana', data: HOJE, horas: 0.08, inicio: '09:00:00', fim: '09:05:00', cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null, cobravel: true, status: 'pendente' }); }
     if (p.startsWith('/rest/v1/rpc/agenda_repetir')) return json({ ok: true, criados: 12 });
     if (p.startsWith('/rest/v1/rpc/agenda_serie_cancelar')) return json({ ok: true, cancelados: 3 });
@@ -190,6 +191,20 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   const patch = req.slice(n1).find(x => /^PATCH \/rest\/v1\/apontamentos_horas/.test(x)) || '';
   ok(/"descricao":"Conferir publicações — Reunião de alinhamento — com Caio e o cliente"/.test(patch) && /"cliente_id":"c1"/.test(patch), 'os detalhes vão para o lançamento já gravado: tarefa da lista (com a grafia da lista), descrição, participantes e cliente ' + patch.slice(0, 50));
   await fecharModal();
+
+  // ---------- 4c. cronômetro esquecido ligado: para sem gravar horas e avisa (sócia, 14/12) ----------
+  { cronVelho = true; await pg.click('#np-relogio'); await pg.waitForTimeout(1300);
+    const v0 = await pg.evaluate(() => ({ press: document.querySelector('#np-relogio').getAttribute('aria-pressed'), tempo: document.querySelector('.np-relogio-t').textContent }));
+    ok(v0.press === 'true' && /^30:00:\d\d$/.test(v0.tempo), 'cronômetro ligado há 30 horas aparece na barra ' + JSON.stringify(v0));
+    n1 = req.length; await pg.click('#np-relogio'); await pg.waitForTimeout(1400);
+    const v1 = await pg.evaluate(() => { const d = document.querySelector('.np-confirm-dlg'); return { press: document.querySelector('#np-relogio').getAttribute('aria-pressed'), dlg: d ? { tit: d.querySelector('h2')?.textContent, txt: d.querySelector('.np-confirm-txt')?.textContent, bts: [...d.querySelectorAll('.np-alert-f button')].map(x => x.textContent) } : null, janelaHoras: !!document.querySelector('#h-parou') }; });
+    ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && !req.slice(n1).some(x => /apontamentos_horas/.test(x)) && v1.press === 'false' && !v1.janelaHoras, 'parar encerra o cronômetro, não grava lançamento e não abre "O que foi feito?" ' + JSON.stringify({ press: v1.press, janela: v1.janelaHoras }));
+    ok(v1.dlg && v1.dlg.tit === 'Cronômetro parado sem gravar horas' && /^O cronômetro ficou ligado por 30 horas \(desde \d\d\/\d\d\/\d{4},? \d\d:\d\d\)\. Ele foi parado sem gravar horas\. Lance o tempo que você trabalhou em Horas\.$/.test(v1.dlg.txt) && v1.dlg.bts.join('|') === 'Depois|Lançar horas agora', 'a pessoa é avisada, com a data em que ele foi ligado, e pode lançar as horas à mão ' + JSON.stringify(v1.dlg));
+    await pg.screenshot({ path: path.join(OUT, 'cronometro-esquecido.png') });
+    n1 = req.length; await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Lançar horas agora")'); await pg.waitForTimeout(700);
+    const v2 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent || '', ini: !!document.querySelector('#h-ini'), dlg: !!document.querySelector('.np-confirm-dlg') }));
+    ok(v2.titulo === 'Lançar horas' && v2.ini && !v2.dlg && !req.slice(n1).some(x => /apontamentos_horas/.test(x)), '"Lançar horas agora" abre a janela de lançamento em branco; nada é gravado sozinho ' + JSON.stringify(v2));
+    cronVelho = false; await fecharModal(); }
 
   // ---------- 5. horas a partir de um compromisso ----------
   await pg.evaluate((d) => window.PP_TS.lancarDoEvento({ id: 'e1', titulo: 'Audiência de conciliação', inicio: new Date(d + 'T10:00:00').toISOString(), fim: new Date(d + 'T11:30:00').toISOString(), dia_inteiro: false, cliente_id: 'c1', tipo: 'reuniao' }), HOJE);
