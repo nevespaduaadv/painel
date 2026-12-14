@@ -212,7 +212,7 @@ async function wikiPrints(b, pasta) {
   { const { ctx, pg, escritas } = await contexto(b, { casca: 'v3', hash: '#painel', cron: true }); await pg.waitForFunction(() => !!document.querySelector('#view-painel .np-agora'), null, { timeout: 8000 }).catch(() => {});
     const ag = await pg.evaluate(() => { const a = document.querySelector('#view-painel .np-agora'); return a ? { marca: a.querySelector('.np-marca')?.textContent, cron: /^\d\d:\d\d:\d\d$/.test(a.querySelector('.np-cron')?.textContent || ''), tx: a.querySelector('.tx')?.textContent, bts: [...a.querySelectorAll('button')].map(b => b.textContent) } : null; });
     if (ag && ag.marca === 'trabalhando agora' && ag.cron && ag.tx === 'Protocolar contestação' && ag.bts.join() === 'Abrir,Pausar') ok('faixa "Agora" com cronômetro, tarefa e as ações Abrir/Pausar (mesmas da V2)'); else falha('agora: ' + JSON.stringify(ag));
-    await pg.evaluate(() => { window.__ts = []; window.PP_TS = { ...(window.PP_TS || {}), pararDireto: async (o) => { window.__ts.push(o); } }; });
+    await pg.evaluate(() => { window.__ts = []; window.PP_TS = { ...(window.PP_TS || {}), pararDireto: async (o) => { window.__ts.push(o); return { id: 'ap-lab', horas: 0.5 }; } }; }); /* 14/12: pararDireto devolve o lançamento; vazio = cronômetro esquecido, parado sem gravar horas (0160) */
     await pg.click('#view-painel .np-agora button:has-text("Pausar")'); await pg.waitForTimeout(600);
     const tsr = await pg.evaluate(() => ({ ch: window.__ts, toast: document.querySelector('#toast')?.textContent }));
     if (tsr.ch.length === 1 && /Tempo gravado/.test(tsr.toast || '')) ok('"Pausar" chama PP_TS.pararDireto({}) e avisa "Tempo gravado" (mesmo fluxo da V2); nenhuma escrita direta'); else falha('pausar: ' + JSON.stringify(tsr));
