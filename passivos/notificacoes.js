@@ -1,56 +1,73 @@
-/* Sino de notificações — lê public.notificacoes (só as do usuário logado, por RLS), tempo real, marca como lida e abre o link.
-   Montado no #userbox (cabeçalho). Depende de 0034. */
+/* Sino de notificações e "@" de menções — leem public.notificacoes (só as do usuário logado, por RLS), tempo real, marcam como lida e abrem o link.
+   Montados no #userbox (cabeçalho). Depende de 0034.
+   14/12/2026 (sócia): as menções (@Nome em tarefa, processo, cliente etc.) saíram do sino e ganharam um ícone próprio, o "@", ao lado dele.
+   A menção é gravada pelo banco (0130, mencoes_avisar) na mesma tabela, com o título "<quem> mencionou você <onde>"; é por esse título que a tela separa as duas caixas. */
 (()=>{
 "use strict";
-const N={lista:[],ok:false,aberto:false};
-let btn=null,badge=null,pop=null;
+const RE_MENCAO=/ mencionou você /,LIKE_MENCAO="% mencionou você %";
+const IC={
+  sino:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+  arroba:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>'};
+/* as duas caixas da barra: mesma lista, mesmo comportamento; muda o que cada uma mostra */
+const CX={
+  mencoes:{rot:"Menções",ic:IC.arroba,lista:[],btn:null,badge:null,pop:null,aberto:false,
+    tit:n=>n?`${n} ${n===1?"menção não lida":"menções não lidas"}`:"Menções",
+    vazio:"Ninguém mencionou você ainda. Quando alguém escrever @ e o seu nome em uma tarefa, processo, cliente ou outro registro, aparece aqui."},
+  sino:{rot:"Notificações",ic:IC.sino,lista:[],btn:null,badge:null,pop:null,aberto:false,
+    tit:n=>n?`${n} ${n===1?"notificação não lida":"notificações não lidas"}`:"Notificações", /* 14/12: o plural saía "notificaçãoes" */
+    vazio:"Nada por aqui. Quando alguém abrir, passar ou concluir uma tarefa sua, aparece aqui."}};
 const fmt=v=>{const d=new Date(v),h=(Date.now()-d)/36e5;if(h<1)return`${Math.max(1,Math.round(h*60))} min`;if(h<24)return`${Math.round(h)} h`;return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})};
 async function carregar(){
   // Comercial e Atendimento saíram do sistema jurídico (25/11/2026): os avisos dessas áreas (links #atendimento, #leads,
   // #comercial, #automacoes) não entram no sino nem na contagem. Continuam gravados no banco, para o CRM.
-  const {data,error}=await SB.from("notificacoes").select("*").or("link.is.null,and(link.not.like.#atendimento*,link.not.like.#leads*,link.not.like.#comercial*,link.not.like.#automacoes*)").order("criado_em",{ascending:false}).limit(30);
-  if(error){console.warn("notificacoes",error);return}
-  N.lista=data||[];N.ok=true;pintar();
+  const base=()=>SB.from("notificacoes").select("*").or("link.is.null,and(link.not.like.#atendimento*,link.not.like.#leads*,link.not.like.#comercial*,link.not.like.#automacoes*)");
+  const [a,m]=await Promise.all([base().not("titulo","ilike",LIKE_MENCAO).order("criado_em",{ascending:false}).limit(30),base().ilike("titulo",LIKE_MENCAO).order("criado_em",{ascending:false}).limit(30)]);
+  if(a.error||m.error){console.warn("notificacoes",a.error||m.error);return}
+  /* a separação vale pelo título mesmo se o banco devolver as duas listas misturadas */
+  const todas=[...(a.data||[]),...(m.data||[])];const vistos=new Set();const unicas=todas.filter(x=>!vistos.has(x.id)&&vistos.add(x.id));
+  CX.sino.lista=unicas.filter(x=>!RE_MENCAO.test(x.titulo||""));CX.mencoes.lista=unicas.filter(x=>RE_MENCAO.test(x.titulo||""));
+  pintar();
 }
 function pintar(){
-  if(!btn)return;
-  const n=N.lista.filter(x=>!x.lida_em).length;
-  badge.textContent=n>9?"9+":String(n);badge.hidden=!n;btn.title=n?`${n} notificação${n===1?"":"es"} não lida${n===1?"":"s"}`:"Notificações";
-  if(pop&&N.aberto)renderPop();
+  for(const c of Object.values(CX)){if(!c.btn)continue;
+    const n=c.lista.filter(x=>!x.lida_em).length;
+    c.badge.textContent=n>9?"9+":String(n);c.badge.hidden=!n;c.btn.title=c.tit(n);
+    if(c.pop&&c.aberto)renderPop(c)}
 }
-async function marcar(ids){
+async function marcar(c,ids){
   if(!ids.length)return;
   const agora=new Date().toISOString();
-  N.lista.forEach(x=>{if(ids.includes(x.id))x.lida_em=x.lida_em||agora});pintar();
+  c.lista.forEach(x=>{if(ids.includes(x.id))x.lida_em=x.lida_em||agora});pintar();
   await SB.from("notificacoes").update({lida_em:agora}).in("id",ids).is("lida_em",null);
 }
-function abrir(x){
-  marcar([x.id]);fechar();
+function abrir(c,x){
+  marcar(c,[x.id]);fechar();
   if(!x.link)return;
   try{history.pushState(null,"",x.link)}catch(_){}
   if(typeof aplicarHash==="function"&&aplicarHash()){document.body.classList.remove("ro");render()}
 }
-function renderPop(){
-  pop.replaceChildren();
-  const naoLidas=N.lista.filter(x=>!x.lida_em).map(x=>x.id);
-  pop.append(el("div",{class:"ntf-h"},el("b",{},"Notificações"),naoLidas.length?el("button",{class:"btn sm",onclick:()=>marcar(naoLidas)},"Marcar todas como lidas"):null));
-  if(!N.lista.length){pop.append(el("div",{class:"ntf-vazio"},"Nada por aqui. Quando alguém abrir, passar ou concluir uma tarefa sua, aparece aqui."));return}
-  pop.append(el("div",{class:"ntf-lista"},N.lista.map(x=>el("button",{class:"ntf-item"+(x.lida_em?"":" nova"),onclick:()=>abrir(x)},
+function renderPop(c){
+  c.pop.replaceChildren();
+  const naoLidas=c.lista.filter(x=>!x.lida_em).map(x=>x.id);
+  c.pop.append(el("div",{class:"ntf-h"},el("b",{},c.rot),naoLidas.length?el("button",{class:"btn sm",onclick:()=>marcar(c,naoLidas)},"Marcar todas como lidas"):null));
+  if(!c.lista.length){c.pop.append(el("div",{class:"ntf-vazio"},c.vazio));return}
+  c.pop.append(el("div",{class:"ntf-lista"},c.lista.map(x=>el("button",{class:"ntf-item"+(x.lida_em?"":" nova"),onclick:()=>abrir(c,x)},
     el("span",{class:"ntf-dot"}),el("span",{class:"ntf-txt"},el("b",{},x.titulo),el("span",{},x.texto||"")),el("span",{class:"ntf-q"},fmt(x.criado_em))))));
 }
-function fechar(){N.aberto=false;if(pop){pop.remove();pop=null}}
-function toggle(e){
+function fechar(){for(const c of Object.values(CX)){c.aberto=false;if(c.pop){c.pop.remove();c.pop=null}c.btn?.setAttribute("aria-expanded","false")}}
+function toggle(c,e){
   e.stopPropagation();
-  if(N.aberto){fechar();return}
-  N.aberto=true;pop=el("div",{class:"ntf-pop",onclick:ev=>ev.stopPropagation()});renderPop();btn.parentElement.append(pop);
+  const estava=c.aberto;fechar();if(estava)return;
+  c.aberto=true;c.pop=el("div",{class:"ntf-pop",role:"dialog","aria-label":c.rot,onclick:ev=>ev.stopPropagation()});renderPop(c);c.btn.parentElement.append(c.pop);c.btn.setAttribute("aria-expanded","true");
 }
 function montar(){
-  const ub=document.querySelector("#userbox");if(!ub||btn)return;
-  badge=el("span",{class:"ntf-badge",hidden:""});
-  btn=el("button",{class:"ntf-btn",title:"Notificações","aria-label":"Notificações",onclick:toggle},
-    el("span",{html:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>'}),badge);
-  const wrap=el("div",{class:"ntf-wrap"},btn);
-  ub.insertBefore(wrap,ub.firstChild);try{window.NP_ORDENAR_BARRA?.()}catch(_){}
+  const ub=document.querySelector("#userbox");if(!ub||CX.sino.btn)return;
+  /* insere o sino e depois o "@" à frente dele: na barra ficam chat, relógio, @, sino e a foto (a ordem final é da casca, NP_ORDENAR_BARRA) */
+  for(const k of ["sino","mencoes"]){const c=CX[k];
+    c.badge=el("span",{class:"ntf-badge",hidden:""});
+    c.btn=el("button",{class:"ntf-btn",title:c.rot,"aria-label":c.rot,"aria-haspopup":"dialog","aria-expanded":"false","data-np-caixa":k,onclick:e=>toggle(c,e)},el("span",{html:c.ic}),c.badge);
+    ub.insertBefore(el("div",{class:"ntf-wrap"},c.btn),ub.firstChild)}
+  try{window.NP_ORDENAR_BARRA?.()}catch(_){}
   document.addEventListener("click",fechar);
   const st=document.createElement("style");st.textContent=`
 .ntf-wrap{position:relative}
@@ -78,6 +95,6 @@ function tempoReal(){
   ch.on("postgres_changes",{event:"*",schema:"public",table:"notificacoes"},(p)=>{if(/^#(atendimento|leads|comercial|automacoes)/.test(p?.new?.link||""))return;clearTimeout(t);t=setTimeout(carregar,300)});
   ch.subscribe();
 }
-window.PP_NOTIF={montar,carregar,lista:()=>N.lista};
+window.PP_NOTIF={montar,carregar,recarregar:carregar,lista:()=>CX.sino.lista,mencoes:()=>CX.mencoes.lista};
 window.__PP_LOGIN.then(()=>{if(typeof equipe==="function"&&equipe()){montar();carregar();tempoReal()}});
 })();

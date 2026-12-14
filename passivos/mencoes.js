@@ -1,7 +1,7 @@
 /* @menções em qualquer comentário ou descrição (pedido da sócia, 28/11/2026).
    Ao digitar "@" em uma caixa de texto de várias linhas (comentário, descrição, andamento, observação), aparece a lista da equipe;
    ao escolher, entra "@Nome" no texto. Quem grava é a própria tela, como antes; o banco (0130, gatilho np_mencoes) lê o texto salvo e
-   avisa no sino quem foi marcado. A marca de cada pessoa vem do banco (mencoes_pessoas): primeiro nome quando é único na equipe
+   avisa quem foi marcado — desde 14/12/2026 no "@" da barra de cima (notificacoes.js), não mais no sino. A marca de cada pessoa vem do banco (mencoes_pessoas): primeiro nome quando é único na equipe
    ("@Natasha"), dois nomes quando há mais de uma pessoa com o mesmo primeiro nome ("@Maria Júlia").
    Sem a função no banco, sem rede ou para o perfil de cliente, nada aparece e as caixas de texto seguem como sempre. */
 (() => {

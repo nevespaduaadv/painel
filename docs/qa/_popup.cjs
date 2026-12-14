@@ -1,14 +1,14 @@
 /* Desde 25/11 o detalhe (NPUI.painel) abre como pop-up central com véu: a lista atrás dele não recebe clique.
    Os roteiros dos labs foram escritos para o painel lateral (clicavam em outra linha com o painel aberto). Este apoio
    faz o que a pessoa faria: se o alvo do clique está fora do pop-up aberto, fecha o pop-up antes (botão ✕) e segue.
-   Cliques dentro do pop-up, de menus (np-pop) e de modais não são tocados. Basta um require('./_popup.cjs') por lab. */
+   Cliques dentro do pop-up, de menus (np-pop), de modais e de diálogos de confirmação (np-alert-bg, 14/12) não são tocados. Basta um require('./_popup.cjs') por lab. */
 const { chromium } = require('playwright');
 if (!chromium.__npPopup) {
   chromium.__npPopup = true;
   const liberar = async (pg, sel) => {
     try {
       const loc = pg.locator(sel).first(); if (!(await loc.count())) return;
-      const dentro = await loc.evaluate((e) => !!e.closest('.np-painel, #np-pop, .np-pop, .modal, .np-modal-v3, dialog, .toast, #toast'));
+      const dentro = await loc.evaluate((e) => !!e.closest('.np-painel, #np-pop, .np-pop, .modal, .np-modal-v3, dialog, .toast, #toast, .np-alert-bg'));
       if (dentro) return;
       for (let i = 0; i < 4; i++) { // repete: uma recarga em curso pode reabrir o pop-up (a tela o restaura ao redesenhar)
         const fechou = await pg.evaluate(() => { const p = [...document.querySelectorAll('.np-painel[data-modo="centro"]')].find((x) => !x.hidden && x.getClientRects().length); if (!p) return false; p.querySelector('.np-p-h > .np-ib')?.click(); return true; });
