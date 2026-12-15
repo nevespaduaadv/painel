@@ -395,6 +395,9 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Histórico completo do processo na mesma tela</b> (15/12): em ${ui('Tratar publicação')} e no detalhe da tarefa, o botão ${ui('Mostrar o histórico completo')} abre tudo o que foi registrado naquele processo (andamentos de todas as tarefas, conclusões, repasses e anotações), do mais novo para o mais antigo e com o texto inteiro. Não é mais preciso abrir tarefa por tarefa.</li>
+<li><b>“Feito” virou “Registrar andamento”</b> (15/12): o botão faz o mesmo de antes (grava o andamento, o anexo ou o tempo e deixa a tarefa aberta); só o nome mudou, para não parecer que conclui.</li>
+<li><b>Concluir pede o andamento de quem conclui</b> (15/12): o registro de outra pessoa na tarefa não libera mais o ${ui('Concluir')}. E quem abriu a tarefa para um colega não conclui por ele (as administradoras podem, com confirmação).</li>
 <li><b>Cronômetro esquecido ligado</b> (14/12): passou de 12 horas, parar o cronômetro não grava mais horas. O sistema avisa quando ele foi ligado e a pessoa lança o tempo trabalhado à mão. Antes, depois de 24 horas o cronômetro não parava mais.</li>
 <li><b>Menções no @ da barra de cima</b> (14/12): quando alguém marca você com ${ui('@')} em uma tarefa, processo, cliente ou outro registro, o aviso aparece no ícone ${ui('@')}, ao lado do sino, com contagem própria. As menções saíram do sino, que fica só com os demais avisos. Clicar na menção abre o registro e marca como lida.</li>
 <li><b>Ícones da barra de cima alinhados</b> (14/12): tema, chat, relógio, menções e sino ficaram na mesma linha, com o mesmo tamanho e o mesmo espaço entre eles.</li>
@@ -637,8 +640,9 @@ ${nota('Para o sistema ficar leve, a lista carrega os últimos 30 dias. Precisa 
 <h2>Tarefa aberta para outra pessoa</h2>
 <p>Quando você abre uma tarefa para um colega, a tarefa é dele: fica na lista dele e sai da sua. Para acompanhar o que você pediu, clique em ${ui('Abri para outros')}, ao lado dos filtros rápidos. O filtro só aparece quando existe alguma tarefa sua nessa situação.</p>
 <ul>
-<li>${ui('Feito')} registra o seu recado ou anexo no histórico e a tarefa continua aberta para o responsável.</li>
-<li>${ui('Concluir')} encerra a tarefa para os dois. Por isso o sistema pede confirmação quando quem conclui é quem abriu, e não o responsável.</li>
+<li>${ui('Registrar andamento')} (até 14/12 o botão se chamava “Feito”) grava o seu recado ou anexo no histórico e a tarefa continua aberta para o responsável.</li>
+<li>${ui('Concluir')} é de quem recebeu a tarefa. Desde 15/12, quem abriu a tarefa para um colega não conclui por ele: o botão fica desligado e explica o motivo. As administradoras ainda podem concluir, depois de confirmar.</li>
+<li>Abriu para a pessoa errada? Use ${ui('Mais ações')} › ${ui('Passar para…')} e troque o responsável.</li>
 <li>Quando o responsável concluir, cancelar ou mudar o prazo, você é avisado no sino.</li>
 </ul>
 <h2>Número da tarefa e busca</h2>
@@ -671,11 +675,13 @@ ${dupla(shot('tarefas-filtros',[],'Painel Mais filtros'),`<div><p>Filtre por <b>
 ${shot('tarefas-quadro',['A fazer.','Fazendo — tarefas com trabalho iniciado.','Feitas nos últimos 7 dias.','Prioridade e o menu da tarefa.'],'Tarefas em quadro')}
 <p>Arraste o cartão entre as colunas para mudar o estado. O cartão mostra prazo, cliente, prioridade e o menu ${ui('⋮')}.</p>
 <h2>Abrir uma tarefa</h2>
-${shot('tarefa-detalhe',['Cliente, núcleo e título.','Prazo ideal: a meta interna, com quanto falta ou há quanto venceu.','Prazo fatal: a data-limite.','Natureza.','Número da tarefa.','Iniciar trabalho: liga o cronômetro e marca como em andamento.','Andamento: o que você fez. Vai para o histórico.','Concluir.','Feito: grava o tempo e o andamento, sem concluir.','Mais ações.'],'Janela da tarefa','estreita')}
-${passos(['Clique na tarefa (em Hoje, na lista ou no quadro).','Clique em '+ui('Iniciar trabalho')+' quando começar. O cronômetro registra as horas.','Escreva no campo de andamento o que foi feito.','Clique em '+ui('Feito')+' para gravar e continuar depois, ou em '+ui('Concluir')+' para encerrar.'])}
+${shot('tarefa-detalhe',['Cliente, núcleo e título.','Prazo ideal: a meta interna, com quanto falta ou há quanto venceu.','Prazo fatal: a data-limite.','Natureza.','Número da tarefa.','Iniciar trabalho: liga o cronômetro e marca como em andamento.','Andamento: o que você fez. Vai para o histórico.','Concluir.','Registrar andamento: grava o tempo e o andamento, sem concluir.','Mais ações.'],'Janela da tarefa','estreita')}
+${passos(['Clique na tarefa (em Hoje, na lista ou no quadro).','Clique em '+ui('Iniciar trabalho')+' quando começar. O cronômetro registra as horas.','Escreva no campo de andamento o que foi feito.','Clique em '+ui('Registrar andamento')+' para gravar e continuar depois, ou em '+ui('Concluir')+' para encerrar.'])}
+${nota('Para concluir, o andamento tem de ser seu: escreva o que você fez. O registro de outra pessoa na mesma tarefa não libera o botão. Se você já registrou um andamento antes, pode concluir direto.')}
 ${nota('Abrir uma tarefa a partir de Hoje, de Processos e pastas, da Agenda ou de outra tela não muda a tela: o detalhe aparece por cima e, ao fechar, você continua onde estava.')}
 <h2>Histórico do processo</h2>
 <p>Quando a tarefa está ligada a um processo, o detalhe mostra a linha ${ui('Histórico do processo')}, com a contagem de tarefas abertas, concluídas e anotações. Clique para abrir: aparecem as outras tarefas daquele processo, com data, situação e responsável, e as anotações da equipe. Clicar numa tarefa da lista abre essa tarefa; ${ui('↗ abrir o processo')} leva à pasta em outra aba.</p>
+<p>${ui('Mostrar o histórico completo')} abre, ali mesmo, tudo o que já foi registrado naquele processo: os andamentos de todas as tarefas, o que foi escrito ao concluir, os repasses, os cancelamentos e as anotações da equipe. Vem do mais novo para o mais antigo, com o texto inteiro, quem escreveu, quando e em qual tarefa. Você não precisa abrir tarefa por tarefa para achar uma análise ou uma decisão. O sistema lembra a sua escolha; ${ui('Ocultar o histórico completo')} volta ao resumo.</p>
 ${nota('Na tarefa de uma cadeia, a janela mostra a cadeia inteira: dá para ver quem está com a etapa anterior e a seguinte.')}
 ${aviso('Concluir exige o andamento preenchido. Sem andamento, o sistema não deixa fechar a tarefa.')}
 <h2>Mais ações</h2>
@@ -883,7 +889,7 @@ ${tabela(['Marca','De onde veio'],[
  [tag('CPF/CNPJ','a'),'Laranja. Veio do monitoramento do CPF ou CNPJ do cliente e foi enviada para Publicações por quem cuida do monitoramento.']])}
 ${nota('O que o monitoramento do CPF/CNPJ captura fica só em '+ir('monitoramento','Jurídico › Monitoramento')+'. Em Publicações entram o Diário e o portal do tribunal, além do que for enviado de lá com '+ui('Enviar para Publicações')+'.')}
 ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+ui('Portal')+' separa o que veio do Diário do que foi capturado no portal do tribunal. O número ao lado é a quantidade naquele dia. A publicação que chegou pelas duas fontes aparece nas duas.')}
-${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. É só consulta: nada é gravado.')}
+${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. “Mostrar o histórico completo” abre, na mesma tela, tudo o que a equipe já registrou no processo, com o texto inteiro. É só consulta: nada é gravado.')}
 ${nota('Faltou um prazo depois de tratar? Abra a publicação e clique em “Novo prazo”: a tarefa ou a cadeia nasce ligada à mesma publicação, e o tratamento já feito continua como está.')}
 ${nota('Quem cuida da fila é a controladoria: quando chega publicação nova, a controller recebe um aviso no sino (de hora em hora, das 8h27 às 19h27), com a quantidade nova e o total sem tratamento.')}
 ${nota('A análise das publicações é feita sempre nesta aba. Publicação nova não gera tarefa na lista de ninguém: quem analisa abre a página do dia, trata cada uma e, se houver prazo, a tarefa nasce no tratamento.')}
@@ -1417,7 +1423,7 @@ ${faq([
 
 P.push({id:'sobre',g:'Referência',t:'Sobre este manual',lead:'Como o manual foi feito, como os prints foram protegidos e como pedir uma atualização.',kw:'sobre manual versão atualização prints anonimização',rel:['novidades','inicio'],h:`
 <h2>Versão</h2>
-<p>Versão 2, de 27/11/2026, feita a partir de um tour completo pelo sistema em 26 e 27/11/2026. Última atualização: 14/12/2026. Substitui a versão 1 (esqueleto de 24/11/2026). O que mudou está em ${ir('novidades','O que mudou')}.</p>
+<p>Versão 2, de 27/11/2026, feita a partir de um tour completo pelo sistema em 26 e 27/11/2026. Última atualização: 15/12/2026. Substitui a versão 1 (esqueleto de 24/11/2026). O que mudou está em ${ir('novidades','O que mudou')}.</p>
 <h2>Prints e privacidade</h2>
 <ul>
 <li>Os nomes de clientes são fictícios e consistentes entre os prints (o mesmo cliente tem sempre o mesmo nome inventado).</li>

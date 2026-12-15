@@ -49,7 +49,11 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
     if (p.startsWith('/rest/v1/clientes') || p.startsWith('/rest/v1/v_clientes')) return json(unico ? CLIENTES[0] : CLIENTES);
     if (p.startsWith('/rest/v1/tipos_tarefa')) return json(TIPOS);
     if (p.startsWith('/rest/v1/ts_atividades')) return json([{ codigo: 'reuniao', nome: 'Reunião', ativa: true, cobravel_padrao: true, ordem: 1 }, { codigo: 'outro', nome: 'Outro', ativa: true, cobravel_padrao: false, ordem: 2 }]);
-    if (p.startsWith('/rest/v1/v_dossie')) return json([{ quando: HOJE + 'T10:00:00Z', autor: 'Caio Teste', texto: 'Cliente trouxe os extratos.' }]);
+    /* 15/12: sem o filtro origem=registro é o histórico completo (linha do tempo do processo, com os andamentos das outras tarefas) */
+    if (p.startsWith('/rest/v1/v_dossie')) return json(u.searchParams.get('origem') ? [{ quando: HOJE + 'T10:00:00Z', autor: 'Caio Teste', texto: 'Cliente trouxe os extratos.' }] : [
+      { origem: 'registro', ref_id: 'e1', quando: HOJE + 'T10:00:00Z', tipo: 'registro', texto: 'Cliente trouxe os extratos.', autor: 'Caio Teste', tarefa_id: null, anexos: 0 },
+      { origem: 'tarefa', ref_id: 'ev9', quando: dia(-9) + 'T15:00:00Z', tipo: 'tarefa_concluida', texto: 'Concluiu “Expedir certidões”\nCertidões expedidas e juntadas. ' + 'Análise completa do que foi decidido, com os motivos. '.repeat(10).trim(), autor: 'Caio Teste', tarefa_id: 'T2', anexos: 0 },
+      { origem: 'tarefa', ref_id: 'ev8', quando: dia(-1) + 'T12:00:00Z', tipo: 'tarefa_comentario', texto: '“' + TAREFAS[0].titulo + '”\nMinuta em revisão.', autor: 'Ana Teste', tarefa_id: TAREFAS[0].id, anexos: 0 }]);
     if (p.startsWith('/rest/v1/v_tarefas')) { if (m !== 'GET') return json([]); const st = u.searchParams.get('status') || '';
       if (u.searchParams.get('processo_id')) return json([TAREFAS[0], { id: 'T2', numero: 480, titulo: 'Expedir certidões', status: 'concluida', prazo: dia(-10), concluida_em: dia(-9) + 'T15:00:00Z', responsavel_nome: 'Caio Teste', concluida_por_nome: 'Caio Teste', prazo_fatal: false }]); if (unico) return json(TAREFAS[0]); return json(/aberta/.test(st) || u.searchParams.get('id') ? TAREFAS : []); }
     if (p.startsWith('/rest/v1/tarefas')) { if (m === 'POST') return json(unico ? { id: 'nova-1' } : [{ id: 'nova-1' }], 201); return json([]); }
@@ -78,6 +82,15 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   await pg.click('.np-tar-fora .np-tar-hist summary'); await pg.waitForTimeout(300);
   const hl = await pg.evaluate(() => ({ linhas: [...document.querySelectorAll('.np-tar-fora .np-tar-hist .np-tp-h-l .t')].map(x => x.textContent), notas: [...document.querySelectorAll('.np-tar-fora .np-tar-hist .np-tp-h-n p')].map(x => x.textContent) }));
   ok(hl.linhas.join() === 'Expedir certidões' && hl.notas.join() === 'Cliente trouxe os extratos.', 'um clique abre o histórico: tarefas do processo e anotações da equipe ' + JSON.stringify(hl));
+  /* 15/12 (sócia): histórico completo dentro da tarefa — os andamentos das outras tarefas do processo, com o texto inteiro, sem abrir uma por uma */
+  await pg.click('.np-tar-fora .np-tar-hist .np-tp-h-f button.lnk'); await pg.waitForTimeout(500);
+  const hc = await pg.evaluate(() => { const h = document.querySelector('.np-tar-fora .np-tar-hist'); return { botao: h.querySelector('.np-tp-h-f button.lnk').textContent, quadros: h.querySelectorAll('.np-tp-h-q').length, cab: h.querySelector('.np-tp-fd .np-tp-h-r')?.textContent || '',
+    itens: [...h.querySelectorAll('.np-tp-fd-i')].map(li => ({ c: li.querySelector('.np-tp-fd-c').textContent, p: li.querySelector('p')?.textContent || '', tar: li.querySelector('.np-tp-fd-t')?.textContent || '', alvo: li.querySelector('.np-tp-fd-t')?.target || '', cortado: (() => { const e = li.querySelector('p'); return !!e && e.scrollHeight > e.clientHeight + 1; })() })), sx: h.scrollWidth > h.clientWidth + 1 }; });
+  ok(/Ocultar o histórico completo/.test(hc.botao) && hc.quadros === 0 && /Histórico completo · 3 registros/.test(hc.cab) && hc.itens.length === 3 && /anotou no processo/.test(hc.itens[0].c) && /registrou andamento em/.test(hc.itens[1].c) && /esta tarefa/.test(hc.itens[1].c) && /Minuta em revisão\./.test(hc.itens[1].p) && /concluiu/.test(hc.itens[2].c) && /^#480 Expedir certidões/.test(hc.itens[2].tar) && /Certidões expedidas e juntadas\./.test(hc.itens[2].p) && hc.itens[2].p.length > 500 && !hc.itens[2].cortado && hc.itens.filter(x => x.tar).every(x => x.alvo === '') && !hc.sx,
+    'detalhe da tarefa: “Mostrar o histórico completo” abre ali mesmo os registros do processo, do mais novo para o mais antigo; o que foi feito em outra tarefa aparece inteiro; o andamento da própria tarefa vem marcado “esta tarefa”; a tarefa citada abre sem sair da tela ' + JSON.stringify({ ...hc, itens: hc.itens.map(x => ({ ...x, p: x.p.slice(0, 40) })) }));
+  await pg.screenshot({ path: path.join(OUT, 'tarefa-historico-completo.png') });
+  await pg.click('.np-tar-fora .np-tar-hist .np-tp-h-f button.lnk'); await pg.waitForTimeout(250);
+  ok(await pg.evaluate(() => { const h = document.querySelector('.np-tar-fora .np-tar-hist'); return !h.querySelector('.np-tp-fd') && h.querySelectorAll('.np-tp-h-q').length === 2 && localStorage.getItem('np-hist-completo') === null; }), 'detalhe da tarefa: “Ocultar o histórico completo” volta ao resumo');
   await pg.screenshot({ path: path.join(OUT, 'tarefa-sobre-hoje.png') });
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(700);
   const h2 = await painelSolto();
