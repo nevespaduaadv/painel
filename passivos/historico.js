@@ -41,29 +41,48 @@ function feedProcesso(pid, { tarefas = [], tarefaAtual = null, publicacaoAtual =
       const l = Array.isArray(data) ? data : []; if (!l.length) { host.replaceChildren(el("span", { class: "np-tp-nota" }, "Nenhum anexo encontrado.")); return; }
       host.replaceChildren(...l.map((a) => el("button", { type: "button", class: "lnk", title: "Abrir o anexo em outra aba", onclick: async () => { const r = await SB.storage.from("anexos").createSignedUrl(a.caminho_storage, 300); if (r.error || !r.data || !r.data.signedUrl) { host.append(el("span", { class: "np-tp-nota" }, "Não foi possível abrir “" + a.nome + "”.")); return; } window.open(r.data.signedUrl, "_blank", "noopener"); } }, "↗ " + a.nome))); }
     catch (e) { console.warn("anexos do histórico", e); host.replaceChildren(el("span", { class: "np-tp-nota" }, "Não foi possível buscar os anexos.")); } };
-  const item = (d) => { const p = d._p, tar = d.origem === "tarefa" && d.tarefa_id ? d.tarefa_id : null, x = tar ? porId.get(String(tar).toLowerCase()) : null;
+  /* 15/12 (sócia, 13h59): o histórico completo mostra só o que conta a história — a ABERTURA de cada tarefa (quem abriu, qual o tipo de tarefa,
+     para quem, com a descrição/anotação lançada nela e a situação atual) e tudo o que alguém ESCREVEU (andamento, conclusão com texto, repasse com
+     recado, cancelamento com motivo, anotação), como no ADVBox. As linhas sem texto (“concluiu”, “reabriu”, “passou”, “cancelou”), a abertura de
+     tarefa depois cancelada, as mudanças de etapa e as atualizações de negociação ficam recolhidas em “movimentações”, a um clique (d._auto).
+     Nas tarefas trazidas do ADVBox a anotação veio na descrição da tarefa: por isso a descrição aparece junto da abertura. */
+  let comAuto = false;
+  const semMarca = (s) => String(s || "").replace(/[ \t]*\((?:ADVBox #\d+|importado do ADVBox)\)[ \t]*/g, "").trim();
+  const dCurta = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }); };
+  const situacao = (x) => !x ? null : x.status === "concluida" ? el("span", { class: "np-tp-fd-s ok" }, "concluída" + (x.concluida_em ? " em " + dCurta(x.concluida_em) : "") + (x.concluida_por_nome ? " por " + x.concluida_por_nome : ""))
+    : el("span", { class: "np-tp-fd-s" }, x.status === "em_andamento" ? "fazendo" : "em aberto");
+  const item = (d) => { const p = d._p, tar = d.origem === "tarefa" && d.tarefa_id ? d.tarefa_id : null, x = tar ? porId.get(String(tar).toLowerCase()) : null, abertura = !!tar && d.tipo === "tarefa_criada";
     const verbo = tar ? (HC_VERBO[d.tipo] || "registrou em") : d.tipo === "mudanca_estagio" ? "mudou o estágio do processo" : d.origem === "negociacao" ? "atualizou a negociação" : doCliente && !d.numero_cnj ? "anotou no dossiê do cliente" : "anotou no processo";
     const anx = Number(d.anexos) > 0 ? el("div", { class: "np-tp-fd-a" }) : null; if (anx) anx.append(el("button", { type: "button", class: "lnk", onclick: () => abrirAnexos(d, anx) }, Number(d.anexos) === 1 ? "1 anexo · ver" : d.anexos + " anexos · ver"));
-    return el("li", { class: "np-tp-fd-i", "data-tipo": d.tipo || "registro" }, avatar(d.autor),
+    return el("li", { class: "np-tp-fd-i" + (d._auto ? " auto" : ""), "data-tipo": d.tipo || "registro" }, avatar(d.autor),
       el("div", { class: "np-tp-fd-x" },
-        el("div", { class: "np-tp-fd-c" }, el("b", {}, d.autor || "Sem autor"), el("span", {}, verbo), tar ? linkT(tar, p.titulo) : null, tar && p.resto ? el("span", {}, p.resto) : null,
+        el("div", { class: "np-tp-fd-c" }, abertura && !d.autor ? el("b", {}, "Tarefa aberta") : [el("b", {}, d.autor || "Sem autor"), el("span", {}, verbo)], tar ? linkT(tar, p.titulo) : null, tar && p.resto ? el("span", {}, p.resto) : null,
+          abertura ? situacao(x) : null,
           tar && tarefaAtual && String(tar) === String(tarefaAtual) ? el("span", { class: "np-tp-fd-m" }, "esta tarefa") : null,
           x && publicacaoAtual != null && String(x.publicacao_id ?? "") === String(publicacaoAtual) ? el("span", { class: "np-tp-fd-m" }, "desta publicação") : null,
           doCliente && d.numero_cnj ? el("span", { class: "np-tp-fd-pr", title: "Processo" }, d.numero_cnj) : null,
           el("time", { class: "np-tp-fd-q", datetime: String(d.quando || "") }, dataHora(d.quando) + " · " + ha(d.quando))),
         p.corpo ? el("p", {}, comRefs(p.corpo)) : null, anx)); };
-  const desenha = () => { if (!itens.length) { box.replaceChildren(el("div", { class: "np-tp-nota" }, doCliente ? "Nada registrado para este cliente ainda." : "Nada registrado neste processo ainda.")); return; }
-    const resto = itens.length - vis;
-    box.replaceChildren(el("div", { class: "np-tp-h-r" }, "Histórico completo · " + itens.length + (itens.length === 1 ? " registro" : " registros") + ", do mais novo para o mais antigo"),
-      el("ul", {}, ...itens.slice(0, vis).map(item)),
-      resto > 0 ? el("div", { class: "np-tp-fd-mais" }, el("button", { type: "button", class: "lnk", onclick: () => { vis += PASSO; desenha(); } }, "Mostrar mais antigos (" + resto + ")")) : null); };
+  const desenha = () => { const lista = comAuto ? itens : itens.filter((d) => !d._auto), nAuto = itens.filter((d) => d._auto).length;
+    const mov = nAuto ? el("div", { class: "np-tp-fd-mais" }, el("button", { type: "button", class: "lnk", "data-np-hist-auto": comAuto ? "1" : "0", "aria-expanded": String(comAuto), title: "Conclusões, repasses e cancelamentos sem texto, tarefas canceladas, mudanças de etapa e atualizações de negociação", onclick: () => { comAuto = !comAuto; desenha(); box.querySelector("[data-np-hist-auto]")?.focus(); } },
+      comAuto ? "Ocultar as movimentações" : "Mostrar também as movimentações (" + nAuto + ")")) : null;
+    if (!lista.length) { box.replaceChildren(el("div", { class: "np-tp-nota" }, itens.length ? "Nenhuma abertura de tarefa e nenhuma anotação por aqui." : doCliente ? "Nada registrado para este cliente ainda." : "Nada registrado neste processo ainda."), mov); return; }
+    const resto = lista.length - vis;
+    box.replaceChildren(el("div", { class: "np-tp-h-r" }, "Histórico completo · " + lista.length + (lista.length === 1 ? " registro" : " registros") + ", do mais novo para o mais antigo"),
+      el("ul", {}, ...lista.slice(0, vis).map(item)),
+      resto > 0 ? el("div", { class: "np-tp-fd-mais" }, el("button", { type: "button", class: "lnk", onclick: () => { vis += PASSO; desenha(); } }, "Mostrar mais antigos (" + resto + ")")) : null, mov); };
   SB.from("v_dossie").select("origem,ref_id,quando,tipo,texto,autor,tarefa_id,anexos" + (doCliente ? ",numero_cnj" : "")).eq(campo, pid).order("quando", { ascending: false }).limit(400)
     .then(({ data, error }) => { if (error) throw error; const l = (Array.isArray(data) ? data : []).map((d) => ({ ...d, _p: partir(d) }));
-      /* tarefa concluída sem evento de conclusão na linha do tempo (as importadas do ADVBox, por exemplo): entra pelo cadastro da tarefa */
-      const comConcl = new Set(l.filter((d) => d.tipo === "tarefa_concluida" && d.tarefa_id).map((d) => String(d.tarefa_id)));
-      for (const x of tarefas || []) if (x.status === "concluida" && x.concluida_em && !comConcl.has(String(x.id))) l.push({ origem: "tarefa", tipo: "tarefa_concluida", tarefa_id: x.id, quando: x.concluida_em, autor: x.concluida_por_nome || x.responsavel_nome || null, anexos: 0, _p: { titulo: x.titulo || "", resto: "", corpo: "" } });
-      /* as antigas “Analisar publicação” só entram quando alguém escreveu algo nelas */
-      itens = l.filter((d) => d._p.corpo || !/^Analisar publicação/i.test(d._p.titulo || "")).sort((a, b) => (new Date(b.quando).getTime() || 0) - (new Date(a.quando).getTime() || 0)); desenha(); })
+      const idDe = (d) => d.origem === "tarefa" && d.tarefa_id ? String(d.tarefa_id).toLowerCase() : null;
+      const canceladas = new Set(l.filter((d) => d.tipo === "tarefa_cancelada").map(idDe)), comAbertura = new Set(l.filter((d) => d.tipo === "tarefa_criada").map(idDe));
+      /* tarefa sem evento de abertura na linha do tempo: entra pelo cadastro da tarefa, para toda tarefa aparecer ao menos uma vez */
+      for (const x of tarefas || []) if (!comAbertura.has(String(x.id).toLowerCase()) && (x.created_at || x.concluida_em)) l.push({ origem: "tarefa", tipo: "tarefa_criada", tarefa_id: x.id, quando: x.created_at || x.concluida_em, autor: x.criado_por_nome || null, anexos: 0, _p: { titulo: x.titulo || "", resto: x.responsavel_nome ? "para " + x.responsavel_nome : "", corpo: "" } });
+      for (const d of l) { const tid = idDe(d), x = tid ? porId.get(tid) : null;
+        if (tid && d.tipo === "tarefa_criada") { if (x && String(x.id) !== String(tarefaAtual ?? "")) d._p.corpo = semMarca(x.descricao); /* a descrição da tarefa aberta nesta tela já está logo acima */ d._auto = !x && canceladas.has(tid); }
+        else if (tid) d._auto = !d._p.corpo;
+        else d._auto = d.tipo === "mudanca_estagio" || d.origem === "negociacao"; }
+      /* as antigas “Analisar publicação” só entram quando alguém escreveu algo nelas (a abertura, automática, não entra) */
+      itens = l.filter((d) => !/^Analisar publicação/i.test(d._p.titulo || "") || (d.tipo !== "tarefa_criada" && d._p.corpo)).sort((a, b) => (new Date(b.quando).getTime() || 0) - (new Date(a.quando).getTime() || 0)); desenha(); })
     .catch((e) => { console.warn("histórico completo do processo", e); box.replaceChildren(el("div", { class: "np-tp-nota" }, "Não foi possível carregar o histórico completo.")); });
   return box;
 }
@@ -105,7 +124,7 @@ function historicoProcesso(pid, { tarefaAtual = null, aoAbrir = null, campo = "p
           : el("a", { class: "lnk", href: "#processos/" + pid, target: "_blank", rel: "noopener" }, "↗ abrir o processo")))); };
   box.replaceChildren(el("summary", {}, el("b", {}, NOME), el("span", {}, "carregando…")));
   Promise.all([
-    SB.from("v_tarefas").select("id,numero,titulo,status,prazo,hora,prazo_fatal,concluida_em,responsavel_nome,concluida_por_nome,publicacao_id").eq(campo, pid).neq("status", "cancelada").order("prazo", { ascending: true, nullsFirst: false }).limit(300),
+    SB.from("v_tarefas").select("id,numero,titulo,descricao,status,prazo,hora,prazo_fatal,concluida_em,responsavel_nome,concluida_por_nome,publicacao_id,created_at,criado_por_nome").eq(campo, pid).neq("status", "cancelada").order("prazo", { ascending: true, nullsFirst: false }).limit(300),
     SB.from("v_dossie").select("quando,autor,texto").eq(campo, pid).eq("origem", "registro").order("quando", { ascending: false }).limit(100)])
     .then(([t, r]) => { if (t.error || r.error) throw (t.error || r.error);
       dados = { todas: Array.isArray(t.data) ? t.data : [], tarefas: (Array.isArray(t.data) ? t.data : []).filter((x) => x.id !== tarefaAtual && !/^Analisar publicação/i.test(x.titulo || "")), notas: (Array.isArray(r.data) ? r.data : []).filter((n) => String(n.texto || "").trim()) }; desenha(); })

@@ -82,7 +82,7 @@
       if (histPid === pid) return; histPid = pid; histDados = null; histFeed = null; histTudo = hcLer(); histBox.hidden = false; histBox.open = false;
       histBox.replaceChildren(el("summary", {}, el("b", {}, "Histórico do processo"), el("span", {}, "carregando…")));
       try { const [t, r] = await Promise.all([
-          SB.from("v_tarefas").select("id,numero,titulo,status,prazo,hora,prazo_fatal,concluida_em,responsavel_nome,concluida_por_nome,publicacao_id").eq("processo_id", pid).neq("status", "cancelada").order("prazo", { ascending: true, nullsFirst: false }).limit(300),
+          SB.from("v_tarefas").select("id,numero,titulo,descricao,status,prazo,hora,prazo_fatal,concluida_em,responsavel_nome,concluida_por_nome,publicacao_id,created_at,criado_por_nome").eq("processo_id", pid).neq("status", "cancelada").order("prazo", { ascending: true, nullsFirst: false }).limit(300),
           SB.from("v_dossie").select("quando,autor,texto").eq("processo_id", pid).eq("origem", "registro").order("quando", { ascending: false }).limit(100)]);
         if (t.error || r.error) throw (t.error || r.error); if (histPid !== pid) return;
         histDados = { todas: t.data || [], tarefas: (t.data || []).filter((x) => !/^Analisar publicação/i.test(x.titulo || "")), notas: (r.data || []).filter((n) => String(n.texto || "").trim()) }; histBox.open = histDados.tarefas.length + histDados.notas.length > 0; histDesenha(); }
