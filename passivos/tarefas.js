@@ -285,8 +285,16 @@ async function historico(id,host){
   if(error){host.append(el("div",{class:"note"},"Histórico indisponível"));return}
   if(!data.length){host.append(el("div",{class:"note"},"Sem registros ainda."));return}
   const porEv={};for(const a of (ax.data||[])){(porEv[a.tarefa_evento_id]=porEv[a.tarefa_evento_id]||[]).push(a)}
-  host.append(el("ul",{class:"tl",style:"margin:0"},data.map(e=>{const li=linhaEvento(e);const as=porEv[e.id];if(as?.length)li.append(el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"},as.map(anexoPill)));return li})));
+  /* 15/12 (sócia, 17h02): embaixo de "Andamento" fica só o que alguém escreveu nesta tarefa. As linhas do sistema (abriu, passou, editou, alterou o
+     prazo, concluiu sem texto) e as notas automáticas das cargas em lote vão para "Ver registro da tarefa (N)", a um clique: o motivo de cada
+     mudança de prazo continua ali. O restante da história está no "Histórico do processo" / "Histórico do cliente". */
+  const linhas=data.map(e=>{const li=linhaEvento(e);const as=porEv[e.id];if(as?.length)li.append(el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"},as.map(anexoPill)));return {li,escrito:li.classList.contains("ev-humano")&&!NOTA_AUTOMATICA.test(String(e.nota||"").trim())}});
+  const escritos=linhas.filter(x=>x.escrito).map(x=>x.li),registro=linhas.filter(x=>!x.escrito).map(x=>x.li);
+  host.append(escritos.length?el("ul",{class:"tl np-tar-escritos",style:"margin:0"},escritos):el("div",{class:"note np-tar-sem-escritos"},"Nenhum andamento escrito nesta tarefa ainda."));
+  if(registro.length)host.append(el("details",{class:"np-tar-reg"},el("summary",{},"Ver registro da tarefa ("+registro.length+")"),el("ul",{class:"tl",style:"margin:6px 0 0"},registro)));
 }
+/* notas gravadas pelo sistema nas cargas do ADVBox e nos encerramentos em lote (mesma regra do histórico completo, passivos/historico.js) */
+const NOTA_AUTOMATICA=/^(?:Retirada em (?:lote em )?\d{2}\/\d{2}\/\d{4}|Encerrada em lote em \d{2}\/\d{2}\/\d{4}|(?:concluída|excluída|reagendada|cancelada|fechada) no ADVBox\b|publicação já tratada no ADVBox\b|Trazida do ADVBox\b)/i;
 async function comentar(id,texto,files){
   const {data:ev,error}=await SB.from("tarefa_eventos").insert({tarefa_id:id,tipo:"comentario",nota:texto,autor:PP.perfil?.id,autor_nome:meuColab()?.nome||PP.perfil?.nome||null}).select("id").single();
   if(error)throw new Error("Não foi possível registrar o comentário");

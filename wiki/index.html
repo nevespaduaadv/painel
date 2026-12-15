@@ -395,6 +395,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Andamento da tarefa mais limpo</b> (15/12): embaixo de ${ui('Andamento')} aparece só o que alguém escreveu naquela tarefa. As linhas do sistema (quem abriu, para quem passou, edições e mudanças de prazo, com o motivo) ficam em ${ui('Ver registro da tarefa')}, a um clique.</li>
 <li><b>Histórico completo mais limpo</b> (15/12): a lista mostra só a abertura das tarefas (com o tipo de tarefa, a descrição e a situação) e o que alguém escreveu. “Concluiu”, “reabriu” e mudanças de etapa sem texto saíram da frente e ficam em ${ui('Mostrar também as movimentações')}.</li>
 <li><b>Histórico do cliente na tarefa sem processo</b> (15/12): a tarefa ligada só ao cliente ganhou a linha ${ui('Histórico do cliente')}, com o mesmo botão ${ui('Mostrar o histórico completo')}. Antes, só as tarefas de processo tinham histórico.</li>
 <li><b>Histórico completo do processo na mesma tela</b> (15/12): em ${ui('Tratar publicação')} e no detalhe da tarefa, o botão ${ui('Mostrar o histórico completo')} abre tudo o que foi registrado naquele processo (andamentos de todas as tarefas, conclusões, repasses e anotações), do mais novo para o mais antigo e com o texto inteiro. Não é mais preciso abrir tarefa por tarefa.</li>
@@ -679,6 +680,7 @@ ${shot('tarefas-quadro',['A fazer.','Fazendo — tarefas com trabalho iniciado.'
 <h2>Abrir uma tarefa</h2>
 ${shot('tarefa-detalhe',['Cliente, núcleo e título.','Prazo ideal: a meta interna, com quanto falta ou há quanto venceu.','Prazo fatal: a data-limite.','Natureza.','Número da tarefa.','Iniciar trabalho: liga o cronômetro e marca como em andamento.','Andamento: o que você fez. Vai para o histórico.','Concluir.','Registrar andamento: grava o tempo e o andamento, sem concluir.','Mais ações.'],'Janela da tarefa','estreita')}
 ${passos(['Clique na tarefa (em Hoje, na lista ou no quadro).','Clique em '+ui('Iniciar trabalho')+' quando começar. O cronômetro registra as horas.','Escreva no campo de andamento o que foi feito.','Clique em '+ui('Registrar andamento')+' para gravar e continuar depois, ou em '+ui('Concluir')+' para encerrar.'])}
+<p>Embaixo do campo de andamento ficam os andamentos já escritos naquela tarefa. O que o sistema registra sozinho (abertura, repasses, edições e mudanças de prazo, cada uma com o motivo) está em ${ui('Ver registro da tarefa')}, logo abaixo.</p>
 ${nota('Para concluir, o andamento tem de ser seu: escreva o que você fez. O registro de outra pessoa na mesma tarefa não libera o botão. Se você já registrou um andamento antes, pode concluir direto.')}
 ${nota('Abrir uma tarefa a partir de Hoje, de Processos e pastas, da Agenda ou de outra tela não muda a tela: o detalhe aparece por cima e, ao fechar, você continua onde estava.')}
 <h2>Histórico do processo</h2>

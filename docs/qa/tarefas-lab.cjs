@@ -45,7 +45,10 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', nuc
 /* ticket (só com tickets=true): a tarefa 'Montar planilha de passivos' aguarda o Financeiro */
 const TICKET = { id: '00000000-0000-4000-8000-000000000007', aguardando_area: 'financeiro', aguardando_por_nome: 'Ana Teste', aguardando_motivo: 'Preciso do extrato consolidado', aguardando_desde: new Date(Date.now() - 86400000).toISOString(), sla_dias: 3, sla_situacao: 'no_prazo' };
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico'] }, marketing: { id: 'u-mkt', nome: 'Yara Teste', papel: 'colaborador', acessos: ['marketing'] } };
-const EVENTOS = (tid) => { const t = TAREFAS.find(x => x.id === tid); const ev = [{ id: 'ev1-' + tid, tarefa_id: tid, tipo: 'criada', autor_nome: 'Maria Eulália Teste', para: 'Caio Teste', criado_em: '2026-11-01T14:10:00Z' }]; if (!t?.cadeia_id) ev.push({ id: 'ev2-' + tid, tarefa_id: tid, tipo: 'comentario', autor: 'u-jur', autor_nome: 'Caio Teste', nota: 'Minuta pronta; falta a guia.', criado_em: '2026-11-05T09:30:00Z' }); return ev; };
+const EVENTOS = (tid) => { const t = TAREFAS.find(x => x.id === tid); const ev = [{ id: 'ev1-' + tid, tarefa_id: tid, tipo: 'criada', autor_nome: 'Maria Eulália Teste', para: 'Caio Teste', criado_em: '2026-11-01T14:10:00Z' }]; if (!t?.cadeia_id) ev.push({ id: 'ev2-' + tid, tarefa_id: tid, tipo: 'comentario', autor: 'u-jur', autor_nome: 'Caio Teste', nota: 'Minuta pronta; falta a guia.', criado_em: '2026-11-05T09:30:00Z' });
+  /* 15/12: linhas do sistema que ficam recolhidas em "Ver registro da tarefa": mudança de prazo com o motivo e nota automática de carga em lote */
+  if (!t?.cadeia_id) ev.push({ id: 'ev3-' + tid, tarefa_id: tid, tipo: 'prazo_alterado', autor_nome: 'Sistema', de: '10/12/2026', para: '14/12/2026', nota: 'Data ajustada para a data do compromisso no ADVBox.', criado_em: '2026-11-06T10:00:00Z' }, { id: 'ev4-' + tid, tarefa_id: tid, tipo: 'comentario', autor: 'u-eulalia', autor_nome: 'Maria Eulália Teste', nota: 'Retirada em lote em 06/12/2026 a pedido da sócia.', criado_em: '2026-11-07T10:00:00Z' });
+  return ev; };
 const histCli = []; /* consultas do histórico do cliente feitas pela tela */
 const DOSSIE_CLI = (cid) => { const ts = TAREFAS.filter(t => t.cliente_id === cid); const a = ts[0], b = ts[1] || ts[0]; if (!a) return [];
   return [
@@ -614,6 +617,22 @@ async function wikiPrints(b, pasta) {
     const antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(700);
     const dlg = await pg.evaluate(() => !!document.querySelector('.np-confirm-dlg'));
     if (semNota && !dlg && escritas.slice(antes).some(x => /PATCH \/rest\/v1\/tarefas/.test(x) && /concluida/.test(x))) ok('responsável conclui a própria tarefa sem confirmação nem aviso'); else falha('responsável: ' + JSON.stringify({ semNota, dlg, esc: escritas.slice(antes) }));
+    await ctx.close(); }
+  // ---------- 15/12 (sócia, 17h02): embaixo de "Andamento" só o que alguém escreveu; linhas do sistema em "Ver registro da tarefa" ----------
+  rel.push('Andamento: só o que foi escrito na tarefa; linhas do sistema recolhidas em "Ver registro da tarefa (N)"');
+  { const { ctx, pg, erros, escritas } = await contexto(b, { perfil: 'admin', casca: 'v3' });
+    const ids = await pg.evaluate(() => { const L = window.PP_TAREFAS.lista().filter(t => t.status === 'aberta' || t.status === 'em_andamento'); return { com: L.find(t => !t.cadeia_id && t.etapa_codigo == null).id, sem: L.find(t => t.cadeia_id).id }; });
+    const ler = () => pg.evaluate(() => { const p = document.querySelector('#view-tarefas .np-painel'); const sec = [...p.querySelectorAll('.np-sec')].find(s => s.querySelector('h3')?.textContent === 'Andamento'); const d = sec.querySelector('details.np-tar-reg'); const vis = (e) => !!e && e.checkVisibility(); /* dentro de <details> fechado o conteúdo existe mas não é desenhado */
+      return { escritos: [...sec.querySelectorAll('.np-tar-escritos li')].map(li => li.textContent.replace(/\s+/g, ' ').slice(0, 90)), semEscritos: sec.querySelector('.np-tar-sem-escritos')?.textContent || null, resumo: d?.querySelector('summary')?.textContent || null, aberto: !!d?.open, regVis: [...(d?.querySelectorAll('.tl li') || [])].filter(vis).length, reg: [...(d?.querySelectorAll('.tl li') || [])].map(li => li.textContent.replace(/\s+/g, ' ').slice(0, 220)) }; });
+    await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), ids.com); await pg.waitForTimeout(900); const a1 = await ler();
+    if (a1.escritos.length === 1 && /Caio Teste/.test(a1.escritos[0]) && /Minuta pronta; falta a guia\./.test(a1.escritos[0]) && a1.resumo === 'Ver registro da tarefa (3)' && !a1.aberto && a1.regVis === 0) ok('embaixo de "Andamento" aparece só o andamento escrito na tarefa; abertura, mudança de prazo e nota automática de carga em lote ficam recolhidas: “' + a1.resumo + '”'); else falha('andamento (resumo): ' + JSON.stringify(a1));
+    await pg.screenshot({ path: path.join(OUT, 'tarefa-andamento-recolhido.png') });
+    const n0 = escritas.length; await pg.click('#view-tarefas .np-painel details.np-tar-reg > summary'); await pg.waitForTimeout(250); const a2 = await ler();
+    if (a2.aberto && a2.regVis === 3 && a2.reg.some(x => /abriu a tarefa para Caio Teste/.test(x)) && a2.reg.some(x => /de 10\/12\/2026 para 14\/12\/2026/.test(x) && /Data ajustada para a data do compromisso no ADVBox\./.test(x)) && a2.reg.some(x => /Retirada em lote em 06\/12\/2026/.test(x)) && a2.escritos.length === 1 && escritas.length === n0) ok('um clique abre o registro da tarefa: quem abriu, a mudança de prazo com o motivo e a nota automática; nada é gravado'); else falha('andamento (registro aberto): ' + JSON.stringify(a2));
+    await pg.screenshot({ path: path.join(OUT, 'tarefa-andamento-registro.png') });
+    await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), ids.sem); await pg.waitForTimeout(900); const a3 = await ler();
+    if (!a3.escritos.length && /Nenhum andamento escrito nesta tarefa ainda\./.test(a3.semEscritos || '') && a3.resumo === 'Ver registro da tarefa (1)' && !a3.aberto) ok('tarefa sem nenhum andamento escrito: avisa que não há andamento e mantém o registro a um clique'); else falha('andamento (sem escritos): ' + JSON.stringify(a3));
+    if (!erros.length) ok('sem erros de página (andamento)'); else falha('erros: ' + JSON.stringify(erros));
     await ctx.close(); }
   // ---------- 15/12 (sócia): tarefa só de cliente (sem processo) mostra o histórico do cliente ----------
   rel.push('tarefa sem processo: "Histórico do cliente" no detalhe, com o histórico completo; só para quem tem Clientes ou Jurídico');
