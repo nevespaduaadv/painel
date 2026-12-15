@@ -121,11 +121,15 @@ const respOk=(t,resp)=>!resp||(resp===SEM_RESP?!t.responsavel_id:t.responsavel_i
    Quem abriu continua avisado no sino quando ela é concluída, cancelada ou reagendada (0034/0083). */
 const pedida=t=>{const m=meuColab();return !!PP.perfil?.id&&t.created_by===PP.perfil.id&&!(m&&t.responsavel_id===m.id)};
 const quemOk=(t,f)=>f.pedidas?pedida(t):respOk(t,f.resp);
+/* 15/12 (sócia): quem abriu a tarefa para outra pessoa não conclui a tarefa dela: só registra andamento. As administradoras continuam
+   podendo concluir, com a confirmação abaixo. Trava de tela (o banco não mudou): vale em todos os caminhos de conclusão deste módulo. */
+const concluirBloqueado=t=>pedida(t)&&!!t.responsavel_id&&PP.perfil?.papel!=="admin";
+const msgBloqueio=t=>{const quem=t.responsavel_nome||nomeColab(t.responsavel_id)||"quem recebeu";return "Você abriu esta tarefa para "+quem+": só "+quem+" conclui. Use Registrar andamento para deixar o seu recado."};
 /* concluir a tarefa que abri para outra pessoa encerra a tarefa DELA: pede confirmação antes (resolve true para seguir) */
 const confirmarDeOutro=t=>new Promise(res=>{
   if(!(pedida(t)&&t.responsavel_id)||!window.NPUI?.confirmar){res(true);return}
   const quem=t.responsavel_nome||nomeColab(t.responsavel_id)||"outra pessoa";let sim=false;
-  const p=NPUI.confirmar({titulo:"Concluir a tarefa de "+quem+"?",mensagem:"Você abriu esta tarefa para "+quem+". Concluir encerra a tarefa para "+quem+" também. Para só registrar o que você fez, use Feito.",confirmar:"Concluir mesmo assim",cancelar:"Voltar",onSim:()=>{sim=true}});
+  const p=NPUI.confirmar({titulo:"Concluir a tarefa de "+quem+"?",mensagem:"Você abriu esta tarefa para "+quem+". Concluir encerra a tarefa para "+quem+" também. Para só registrar o que você fez, use Registrar andamento.",confirmar:"Concluir mesmo assim",cancelar:"Voltar",onSim:()=>{sim=true}});
   Promise.resolve(p).then(()=>res(sim),()=>res(false));
 });
 /* ---------- número da tarefa (04/12, parecer do coordenador jurídico e da controller) ----------
@@ -152,7 +156,13 @@ async function abrirPorNumero(n){n=String(n);let t=T.tarefas.find(x=>String(x.nu
   if(!t){toast("Tarefa #"+n+" não encontrada");return}
   if(tarefasV3()&&(V3.painel||S.tab!=="tarefas"))abrirPainelV3(t);else window.PP_TAREFAS.abrir(t.id)}
 /* texto com atalhos: "#1234" (até 7 algarismos; o número do ADVBox, mais longo, fica como texto) abre a tarefa */
-function comNumeros(texto){const s=String(texto||""),out=[];let i=0;const re=/(^|[^\w#])#(\d{1,7})(?!\d)/g;let m;
+/* 15/12: "(continuação da tarefa <id>)" e "(nova tarefa: <id>)", gravados ao passar concluindo, apareciam com o identificador interno.
+   Viram "#número" quando a tarefa está carregada; senão, um atalho "abrir" que leva à tarefa. */
+const RE_TAREFA_ID=/(tarefa:?\s+)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+function comNumeros(texto){const bruto=String(texto||"");const ids=[];const s=bruto.replace(RE_TAREFA_ID,(tudo,antes,id)=>{const x=T.tarefas.find(y=>y.id===id.toLowerCase());if(x?.numero)return antes+"#"+x.numero;ids.push(id);return antes+"\u0001"+(ids.length-1)+"\u0001"});
+  if(ids.length){const out=[];s.split(/\u0001(\d+)\u0001/).forEach((parte,k)=>{if(k%2){const id=ids[+parte];out.push(el("button",{type:"button",class:"lnk np-tnum-lnk",title:"Abrir a tarefa",onclick:e=>{e.stopPropagation();abrirTarefaCompleta(id)}},"abrir"))}else if(parte)out.push(...comNumerosSimples(parte))});return out}
+  return comNumerosSimples(s)}
+function comNumerosSimples(texto){const s=String(texto||""),out=[];let i=0;const re=/(^|[^\w#])#(\d{1,7})(?!\d)/g;let m;
   while((m=re.exec(s))){const ini=m.index+m[1].length;if(ini>i)out.push(s.slice(i,ini));const n=m[2];
     out.push(el("button",{type:"button",class:"lnk np-tnum-lnk",title:"Abrir a tarefa #"+n,onclick:e=>{e.stopPropagation();abrirPorNumero(n)}},"#"+n));i=ini+n.length+1}
   if(i<s.length)out.push(s.slice(i));return out.length?out:[s]}
@@ -170,7 +180,7 @@ function filtrar(lista,f){
     &&(tarefasV3()||!TICKETS_ATIVOS||!f.tickets||(f.tickets==="minhas"?(ticketDe(t)&&minhasAreas().includes(ticketDe(t).aguardando_area)):!!ticketDe(t))));
 }
 /* 09/12 (sócia): a lista de tarefas dentro da ficha do cliente abria a janela antiga, sem "Corrigir prazo fatal". Fora da tela Tarefas e prazos,
-   na casca nova, a linha abre o mesmo detalhe das outras telas (Concluir, Feito, Mais ações, histórico do processo). */
+   na casca nova, a linha abre o mesmo detalhe das outras telas (Concluir, Registrar andamento, Mais ações, histórico do processo). */
 function abrirDetalhe(t,opts){if(tarefasV3()&&S.tab!=="tarefas")abrirPainelV3(t,opts);else openTarefa(t)}
 function linhaTarefa(t,{mostrarCliente=true}={}){
   const done=el("input",{type:"checkbox",title:"Concluir",style:"width:18px;height:18px;accent-color:var(--gold);cursor:pointer;flex:none;margin-top:3px"});done.checked=t.status==="concluida";
@@ -306,6 +316,7 @@ function mencoes(ta){
 }
 /* concluir a partir da lista: "o que foi feito" é obrigatório (regra da controladoria — toda conclusão alimenta o histórico) */
 function concluirComNota(t){
+  if(concluirBloqueado(t)){toast(msgBloqueio(t));return}
   if(t.etapa_codigo==="analise_ato"){concluirAnalise(t);return}   /* a análise do ato conclui escolhendo o caminho (0126) */
   const ta=el("textarea",{placeholder:"Ex.: petição protocolada (ID 1234); aguardando intimação. Cliente avisado por WhatsApp.",rows:3});const arq=el("input",{type:"file",multiple:""});
   const body=el("div",{class:"form"},el("div",{class:"f full"},el("label",{},"O que foi feito?"),ta,el("div",{class:"help"},"Obrigatório. Vira o último registro do histórico e do dossiê; quem abriu a tarefa é avisado.")),el("div",{class:"f full"},el("label",{},"Anexar (opcional)"),arq));
@@ -315,6 +326,7 @@ function concluirComNota(t){
 const comentarConclusao=concluirComNota;
 /* ---------- Tela da tarefa: o que fazer, para quem passar, o que já aconteceu ---------- */
 async function mudarStatus(t,status,nota,files){
+  if(status==="concluida"&&concluirBloqueado(t))throw new Error(msgBloqueio(t));
   if(status==="concluida"&&t.etapa_codigo==="analise_ato"){concluirAnalise(t);throw new Error("Para concluir a análise, escolha o caminho")}
   const {error}=await SB.from("tarefas").update({status}).eq("id",t.id);
   /* 0115: tarefa de análise com publicação sem providência — o banco recusa e diz quais faltam */
@@ -334,6 +346,7 @@ function passarPara(t,recarregar){
     if(!para.value)throw new Error("Escolha para quem passar");if(para.value===t.responsavel_id&&!concluirMinha.input.checked)throw new Error("Essa pessoa já é a responsável");
     const quem=nomeColab(para.value);const novoPrazo=manter.input.checked?null:(prazoN.value||null);
     if(concluirMinha.input.checked){
+      if(concluirBloqueado(t))throw new Error(msgBloqueio(t).replace("Use Registrar andamento para deixar o seu recado.","Desmarque “Concluir a minha parte” para só trocar o responsável."));
       if(!nota.value.trim())throw new Error("Escreva o que você fez (vai na descrição da nova tarefa)");
       const {data,error}=await SB.rpc("tarefa_passar_concluindo",{p_tarefa:t.id,p_para:para.value,p_prazo:novoPrazo,p_nota:nota.value.trim()});if(error)throw new Error(error.message);
       if(arqP.files.length)await comentar(data,"Anexo recebido de "+(meu?.nome||"")+": "+[...arqP.files].map(f=>f.name).join(", "),[...arqP.files]);
@@ -421,6 +434,7 @@ const CAD={
 };
 window.PP_CADEIAS=CAD;
 async function concluirAnalise(t){
+  if(concluirBloqueado(t)){toast(msgBloqueio(t));return}
   try{await window.PP_PRAZOS?.pronto?.()}catch(e){}
   const [tr,wr,er]=await Promise.all([SB.from("tarefas").select("id,titulo,descricao,analise,publicacao_id,processo_id,cliente_id,responsavel_id,prioridade,status").eq("id",t.id).maybeSingle(),
     SB.from("workflows_prazo").select("*").eq("ativo",true).order("ordem"),SB.from("escritorio").select("dados").eq("id","juridico").maybeSingle()]);
@@ -534,10 +548,12 @@ function openTarefa(t){
   /* ---- concluir: o que foi feito é obrigatório; se o cronômetro desta tarefa estiver rodando, grava o tempo antes ---- */
   /* concluir sem janela extra: o texto da caixa "Andamento" (abaixo) é o registro do que foi feito e é obrigatório */
   let com,arqCom;const btnsConcluir=[];
-  let temRegistro=false; // já existe andamento registrado por alguém nesta tarefa? então pode concluir sem escrever de novo
+  let temRegistro=false; // 15/12: já existe andamento MEU nesta tarefa? então posso concluir sem escrever de novo (o registro de outra pessoa não libera)
+  const bloq=concluirBloqueado(t);
   const concluir=async()=>{
+    if(bloq){toast(msgBloqueio(t));return}
     if(t.etapa_codigo==="analise_ato"){close();concluirAnalise(t);return}
-    const txt=(com?.value||"").trim();if(!txt&&!temRegistro){toast("Escreva na caixa de andamento o que foi feito antes de concluir");com?.focus();return}
+    const txt=(com?.value||"").trim();if(!txt&&!temRegistro){toast("Escreva na caixa de andamento o que você fez antes de concluir");com?.focus();return}
     if(!await confirmarDeOutro(t))return;
     try{if(window.PP_TS&&cronDaTarefa())await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
       await mudarStatus(t,"concluida",txt||null,[...(arqCom?.files||[])]);toast("Tarefa concluída");close();
@@ -546,11 +562,11 @@ function openTarefa(t){
       T.ok=false;await carregar()}catch(e){toast(e.message)}
   };
   const btnConcluir=(cls)=>{const b=el("button",{class:cls,disabled:"",title:"Escreva o que foi feito na caixa de andamento para liberar",onclick:concluir},"✓ Concluir");btnsConcluir.push(b);return b};
-  /* "Feito": encerra o que estava fazendo agora (pausa o cronômetro e grava o tempo; registra o texto da caixa de andamento, se houver) — a tarefa continua aberta */
+  /* "Registrar andamento" (até 14/12 chamava "Feito"): encerra o que estava fazendo agora (pausa o cronômetro e grava o tempo; registra o texto da caixa de andamento, se houver) — a tarefa continua aberta */
   const feito=async()=>{try{const txt=(com?.value||"").trim();const temCron=!!(window.PP_TS&&cronDaTarefa());const ap=temCron?await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null}):null; /* 14/12: ap vazio = cronômetro esquecido, parado sem gravar horas (0160) */
       if(txt||arqCom?.files?.length){await comentar(t.id,txt||"(anexo)",[...(arqCom?.files||[])]);com.value="";if(arqCom){arqCom.value="";btnArq.replaceChildren(ico("clip","Anexar arquivo"))}liberar()}
       toast(txt?"Andamento registrado — tarefa continua aberta":temCron&&!ap?"Cronômetro parado sem gravar horas — tarefa continua aberta":"Tempo gravado — tarefa continua aberta");cron=null;setTimeout(reabrirTela,200)}catch(e){toast(e.message)}};
-  const btnFeito=(cls)=>el("button",{class:cls,title:"Encerra o que você estava fazendo agora (grava o tempo e o andamento) sem concluir a tarefa",onclick:feito},"✓ Feito");
+  const btnFeito=(cls)=>el("button",{class:cls,title:"Encerra o que você estava fazendo agora (grava o tempo e o andamento) sem concluir a tarefa",onclick:feito},"✓ Registrar andamento");
   /* ---- trabalho: cronômetro dentro da tarefa (iniciar = em andamento; pausar grava o tempo; concluir grava e encerra) ---- */
   let cron=null,ativSel=null;const cronDaTarefa=()=>cron&&cron.tarefa_id===t.id?cron:null;
   const trabalho=el("div",{class:"tf-trab"});
@@ -587,10 +603,10 @@ function openTarefa(t){
   if(!window.PP_TS&&aberta)acoes.prepend(btnFeito("btn primary"));
   /* ---- andamento: registro no topo, comentários em destaque, eventos de sistema discretos ---- */
   const hist=el("div",{},el("div",{class:"note"},"Carregando…"));
-  com=el("textarea",{rows:2,style:"flex:1;min-width:0",placeholder:aberta?"O que você fez? Vai para o histórico ao clicar em Feito ou Concluir (ou Ctrl+Enter para só registrar). Pode avisar alguém com @.":"Registrar ou avisar alguém com @. Ctrl+Enter envia."});
+  com=el("textarea",{rows:2,style:"flex:1;min-width:0",placeholder:aberta?"O que você fez? Vai para o histórico ao clicar em Registrar andamento ou Concluir (ou Ctrl+Enter para só registrar). Pode avisar alguém com @.":"Registrar ou avisar alguém com @. Ctrl+Enter envia."});
   arqCom=el("input",{type:"file",multiple:"",style:"display:none"});arqCom.onchange=()=>{btnArq.replaceChildren(ico("clip","Anexar arquivo"),arqCom.files.length?" "+arqCom.files.length:"")};
-  const liberar=()=>{const ok=!!com.value.trim()||temRegistro;btnsConcluir.forEach(b=>{b.disabled=!ok;b.title=ok?(com.value.trim()?"Concluir com este registro":"Concluir (já há andamento registrado)"):"Escreva o que foi feito na caixa de andamento para liberar"})};com.addEventListener("input",liberar);
-  SB.from("tarefa_eventos").select("id").eq("tarefa_id",t.id).eq("tipo","comentario").limit(1).then(({data})=>{temRegistro=!!(data&&data.length);liberar();const n=card.querySelector(".tf-nota-concluir");if(n)n.textContent=temRegistro?"Já há andamento registrado — pode concluir direto ou acrescentar um registro.":"Concluir exige o andamento preenchido (o que foi feito)."});
+  const liberar=()=>{const ok=!bloq&&(!!com.value.trim()||temRegistro);btnsConcluir.forEach(b=>{b.disabled=!ok;b.title=bloq?msgBloqueio(t):ok?(com.value.trim()?"Concluir com este registro":"Concluir (já há andamento seu registrado)"):"Escreva o que você fez na caixa de andamento para liberar"})};com.addEventListener("input",liberar);
+  SB.from("tarefa_eventos").select("id").eq("tarefa_id",t.id).eq("tipo","comentario").eq("autor",PP.perfil?.id).limit(1).then(({data})=>{temRegistro=!!(data&&data.length);liberar();const n=card.querySelector(".tf-nota-concluir");if(n)n.textContent=bloq?msgBloqueio(t):temRegistro?"Já há andamento seu registrado — pode concluir direto ou acrescentar um registro.":"Concluir exige o seu andamento: escreva o que você fez. O registro de outra pessoa não libera."});
   const btnArq=el("button",{class:"btn sm",title:"Anexar arquivo ao registro",onclick:()=>arqCom.click()},"📎");
   const registrar=async()=>{if(!com.value.trim()&&!arqCom.files.length)return;try{await comentar(t.id,com.value.trim()||"(anexo)",[...arqCom.files]);com.value="";arqCom.value="";btnArq.replaceChildren(ico("clip","Anexar arquivo"));temRegistro=true;liberar();toast("Registrado");historico(t.id,hist)}catch(e){toast(e.message)}};
   com.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))registrar()});
@@ -1134,26 +1150,28 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   carregarPend();window.PP_TAREFAS._pendPub=id=>{if(id===t.id)carregarPend().then(()=>{if(!pend.hidden)pend.scrollIntoView({block:"nearest"})})};
   /* Fase 4B · B3: tarefa do núcleo Acompanhamento PJ com cliente → bloco cruzado só leitura + "Abrir acompanhamento" (contrato PP_ACOMP; null sem permissão). O vínculo é só cliente+núcleo: nada é inferido sobre negociações. */
   const acomp=t.nucleo==="acompanhamento_pj"&&t.cliente_id&&window.PP_ACOMP?.bloco?window.PP_ACOMP.bloco(t.cliente_id):null;
-  /* andamento: registro obrigatório para concluir (regra da controladoria) — mesma lógica da V2 */
-  let temRegistro=false;const btnsConcluir=[];
-  const com=el("textarea",{rows:3,class:"np-ta",placeholder:aberta?"O que você fez? Vai para o histórico ao clicar em Feito ou Concluir (Ctrl+Enter só registra). Avise alguém com @.":"Registrar ou avisar alguém com @. Ctrl+Enter envia."});
+  /* andamento: registro obrigatório para concluir (regra da controladoria) — mesma lógica da V2.
+     15/12 (sócia): vale o registro de quem conclui (o andamento de outra pessoa não libera) e quem abriu a tarefa para outro não conclui. */
+  let temRegistro=false;const btnsConcluir=[];const bloq=concluirBloqueado(t);
+  const com=el("textarea",{rows:3,class:"np-ta",placeholder:aberta?"O que você fez? Vai para o histórico ao clicar em Registrar andamento ou Concluir (Ctrl+Enter só registra). Avise alguém com @.":"Registrar ou avisar alguém com @. Ctrl+Enter envia."});
   const arqCom=el("input",{type:"file",multiple:"",style:"display:none"});const btnArq=NPUI.ib("clip","Anexar arquivo",()=>arqCom.click());arqCom.onchange=()=>{btnArq.setAttribute("aria-label",arqCom.files.length?arqCom.files.length+" arquivo(s) para anexar":"Anexar arquivo");btnArq.classList.toggle("on",arqCom.files.length>0)};
-  const liberar=()=>{const ok=!!com.value.trim()||temRegistro;btnsConcluir.forEach(b=>{b.disabled=!ok;b.title=ok?(com.value.trim()?"Concluir com este registro":"Concluir (já há andamento registrado)"):"Escreva o que foi feito no andamento para liberar"})};
+  const liberar=()=>{const ok=!bloq&&(!!com.value.trim()||temRegistro);btnsConcluir.forEach(b=>{b.disabled=!ok;b.title=bloq?msgBloqueio(t):ok?(com.value.trim()?"Concluir com este registro":"Concluir (já há andamento seu registrado)"):"Escreva o que você fez no andamento para liberar"})};
   com.addEventListener("input",liberar);mencoes(com);
   const hist=el("div",{},el("div",{class:"np-rodape",style:"padding:0"},"Carregando…"));
   const registrar=async()=>{if(!com.value.trim()&&!arqCom.files.length)return;try{await comentar(t.id,com.value.trim()||"(anexo)",[...arqCom.files]);com.value="";arqCom.value="";arqCom.onchange();temRegistro=true;liberar();historico(t.id,hist);noPe("Registrado")}catch(e){toast(e.message)}};
   com.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();registrar()}});
-  SB.from("tarefa_eventos").select("id").eq("tarefa_id",t.id).eq("tipo","comentario").limit(1).then(({data})=>{temRegistro=!!(data&&data.length);liberar();nota.textContent=temRegistro?"Já há andamento registrado — pode concluir direto ou acrescentar.":"Concluir exige o andamento preenchido (o que foi feito)."});
+  SB.from("tarefa_eventos").select("id").eq("tarefa_id",t.id).eq("tipo","comentario").eq("autor",PP.perfil?.id).limit(1).then(({data})=>{temRegistro=!!(data&&data.length);liberar();nota.textContent=bloq?"":temRegistro?"Já há andamento seu registrado — pode concluir direto ou acrescentar.":"Concluir exige o seu andamento: escreva o que você fez. O registro de outra pessoa não libera."});
   const nota=el("div",{class:"np-rodape",style:"padding:4px 0 0"},"");
-  const notaPed=aberta&&pedida(t)&&t.responsavel_id?el("div",{class:"np-rodape","data-np-nota-pedida":"1",style:"padding:4px 0 0"},"Você abriu esta tarefa para "+(t.responsavel_nome||"outra pessoa")+": ela está na lista de "+(t.responsavel_nome||"quem recebeu")+", não na sua. Feito registra o seu recado; Concluir encerra a tarefa para os dois."):null;
+  const notaPed=aberta&&pedida(t)&&t.responsavel_id?el("div",{class:"np-rodape","data-np-nota-pedida":"1",style:"padding:4px 0 0"},"Você abriu esta tarefa para "+(t.responsavel_nome||"outra pessoa")+": ela está na lista de "+(t.responsavel_nome||"quem recebeu")+", não na sua. "+(bloq?"Só "+(t.responsavel_nome||"quem recebeu")+" conclui; Registrar andamento grava o seu recado.":"Registrar andamento grava o seu recado; Concluir encerra a tarefa para os dois.")):null;
   const andamento=NPUI.secao("Andamento",el("div",{style:"display:flex;gap:6px;align-items:flex-start"},com,btnArq,arqCom),nota,notaPed,hist);
   /* feedback no lugar: a mensagem aparece no rodapé do painel, não em toast */
   const aviso=el("span",{class:"np-marca ok",role:"status","aria-live":"polite"});const noPe=(txt)=>{aviso.textContent=txt;aviso.animate([{opacity:0},{opacity:1}],{duration:NPUI.ms(160)});clearTimeout(noPe.t);noPe.t=setTimeout(()=>{aviso.textContent=""},4000)};
-  /* cronômetro (PP_TS), Feito e Concluir — mesmas regras da V2 */
+  /* cronômetro (PP_TS), Registrar andamento e Concluir — mesmas regras da V2 */
   let cron=null,ativSel=null;const cronDaTarefa=()=>cron&&cron.tarefa_id===t.id?cron:null;const trabalho=el("div",{class:"np-trab",style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap"});
   const reabrirTela=()=>{T.ok=false;carregar().then(()=>{const n=T.tarefas.find(x=>x.id===t.id);if(n)abrirPainelV3(n,{silencioso:true});else P.fechar()})};
-  const concluir=async()=>{if(t.etapa_codigo==="analise_ato"){V3.aberta=null;P.fechar();concluirAnalise(t);return}
-    const txt=com.value.trim();if(!txt&&!temRegistro){com.focus();nota.textContent="Escreva no andamento o que foi feito antes de concluir.";return}
+  const concluir=async()=>{if(bloq){nota.textContent=msgBloqueio(t);return}
+    if(t.etapa_codigo==="analise_ato"){V3.aberta=null;P.fechar();concluirAnalise(t);return}
+    const txt=com.value.trim();if(!txt&&!temRegistro){com.focus();nota.textContent="Escreva no andamento o que você fez antes de concluir.";return}
     if(!await confirmarDeOutro(t))return;
     try{if(window.PP_TS&&cronDaTarefa())await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
       await mudarStatus(t,"concluida",txt||null,[...arqCom.files]);V3.recem.set(t.id,{quando:Date.now()});
@@ -1172,9 +1190,9 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
         cron=await window.PP_TS.iniciarDireto(t);if(t.status==="aberta")await SB.from("tarefas").update({status:"em_andamento"}).eq("id",t.id);noPe("Cronômetro ligado");setTimeout(reabrirTela,300)}catch(err){toast(err.message)}finally{btn.disabled=false}}}),el("span",{class:"np-rodape",style:"padding:0"},t.status==="em_andamento"?"Em andamento (cronômetro pausado)":"Iniciar liga o cronômetro e marca como em andamento"))};
   if(window.PP_TS&&aberta)window.PP_TS.cronAtual().then(c=>{cron=c;desenharTrabalho()});
   const trab=aberta&&window.PP_TS?NPUI.secao("Trabalho",trabalho):null;
-  /* rodapé: Concluir · Feito · Mais ações (passar, ticket, horas, dossiê, editar/reagendar, reabrir, abrir em janela) */
+  /* rodapé: Concluir · Registrar andamento (até 14/12: Feito) · Mais ações (passar, ticket, horas, dossiê, editar/reagendar, reabrir, abrir em janela) */
   const btnConcluir=aberta&&!readOnly()?NPUI.btn("Concluir",{variante:"pri",icone:"check",disabled:true,onclick:concluir}):null;if(btnConcluir)btnsConcluir.push(btnConcluir);
-  const btnFeito=aberta&&!readOnly()?NPUI.btn("Feito",{title:"Grava o tempo do cronômetro e/ou o andamento sem concluir a tarefa",disabled:true,onclick:feito}):null;
+  const btnFeito=aberta&&!readOnly()?NPUI.btn("Registrar andamento",{title:"Grava o tempo do cronômetro e/ou o andamento sem concluir a tarefa",disabled:true,onclick:feito}):null;
   const liberarFeito=()=>{if(!btnFeito)return;const ok=temOQueGravar();btnFeito.disabled=!ok;btnFeito.title=ok?"Grava "+[cronDaTarefa()?"o tempo do cronômetro":null,com.value.trim()?"o andamento":arqCom.files.length?"o anexo":null].filter(Boolean).join(" e ")+" sem concluir a tarefa":"Escreva um andamento, anexe um arquivo ou ligue o cronômetro para gravar"};
   com.addEventListener("input",liberarFeito);arqCom.addEventListener("change",liberarFeito);
   const mais=NPUI.btn("Mais ações",{variante:"ghost",onclick:(e)=>NPUI.pop(e.currentTarget,[

@@ -45,7 +45,7 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', nuc
 /* ticket (só com tickets=true): a tarefa 'Montar planilha de passivos' aguarda o Financeiro */
 const TICKET = { id: '00000000-0000-4000-8000-000000000007', aguardando_area: 'financeiro', aguardando_por_nome: 'Ana Teste', aguardando_motivo: 'Preciso do extrato consolidado', aguardando_desde: new Date(Date.now() - 86400000).toISOString(), sla_dias: 3, sla_situacao: 'no_prazo' };
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico'] } };
-const EVENTOS = (tid) => { const t = TAREFAS.find(x => x.id === tid); const ev = [{ id: 'ev1-' + tid, tarefa_id: tid, tipo: 'criada', autor_nome: 'Maria Eulália Teste', para: 'Caio Teste', criado_em: '2026-11-01T14:10:00Z' }]; if (!t?.cadeia_id) ev.push({ id: 'ev2-' + tid, tarefa_id: tid, tipo: 'comentario', autor_nome: 'Caio Teste', nota: 'Minuta pronta; falta a guia.', criado_em: '2026-11-05T09:30:00Z' }); return ev; };
+const EVENTOS = (tid) => { const t = TAREFAS.find(x => x.id === tid); const ev = [{ id: 'ev1-' + tid, tarefa_id: tid, tipo: 'criada', autor_nome: 'Maria Eulália Teste', para: 'Caio Teste', criado_em: '2026-11-01T14:10:00Z' }]; if (!t?.cadeia_id) ev.push({ id: 'ev2-' + tid, tarefa_id: tid, tipo: 'comentario', autor: 'u-jur', autor_nome: 'Caio Teste', nota: 'Minuta pronta; falta a guia.', criado_em: '2026-11-05T09:30:00Z' }); return ev; };
 const sessao = (perfil) => ({ access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: perfil.id, email: perfil.id + '@lab.exemplo', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } });
 
 async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', reduz = false, touch = false, extraLS = {}, tickets = false, minhas = false, dsf = 1 } = {}) {
@@ -78,7 +78,7 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (p.startsWith('/rest/v1/processos')) return json([{ id: 'p1', cliente_id: 'c1', numero_cnj: '0000001-11.2026.8.26.0196', parte_contraria: 'Banco Sigma' }]);
     if (p.startsWith('/rest/v1/v_tickets')) return json(tickets ? [TICKET] : []);
     if (p.startsWith('/rest/v1/motivos_reagendamento')) return json([{ id: 'm1', motivo: 'Pedido do cliente', exige_complemento: false, ativo: true, ordem: 1 }, { id: 'm2', motivo: 'Outro', exige_complemento: true, ativo: true, ordem: 9 }]);
-    if (p.startsWith('/rest/v1/tarefa_eventos')) { const tid = (u.searchParams.get('tarefa_id') || '').replace('eq.', ''); const tipo = u.searchParams.get('tipo'); let ev = EVENTOS(tid); if (tipo) ev = ev.filter(e => e.tipo === tipo.replace('eq.', '')); return json(ev); }
+    if (p.startsWith('/rest/v1/tarefa_eventos')) { const tid = (u.searchParams.get('tarefa_id') || '').replace('eq.', ''); const tipo = u.searchParams.get('tipo'); let ev = EVENTOS(tid); if (tipo) ev = ev.filter(e => e.tipo === tipo.replace('eq.', '')); const autor = u.searchParams.get('autor'); if (autor) ev = ev.filter(e => e.autor === autor.replace('eq.', '')); /* 15/12: só o andamento de quem está logado libera o Concluir */ return json(ev); }
     if (p.startsWith('/rest/v1/anexos')) return json([]);
     if (p.startsWith('/rest/v1/tipos_tarefa')) return json(TIPOS);
     return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
@@ -177,7 +177,7 @@ async function wikiPrints(b, pasta) {
     const t0 = await pg.evaluate(() => window.PP_TAREFAS.lista().find(t => t.cadeia_id && t.etapa_codigo === 'protocolar').id);
     await pg.click(`.np-it[data-id="${t0}"] .np-it-abrir`); await pg.waitForTimeout(700);
     const pa = await pg.evaluate(() => { const p = document.querySelector('#view-tarefas .np-painel'); const props = Object.fromEntries([...p.querySelectorAll('.np-props dt')].map(dt => [dt.textContent, dt.nextElementSibling.textContent.trim()])); return { hidden: p.hidden, inert: p.hasAttribute('inert'), modo: p.dataset.modo, titulo: p.querySelector('h2').textContent, trilha: p.querySelector('.np-trilha-p').textContent, props, secoes: [...p.querySelectorAll('.np-sec h3')].map(h => h.textContent), passos: p.querySelectorAll('.np-passos li').length, hist: p.querySelectorAll('.tl li').length, foco: document.activeElement.getAttribute('aria-label'), atual: document.querySelector('.np-it[aria-current="true"]')?.dataset.id, aberta: document.querySelector('.np-obra').classList.contains('np-aberta'), largura: document.querySelector('.np-painel').getBoundingClientRect().width, pe: [...p.querAll || p.querySelectorAll('.np-p-pe button')].map(b => b.textContent.trim()), concluirDesab: p.querySelector('.np-p-pe .np-btn.pri')?.disabled }; });
-    const okPa = !pa.hidden && !pa.inert && pa.modo === 'centro' && /Protocolar embargos/.test(pa.titulo) && /Empresa Alfa/.test(pa.trilha) && /\d{2}\/\d{2}\/\d{4} às 23:59/.test(pa.props['Prazo ideal']) && /há 3 dias/.test(pa.props['Prazo ideal']) && /^\d{2}\/\d{2}\/\d{4}/.test(pa.props['Prazo fatal'] || '') && /ontem|há 1 dia/.test(pa.props['Prazo fatal'] || '') && pa.props.Responsável.includes('Caio') && pa.secoes.includes('Cadeia do prazo') && pa.secoes.includes('Descrição') && pa.secoes.includes('Andamento') && pa.passos === 2 && pa.hist === 1 && pa.foco === 'Fechar (Esc)' && pa.atual === t0 && pa.aberta && Math.round(pa.largura) === 860 && pa.pe.includes('Concluir') && !pa.pe.includes('Concluir e confirmar protocolo') && pa.pe.includes('Feito') && pa.pe.includes('Mais ações') && pa.concluirDesab === true;
+    const okPa = !pa.hidden && !pa.inert && pa.modo === 'centro' && /Protocolar embargos/.test(pa.titulo) && /Empresa Alfa/.test(pa.trilha) && /\d{2}\/\d{2}\/\d{4} às 23:59/.test(pa.props['Prazo ideal']) && /há 3 dias/.test(pa.props['Prazo ideal']) && /^\d{2}\/\d{2}\/\d{4}/.test(pa.props['Prazo fatal'] || '') && /ontem|há 1 dia/.test(pa.props['Prazo fatal'] || '') && pa.props.Responsável.includes('Caio') && pa.secoes.includes('Cadeia do prazo') && pa.secoes.includes('Descrição') && pa.secoes.includes('Andamento') && pa.passos === 2 && pa.hist === 1 && pa.foco === 'Fechar (Esc)' && pa.atual === t0 && pa.aberta && Math.round(pa.largura) === 860 && pa.pe.includes('Concluir') && !pa.pe.includes('Concluir e confirmar protocolo') && pa.pe.includes('Registrar andamento') && !pa.pe.includes('Feito') && pa.pe.includes('Mais ações') && pa.concluirDesab === true;
     if (okPa) ok(`painel split 440 px: trilha, título, prazo ideal e prazo fatal (cada um com a data exata e o relativo), cadeia (${pa.passos} etapas), descrição, andamento, histórico (${pa.hist} evento), foco no Fechar, linha marcada aria-current, Concluir desabilitado até haver andamento`); else falha('painel: ' + JSON.stringify(pa));
     // Concluir libera ao digitar; liga aos mesmos fluxos: mudarStatus/comentar (espiões em SB.from('tarefas').update e insert tarefa_eventos)
     await pg.fill('#view-tarefas .np-painel textarea', 'Protocolado sob o nº 123.'); await pg.waitForTimeout(100);
@@ -192,13 +192,13 @@ async function wikiPrints(b, pasta) {
     // Feito: desabilitado sem nada a gravar; com texto grava andamento (POST tarefa_eventos) e NÃO diz "tempo gravado"
     await pg.waitForTimeout(500); const tf = await pg.evaluate(() => window.PP_TAREFAS.lista().find(t => t.status === 'aberta' && !t.cadeia_id && t.cliente_id && t.faixa === 'd7').id);
     await pg.click(`.np-it[data-id="${tf}"] .np-it-abrir`); await pg.waitForTimeout(600);
-    const f0 = await pg.evaluate(() => { const b = [...document.querySelectorAll('.np-p-pe button')].find(x => x.textContent.trim() === 'Feito'); return { desab: b.disabled, title: b.title }; });
+    const f0 = await pg.evaluate(() => { const b = [...document.querySelectorAll('.np-p-pe button')].find(x => x.textContent.trim() === 'Registrar andamento'); return { desab: b.disabled, title: b.title }; });
     await pg.fill('#view-tarefas .np-painel textarea', 'Liguei para o banco; aguardando retorno.'); await pg.waitForTimeout(80);
-    const f1 = await pg.evaluate(() => { const b = [...document.querySelectorAll('.np-p-pe button')].find(x => x.textContent.trim() === 'Feito'); return { desab: b.disabled, title: b.title }; });
-    const antesF = escritas.length; await pg.click('.np-p-pe button:has-text("Feito")'); await pg.waitForTimeout(250);
+    const f1 = await pg.evaluate(() => { const b = [...document.querySelectorAll('.np-p-pe button')].find(x => x.textContent.trim() === 'Registrar andamento'); return { desab: b.disabled, title: b.title }; });
+    const antesF = escritas.length; await pg.click('.np-p-pe button:has-text("Registrar andamento")'); await pg.waitForTimeout(250);
     const f2 = await pg.evaluate(() => document.querySelector('.np-p-pe [role="status"]')?.textContent || '');
     const escF = escritas.slice(antesF);
-    if (f0.desab && /Escreva um andamento/.test(f0.title) && !f1.desab && /o andamento/.test(f1.title) && escF.some(e => /POST \/rest\/v1\/tarefa_eventos\S* .*comentario/.test(e)) && !escF.some(e => /PATCH \/rest\/v1\/tarefas/.test(e)) && /^Andamento registrado — tarefa continua aberta$/.test(f2)) ok(`Feito: desabilitado sem nada a gravar ("${f0.title}"); com texto habilita e grava só o andamento; feedback "${f2}" (sem "tempo gravado")`); else falha('Feito: ' + JSON.stringify({ f0, f1, f2, escF }));
+    if (f0.desab && /Escreva um andamento/.test(f0.title) && !f1.desab && /o andamento/.test(f1.title) && escF.some(e => /POST \/rest\/v1\/tarefa_eventos\S* .*comentario/.test(e)) && !escF.some(e => /PATCH \/rest\/v1\/tarefas/.test(e)) && /^Andamento registrado — tarefa continua aberta$/.test(f2)) ok(`Registrar andamento (antes “Feito”): desabilitado sem nada a gravar ("${f0.title}"); com texto habilita e grava só o andamento; feedback "${f2}" (sem "tempo gravado")`); else falha('Feito: ' + JSON.stringify({ f0, f1, f2, escF }));
     await pg.waitForTimeout(700);
     // Mais ações: itens e ligação com as funções da V2 (modal abre)
     await pg.waitForTimeout(500); const t1 = await pg.evaluate(() => window.PP_TAREFAS.lista().find(t => t.status === 'aberta' && !t.cadeia_id && t.cliente_id).id);
@@ -458,7 +458,7 @@ async function wikiPrints(b, pasta) {
     const ro = await c2.pg.evaluate(() => ({ checks: document.querySelectorAll('#view-tarefas .np-check').length, nova: !!document.querySelector(':is(#view-tarefas .np-tb-dir, #np-acao) .np-btn.pri'), drag: document.querySelector('.np-cardq')?.getAttribute('draggable') }));
     await c2.pg.click('#view-tarefas .np-it .np-it-abrir'); await c2.pg.waitForTimeout(400);
     const roP = await c2.pg.evaluate(() => [...document.querySelectorAll('.np-p-pe button')].map(b => b.textContent.trim()));
-    if (ro.checks === 0 && !ro.nova && !roP.includes('Concluir') && !roP.includes('Feito') && roP.includes('Mais ações')) ok(`só leitura (readOnly): sem checks, sem Nova tarefa, painel sem Concluir/Feito (${roP.join(' · ')})`); else falha('readOnly: ' + JSON.stringify({ ro, roP }));
+    if (ro.checks === 0 && !ro.nova && !roP.includes('Concluir') && !roP.includes('Registrar andamento') && roP.includes('Mais ações')) ok(`só leitura (readOnly): sem checks, sem Nova tarefa, painel sem Concluir/Registrar andamento (${roP.join(' · ')})`); else falha('readOnly: ' + JSON.stringify({ ro, roP }));
     await c2.ctx.close(); }
   // ---------- 7. teclado, ARIA, atalhos não disparam em campos ----------
   rel.push('7. teclado e ARIA');
@@ -545,7 +545,7 @@ async function wikiPrints(b, pasta) {
     if (!j.seletor && j.resp === 'col-caio' && j.so) ok('perfil sem permissão de equipe: sem seletor, "Só as suas", abrindo nas tarefas em que é o responsável'); else falha('perfil comum: ' + JSON.stringify(j));
     await ctx.close(); }
   // ---------- 14/12 (sócia): tarefa aberta para outra pessoa ----------
-  rel.push('tarefa aberta para outra pessoa: fora da lista de quem abriu, filtro "Abri para outros", Feito não conclui e Concluir pede confirmação');
+  rel.push('tarefa aberta para outra pessoa: fora da lista de quem abriu, filtro "Abri para outros", Registrar andamento não conclui; quem abriu não conclui (15/12) e a administradora conclui com confirmação');
   { const c0 = await contexto(b, { perfil: 'juridico', casca: 'v3', minhas: true });
     const semChip = await c0.pg.evaluate(() => !document.querySelector('#view-tarefas [data-np-pedidas]'));
     if (semChip) ok('sem tarefa aberta para outros, o filtro "Abri para outros" não aparece'); else falha('chip apareceu sem tarefas');
@@ -560,31 +560,47 @@ async function wikiPrints(b, pasta) {
     await pg.click('#view-tarefas [data-np-pedidas]'); await pg.waitForTimeout(250);
     const c = await pg.evaluate((ids) => { const vis = [...document.querySelectorAll('#view-tarefas .np-it[data-id]')].map(e => e.dataset.id); return { linhas: vis.length, so: vis.every(id => ids.includes(id)), quem: [...document.querySelectorAll('#view-tarefas .np-it .np-quem')].map(e => e.getAttribute('title') || e.textContent.trim()), f: window.PP_TAREFAS.filtroAtual() }; }, pre.ids);
     if (c.linhas === 2 && c.so && c.f.pedidas === true && c.f.resp === 'col-caio') ok('o filtro mostra só as 2 tarefas abertas para a colega, com o nome dela na linha'); else falha('filtro pedidas: ' + JSON.stringify(c));
-    // abre uma delas: aviso no painel, Feito só registra, Concluir pede confirmação
+    // abre uma delas: aviso no painel, Registrar andamento só registra, Concluir fica travado para quem abriu (15/12, sócia)
     await pg.click(`#view-tarefas .np-it[data-id="${pre.ids[0]}"] .np-it-abrir`); await pg.waitForTimeout(700);
     const pn = await pg.evaluate(() => ({ nota: document.querySelector('#view-tarefas .np-painel [data-np-nota-pedida]')?.textContent || null }));
-    if (pn.nota && /Você abriu esta tarefa para Maria Eduarda Teste/.test(pn.nota) && /Concluir encerra a tarefa para os dois/.test(pn.nota)) ok('painel avisa quem abriu: ' + pn.nota); else falha('aviso no painel: ' + JSON.stringify(pn));
+    if (pn.nota && /Você abriu esta tarefa para Maria Eduarda Teste/.test(pn.nota) && /Só Maria Eduarda Teste conclui; Registrar andamento grava o seu recado\./.test(pn.nota) && !/para os dois/.test(pn.nota)) ok('painel avisa quem abriu: ' + pn.nota); else falha('aviso no painel: ' + JSON.stringify(pn));
     await pg.fill('#view-tarefas .np-painel textarea', 'Segue a inicial para conferência.'); await pg.waitForTimeout(100);
-    let antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Feito")'); await pg.waitForTimeout(1800); /* Feito recarrega a lista e reabre o painel */
+    const trava = await pg.evaluate(() => { const b = document.querySelector('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); return { desab: b.disabled, title: b.title }; });
+    if (trava.desab && /só Maria Eduarda Teste conclui/.test(trava.title) && /Registrar andamento/.test(trava.title)) ok('quem abriu a tarefa para outra pessoa não conclui: Concluir fica desabilitado mesmo com o andamento escrito (“' + trava.title + '”)'); else falha('trava do Concluir: ' + JSON.stringify(trava));
+    let antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe button:has-text("Registrar andamento")'); await pg.waitForTimeout(1800); /* recarrega a lista e reabre o painel */
     const novF = escritas.slice(antes); const stF = await pg.evaluate((id) => window.PP_TAREFAS.lista().find(t => t.id === id)?.status, pre.ids[0]);
-    if (novF.some(x => /POST \/rest\/v1\/tarefa_eventos/.test(x)) && !novF.some(x => /PATCH \/rest\/v1\/tarefas/.test(x)) && stF === 'aberta') ok('Feito registra o recado no histórico e não muda o estado da tarefa'); else falha('Feito: ' + JSON.stringify({ novF, stF }));
-    await pg.fill('#view-tarefas .np-painel textarea', 'Tudo certo.'); await pg.waitForTimeout(100);
-    antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(350);
-    const dlg = await pg.evaluate(() => { const d = document.querySelector('.np-confirm-dlg'); return d ? { titulo: d.querySelector('h2')?.textContent, txt: d.querySelector('.np-confirm-txt')?.textContent, botoes: [...d.querySelectorAll('.np-alert-f button')].map(x => x.textContent) } : null; });
-    if (dlg && dlg.titulo === 'Concluir a tarefa de Maria Eduarda Teste?' && /encerra a tarefa para Maria Eduarda Teste também/.test(dlg.txt) && dlg.botoes.join('|') === 'Voltar|Concluir mesmo assim') ok('Concluir pede confirmação: "' + dlg.titulo + '" (' + dlg.botoes.join(' / ') + ')'); else falha('confirmação: ' + JSON.stringify(dlg));
-    await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Voltar")'); await pg.waitForTimeout(350);
-    const volta = await pg.evaluate(() => ({ dlg: !!document.querySelector('.np-confirm-dlg'), painel: !document.querySelector('#view-tarefas .np-painel')?.hidden }));
-    if (!volta.dlg && volta.painel && !escritas.slice(antes).some(x => /PATCH \/rest\/v1\/tarefas/.test(x))) ok('Voltar: nada é gravado e o painel continua aberto'); else falha('voltar: ' + JSON.stringify({ volta, esc: escritas.slice(antes) }));
-    antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(350); await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Concluir mesmo assim")'); await pg.waitForTimeout(900);
-    if (escritas.slice(antes).some(x => new RegExp('PATCH /rest/v1/tarefas\\?id=eq\\.' + pre.ids[0]).test(x) && /concluida/.test(x))) ok('Concluir mesmo assim: grava a conclusão da tarefa'); else falha('concluir confirmado: ' + JSON.stringify(escritas.slice(antes)));
+    if (novF.some(x => /POST \/rest\/v1\/tarefa_eventos/.test(x)) && !novF.some(x => /PATCH \/rest\/v1\/tarefas/.test(x)) && stF === 'aberta') ok('Registrar andamento grava o recado no histórico e não muda o estado da tarefa'); else falha('Registrar andamento: ' + JSON.stringify({ novF, stF }));
+    // as outras portas de conclusão também recusam: o atalho da lista (concluirComNota) e “Passar para… concluindo a minha parte”
+    antes = escritas.length; const porta = await pg.evaluate((id) => { const t = window.PP_TAREFAS.lista().find(x => x.id === id); window.PP_TAREFAS.concluirComNota(t); return { modal: !!document.querySelector('#modalHost .modal'), dlg: !!document.querySelector('.np-confirm-dlg'), aviso: [...document.querySelectorAll('.toast, .np-toast, [role="status"], [role="alert"]')].map(e => e.textContent).join(' | ') }; }, pre.ids[0]); await pg.waitForTimeout(300);
+    if (!porta.modal && !porta.dlg && /só Maria Eduarda Teste conclui/.test(porta.aviso) && !escritas.slice(antes).some(x => /PATCH \/rest\/v1\/tarefas/.test(x))) ok('concluir pelo atalho da lista também é recusado, com a mesma explicação; nada é gravado'); else falha('atalho da lista: ' + JSON.stringify({ porta, esc: escritas.slice(antes) }));
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + JSON.stringify(erros));
-    alvoFx.forEach(t => { t.created_by = 'u-eulalia'; });
-    await ctx.close(); }
+    await ctx.close();
+    // administradora que abriu a tarefa para outra pessoa: continua podendo concluir, com a confirmação
+    alvoFx.forEach(t => { t.created_by = 'u-admin'; });
+    { const { ctx, pg, erros, escritas } = await contexto(b, { perfil: 'admin', casca: 'v3' });
+      await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), pre.ids[0]); await pg.waitForTimeout(900);
+      const pa = await pg.evaluate(() => ({ nota: document.querySelector('#view-tarefas .np-painel [data-np-nota-pedida]')?.textContent || null, reg: document.querySelector('#view-tarefas .np-painel .np-sec .np-rodape')?.textContent || '', desab: document.querySelector('#view-tarefas .np-painel .np-p-pe .np-btn.pri')?.disabled }));
+      if (pa.nota && /Concluir encerra a tarefa para os dois/.test(pa.nota) && pa.desab === true) ok('administradora: aviso de que Concluir encerra para os dois; Concluir espera o andamento dela (o registro de outra pessoa não libera)'); else falha('admin (aviso): ' + JSON.stringify(pa));
+      await pg.fill('#view-tarefas .np-painel textarea', 'Tudo certo.'); await pg.waitForTimeout(100);
+      let antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(350);
+      const dlg = await pg.evaluate(() => { const d = document.querySelector('.np-confirm-dlg'); return d ? { titulo: d.querySelector('h2')?.textContent, txt: d.querySelector('.np-confirm-txt')?.textContent, botoes: [...d.querySelectorAll('.np-alert-f button')].map(x => x.textContent) } : null; });
+      if (dlg && dlg.titulo === 'Concluir a tarefa de Maria Eduarda Teste?' && /encerra a tarefa para Maria Eduarda Teste também/.test(dlg.txt) && /use Registrar andamento/.test(dlg.txt) && dlg.botoes.join('|') === 'Voltar|Concluir mesmo assim') ok('administradora: Concluir pede confirmação: "' + dlg.titulo + '" (' + dlg.botoes.join(' / ') + ')'); else falha('confirmação: ' + JSON.stringify(dlg));
+      await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Voltar")'); await pg.waitForTimeout(350);
+      const volta = await pg.evaluate(() => ({ dlg: !!document.querySelector('.np-confirm-dlg'), painel: !document.querySelector('#view-tarefas .np-painel')?.hidden }));
+      if (!volta.dlg && volta.painel && !escritas.slice(antes).some(x => /PATCH \/rest\/v1\/tarefas/.test(x))) ok('Voltar: nada é gravado e o painel continua aberto'); else falha('voltar: ' + JSON.stringify({ volta, esc: escritas.slice(antes) }));
+      antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(350); await pg.click('.np-confirm-dlg .np-alert-f button:has-text("Concluir mesmo assim")'); await pg.waitForTimeout(900);
+      if (escritas.slice(antes).some(x => new RegExp('PATCH /rest/v1/tarefas\\?id=eq\\.' + pre.ids[0]).test(x) && /concluida/.test(x))) ok('Concluir mesmo assim: grava a conclusão da tarefa'); else falha('concluir confirmado: ' + JSON.stringify(escritas.slice(antes)));
+      if (!erros.length) ok('sem erros de página (administradora)'); else falha('erros: ' + JSON.stringify(erros));
+      await ctx.close(); }
+    alvoFx.forEach(t => { t.created_by = 'u-eulalia'; }); }
   // responsável concluindo a própria tarefa (aberta por outra pessoa): sem confirmação
   { const { ctx, pg, escritas } = await contexto(b, { perfil: 'juridico', casca: 'v3', minhas: true });
     const id = await pg.evaluate(() => window.PP_TAREFAS.lista().find(t => t.responsavel_id === 'col-caio' && t.status === 'aberta' && !t.cadeia_id && t.etapa_codigo == null)?.id);
     await pg.click(`#view-tarefas .np-it[data-id="${id}"] .np-it-abrir`); await pg.waitForTimeout(700);
     const semNota = await pg.evaluate(() => !document.querySelector('#view-tarefas .np-painel [data-np-nota-pedida]'));
+    /* 15/12: o andamento que já existe nesta tarefa é do próprio Caio (fixture) → Concluir já vem liberado, com o aviso de que o registro é dele */
+    const proprio = await pg.evaluate(() => ({ desab: document.querySelector('#view-tarefas .np-painel .np-p-pe .np-btn.pri').disabled, nota: [...document.querySelectorAll('#view-tarefas .np-painel .np-rodape')].map(e => e.textContent).find(x => /Já há|Concluir exige/.test(x)) || '' }));
+    if (proprio.desab === false && /Já há andamento seu registrado/.test(proprio.nota)) ok('quem já registrou o próprio andamento conclui direto: “' + proprio.nota + '”'); else falha('registro próprio: ' + JSON.stringify(proprio));
     await pg.fill('#view-tarefas .np-painel textarea', 'Feito pelo responsável.'); await pg.waitForTimeout(100);
     const antes = escritas.length; await pg.click('#view-tarefas .np-painel .np-p-pe .np-btn.pri'); await pg.waitForTimeout(700);
     const dlg = await pg.evaluate(() => !!document.querySelector('.np-confirm-dlg'));
