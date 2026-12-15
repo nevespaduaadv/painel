@@ -47,6 +47,8 @@ function feedProcesso(pid, { tarefas = [], tarefaAtual = null, publicacaoAtual =
      tarefa depois cancelada, as mudanças de etapa e as atualizações de negociação ficam recolhidas em “movimentações”, a um clique (d._auto).
      Nas tarefas trazidas do ADVBox a anotação veio na descrição da tarefa: por isso a descrição aparece junto da abertura. */
   let comAuto = false;
+  /* notas gravadas pelo sistema nas cargas e encerramentos em lote (ADVBox, 06/12 e 07/12): não são anotação de ninguém, vão para as movimentações */
+  const NOTA_AUTO = /^(?:Retirada em (?:lote em )?\d{2}\/\d{2}\/\d{4}|Encerrada em lote em \d{2}\/\d{2}\/\d{4}|(?:concluída|excluída|reagendada|cancelada|fechada) no ADVBox\b|publicação já tratada no ADVBox\b|Trazida do ADVBox\b)/i;
   const semMarca = (s) => String(s || "").replace(/[ \t]*\((?:ADVBox #\d+|importado do ADVBox)\)[ \t]*/g, "").trim();
   const dCurta = (ts) => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }); };
   const situacao = (x) => !x ? null : x.status === "concluida" ? el("span", { class: "np-tp-fd-s ok" }, "concluída" + (x.concluida_em ? " em " + dCurta(x.concluida_em) : "") + (x.concluida_por_nome ? " por " + x.concluida_por_nome : ""))
@@ -79,7 +81,7 @@ function feedProcesso(pid, { tarefas = [], tarefaAtual = null, publicacaoAtual =
       for (const x of tarefas || []) if (!comAbertura.has(String(x.id).toLowerCase()) && (x.created_at || x.concluida_em)) l.push({ origem: "tarefa", tipo: "tarefa_criada", tarefa_id: x.id, quando: x.created_at || x.concluida_em, autor: x.criado_por_nome || null, anexos: 0, _p: { titulo: x.titulo || "", resto: x.responsavel_nome ? "para " + x.responsavel_nome : "", corpo: "" } });
       for (const d of l) { const tid = idDe(d), x = tid ? porId.get(tid) : null;
         if (tid && d.tipo === "tarefa_criada") { if (x && String(x.id) !== String(tarefaAtual ?? "")) d._p.corpo = semMarca(x.descricao); /* a descrição da tarefa aberta nesta tela já está logo acima */ d._auto = !x && canceladas.has(tid); }
-        else if (tid) d._auto = !d._p.corpo;
+        else if (tid) d._auto = !d._p.corpo || NOTA_AUTO.test(d._p.corpo);
         else d._auto = d.tipo === "mudanca_estagio" || d.origem === "negociacao"; }
       /* as antigas “Analisar publicação” só entram quando alguém escreveu algo nelas (a abertura, automática, não entra) */
       itens = l.filter((d) => !/^Analisar publicação/i.test(d._p.titulo || "") || (d.tipo !== "tarefa_criada" && d._p.corpo)).sort((a, b) => (new Date(b.quando).getTime() || 0) - (new Date(a.quando).getTime() || 0)); desenha(); })
