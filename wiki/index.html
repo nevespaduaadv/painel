@@ -395,6 +395,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Histórico do cliente na tarefa sem processo</b> (15/12): a tarefa ligada só ao cliente ganhou a linha ${ui('Histórico do cliente')}, com o mesmo botão ${ui('Mostrar o histórico completo')}. Antes, só as tarefas de processo tinham histórico.</li>
 <li><b>Histórico completo do processo na mesma tela</b> (15/12): em ${ui('Tratar publicação')} e no detalhe da tarefa, o botão ${ui('Mostrar o histórico completo')} abre tudo o que foi registrado naquele processo (andamentos de todas as tarefas, conclusões, repasses e anotações), do mais novo para o mais antigo e com o texto inteiro. Não é mais preciso abrir tarefa por tarefa.</li>
 <li><b>“Feito” virou “Registrar andamento”</b> (15/12): o botão faz o mesmo de antes (grava o andamento, o anexo ou o tempo e deixa a tarefa aberta); só o nome mudou, para não parecer que conclui.</li>
 <li><b>Concluir pede o andamento de quem conclui</b> (15/12): o registro de outra pessoa na tarefa não libera mais o ${ui('Concluir')}. E quem abriu a tarefa para um colega não conclui por ele (as administradoras podem, com confirmação).</li>
@@ -682,6 +683,7 @@ ${nota('Abrir uma tarefa a partir de Hoje, de Processos e pastas, da Agenda ou d
 <h2>Histórico do processo</h2>
 <p>Quando a tarefa está ligada a um processo, o detalhe mostra a linha ${ui('Histórico do processo')}, com a contagem de tarefas abertas, concluídas e anotações. Clique para abrir: aparecem as outras tarefas daquele processo, com data, situação e responsável, e as anotações da equipe. Clicar numa tarefa da lista abre essa tarefa; ${ui('↗ abrir o processo')} leva à pasta em outra aba.</p>
 <p>${ui('Mostrar o histórico completo')} abre, ali mesmo, tudo o que já foi registrado naquele processo: os andamentos de todas as tarefas, o que foi escrito ao concluir, os repasses, os cancelamentos e as anotações da equipe. Vem do mais novo para o mais antigo, com o texto inteiro, quem escreveu, quando e em qual tarefa. Você não precisa abrir tarefa por tarefa para achar uma análise ou uma decisão. O sistema lembra a sua escolha; ${ui('Ocultar o histórico completo')} volta ao resumo.</p>
+<p>A tarefa que é só do cliente, sem processo, traz no lugar a linha ${ui('Histórico do cliente')}: as outras tarefas daquele cliente, as anotações do dossiê e, em ${ui('Mostrar o histórico completo')}, tudo o que foi registrado para ele, com o número do processo quando houver. Aparece para quem tem a área Clientes ou Jurídico.</p>
 ${nota('Na tarefa de uma cadeia, a janela mostra a cadeia inteira: dá para ver quem está com a etapa anterior e a seguinte.')}
 ${aviso('Concluir exige o andamento preenchido. Sem andamento, o sistema não deixa fechar a tarefa.')}
 <h2>Mais ações</h2>

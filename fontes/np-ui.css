@@ -2063,6 +2063,7 @@ html.np-casca-v3 .np-vh{position:absolute!important;width:1px!important;height:1
 .np-tp-fd-c>b{color:var(--np-text,#1D2125);font-weight:600}
 .np-tp-fd-t{font-weight:600;overflow-wrap:anywhere;min-width:0}
 .np-tp-fd-m{color:var(--np-info,#2F5C8F);font-weight:600}
+.np-tp-fd-pr{color:var(--np-text-3,#5F666E);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .np-tp-fd-q{margin-left:auto;color:var(--np-text-3,#5F666E);font-variant-numeric:tabular-nums}
 .np-tp-fd-i p{margin:6px 0 0;padding:8px 10px;background:var(--np-surface-2,#F6F6F4);border-radius:var(--np-r,6px);font-size:var(--np-fs-2,13.5px);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--np-text,#1D2125)}
 .np-tp-fd-a{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:5px}

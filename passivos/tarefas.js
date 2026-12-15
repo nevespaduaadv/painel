@@ -1207,7 +1207,11 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
   const pe=[btnConcluir,btnFeito,el("span",{class:"sp"}),aviso,mais];
   const trilha=[el("span",{},t.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},NUCLEOS[t.nucleo]||"—")];
   /* 09/12 (sócia): histórico do processo no detalhe da tarefa, como no ADVBox — as outras tarefas (abertas e concluídas) e as anotações da equipe naquele processo. Recolhido; abre com um clique. */
-  const histProc=t.processo_id&&window.PP_PUB_TRAT?.historicoProcesso?el("section",{class:"np-tar-hist",style:"margin:14px 0 4px"},window.PP_PUB_TRAT.historicoProcesso(t.processo_id,{tarefaAtual:t.id,aoAbrir:id=>abrirTarefaCompleta(id)})):null;
+  /* 15/12 (sócia, 2ª parte): tarefa só de cliente (sem processo) mostra o histórico do cliente, com o mesmo botão “Mostrar o histórico completo”.
+     Aparece para quem já enxerga esses registros em outro lugar do sistema: área Clientes (dossiê do cliente) ou Jurídico (histórico do processo). */
+  const podeHistCliente=!!(PP.temAcesso?.("clientes")||PP.temAcesso?.("processos"));
+  const histProc=t.processo_id&&window.PP_PUB_TRAT?.historicoProcesso?el("section",{class:"np-tar-hist",style:"margin:14px 0 4px"},window.PP_PUB_TRAT.historicoProcesso(t.processo_id,{tarefaAtual:t.id,aoAbrir:id=>abrirTarefaCompleta(id)}))
+    :!t.processo_id&&t.cliente_id&&podeHistCliente&&window.PP_HIST?.historicoCliente?el("section",{class:"np-tar-hist np-tar-hist-cli",style:"margin:14px 0 4px"},window.PP_HIST.historicoCliente(t.cliente_id,{tarefaAtual:t.id,aoAbrir:id=>abrirTarefaCompleta(id)})):null;
   P.abrir({id:t.id,trilha,titulo:t.titulo,corpo:[props,fatalBox,pend,cadeia,acomp,desc,histProc,trab,andamento],pe,origem:silencioso?null:origem,foco:focoAndamento?()=>com.focus():null});
   historico(t.id,hist);
 }
