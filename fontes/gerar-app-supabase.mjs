@@ -496,6 +496,9 @@ window.__PP_LOGIN = new Promise(resolve=>{
     if(!PP.temAcesso("publicacoes"))document.body.classList.add("sem-controle");
     if(!PP.temAcesso(S.tab))S.tab="painel";
     if(S.tab==="usuarios"&&PP.perfil.papel!=="admin")S.tab="clientes";
+    /* 15/12: o carregador (PP.carregarModulos) é definido num bloco no fim do documento. Se a sessão voltava antes de a página terminar de ser
+       lida (máquina ou rede lenta), a chamada abaixo falhava e os módulos não carregavam naquela abertura. Agora espera o documento. */
+    if(typeof PP.carregarModulos!=="function")await new Promise(ok=>{if(document.readyState!=="loading")ok();else document.addEventListener("DOMContentLoaded",ok,{once:true})});
     await PP.carregarModulos();
     window.PP_ROTAS.push("acompanhamento","espelho","atendimento","painel","processos","superendividamento","growth","visao","feriados","agenda","usuarios","tarefas","horas","equipe","negociacoes","monitoramento","publicacoes","conhecimento","autenticador","marketing","comercial","leads","revisional","pecas","financeiro","perfil","avisos","ponto","estoque","inventario","faturamento","importar-advbox","requisicoes","config-gestao","ferramentas","mkt-producao","mkt-automacoes");
     if(equipe()&&aplicarHash())setTimeout(()=>{try{render()}catch(_){}},0);
