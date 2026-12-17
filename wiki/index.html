@@ -395,6 +395,8 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Planilha do dia da equipe</b> (17/12): em ${ui('Tarefas e prazos')}, quem vê as tarefas da equipe tem o botão ${ui('Exportar')}, com duas saídas: ${ui('Lista em tela (CSV)')}, como antes, e ${ui('Equipe no dia (Excel)…')}. A segunda baixa uma planilha com as tarefas em aberto de toda a equipe com prazo ideal ou fatal no dia escolhido (e as atrasadas, se marcado), ordenadas por responsável, e uma aba com os compromissos do dia criados no sistema.</li>
+<li><b>Horas em Excel, de toda a equipe</b> (17/12): em ${ui('Horas')} › ${ui('Relatórios')}, o botão ${ui('Exportar Excel')} subiu para o alto da tela e baixa todos os lançamentos do período, de uma pessoa, de várias ou de toda a equipe. A coluna ${ui('Horas')} sai como duração (1:30:00), que o Excel soma; data e horário também saem como valores do Excel. As colunas seguem na mesma ordem de antes.</li>
 <li><b>Andamento da tarefa mais limpo</b> (15/12): embaixo de ${ui('Andamento')} aparece só o que alguém escreveu naquela tarefa. As linhas do sistema (quem abriu, para quem passou, edições e mudanças de prazo, com o motivo) ficam em ${ui('Ver registro da tarefa')}, a um clique.</li>
 <li><b>Histórico completo mais limpo</b> (15/12): a lista mostra só a abertura das tarefas (com o tipo de tarefa, a descrição e a situação) e o que alguém escreveu. “Concluiu”, “reabriu” e mudanças de etapa sem texto saíram da frente e ficam em ${ui('Mostrar também as movimentações')}.</li>
 <li><b>Histórico do cliente na tarefa sem processo</b> (15/12): a tarefa ligada só ao cliente ganhou a linha ${ui('Histórico do cliente')}, com o mesmo botão ${ui('Mostrar o histórico completo')}. Antes, só as tarefas de processo tinham histórico.</li>
@@ -1043,6 +1045,7 @@ ${nota('Cada pessoa vê e edita apenas as próprias horas. Todo lançamento entr
 <h2>Relatórios</h2>
 <p>Para quem tem o acesso “Gestão de horas” e para as sócias, com os valores em dinheiro (valor por hora, honorário mensal e o relatório para o cliente). Quem só lança as próprias horas não vê valores.</p>
 ${shot('horas-relatorios',['Período: mês atual, mês anterior ou datas.','Colaboradores e clientes.','Atividade, cobráveis e status.','Totais: horas, cobráveis, valor e pendentes.','Pendentes de aprovação.','Por frente de trabalho.','Por colaborador.','Por atividade.'],'Relatórios de horas')}
+<p>${ui('Exportar Excel')} fica logo abaixo dos filtros e baixa o que está filtrado: sem ninguém marcado em ${ui('Todos os colaboradores')}, sai a equipe inteira. Os relatórios para imprimir (do colaborador e para o cliente) aparecem ao lado quando há uma pessoa ou um cliente no filtro.</p>
 <h2>Aprovação</h2>
 ${shot('horas-aprovacao',['Pendentes.','Filtrar por colaborador.','Observação para correção — obrigatória ao devolver.','Aprovar marcados ou devolver.','Aprovar o mês fechado.','Marcar lançamentos.','Status.'],'Aprovação de horas')}
 ${passos(['Marque os lançamentos conferidos.','Clique em '+ui('Aprovar marcados')+'.','Para devolver, escreva a observação e clique em '+ui('Devolver')+'. O colaborador corrige e reenvia.','No fim do mês, use '+ui('Aprovar mês fechado')+'.'])}

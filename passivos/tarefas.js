@@ -174,6 +174,63 @@ function csvTarefas(lista){
   if(!lista.length){toast("Nenhuma tarefa com estes filtros para exportar");return}
   csv(["tarefas",quem,hojeISO()].join("-"),lista.map(t=>({...t,processo:t.numero_cnj||""})),["numero","natureza","titulo","cliente_nome","processo","responsavel_nome","nucleo","prazo","fatal_em","prazo_fatal","status","prioridade","faixa","horas_apontadas","concluida_em","created_at"]);
 }
+/* 17/12 (sócia + controladoria): planilha do dia da equipe. A tela mostra uma pessoa por vez; a rotina da controladoria é tirar, todo dia,
+   tudo o que a equipe tem para aquele dia e repassar ao líder. Sai em Excel: aba "Tarefas e prazos" (em aberto com prazo ideal ou fatal no dia
+   e, se marcado, as atrasadas) e aba "Compromissos" (os criados no sistema; os que só espelham uma tarefa e os vindos do Google ficam de fora).
+   Só leitura, e dentro do que a pessoa já enxerga na tela (PP.escopoTarefas): sócias, tudo; "tarefas da equipe", os núcleos liberados. */
+const podeEquipeNoDia=()=>{const e=PP.escopoTarefas?.()||{tudo:true};return !!(e.tudo||e.nucleos)};
+async function dadosEquipeNoDia(dia,comAtrasadas){
+  const CAMPOS="id,numero,titulo,natureza,cliente_nome,numero_cnj,responsavel_id,responsavel_nome,nucleo,prazo,fatal_em,prazo_fatal,hora,status,prioridade,criado_por_nome,created_at,created_by";
+  const d0=new Date(dia+"T00:00:00"),d1=new Date(d0);d1.setDate(d1.getDate()+1);
+  const [t,a]=await Promise.all([
+    npTodas(()=>SB.from("v_tarefas").select(CAMPOS).in("status",["aberta","em_andamento"]).or(`prazo.lte.${dia},fatal_em.lte.${dia}`).order("id")),
+    SB.from("v_agenda").select("titulo,inicio,fim,dia_inteiro,colaborador_nome,cliente_nome,numero_cnj,tipo,local,origem,tarefa_id").gte("inicio",d0.toISOString()).lt("inicio",d1.toISOString()).eq("cancelado",false).order("inicio")]);
+  if(t.error)throw new Error(t.error.message);if(a.error)throw new Error(a.error.message);
+  const ORD={"Fatal vencido":0,"Fatal no dia":1,"Do dia":2,"Atrasada":3};
+  const tarefas=(t.data||[]).filter(escopoOk).map(x=>{const f=fatalDe(x);
+    const sit=f&&f<dia?"Fatal vencido":f===dia?"Fatal no dia":x.prazo===dia?"Do dia":"Atrasada";
+    const ref=sit==="Fatal vencido"?f:x.prazo&&x.prazo<dia?x.prazo:null;
+    return {...x,situacao:sit,fatal:f,atraso:ref?Math.round((parseD(dia)-parseD(ref))/864e5):null}})
+    .filter(x=>comAtrasadas||x.situacao==="Fatal no dia"||x.situacao==="Do dia"||x.prazo===dia)
+    .sort((x,y)=>(x.responsavel_nome||"\uffff").localeCompare(y.responsavel_nome||"\uffff")||ORD[x.situacao]-ORD[y.situacao]||String(x.prazo||"").localeCompare(String(y.prazo||""))||(x.numero||0)-(y.numero||0));
+  const compromissos=(a.data||[]).filter(e=>e.origem!=="google"&&!e.tarefa_id);
+  return {tarefas,compromissos};
+}
+function planilhaEquipeNoDia(dia,{tarefas,compromissos}){
+  const hm=x=>{const d=new Date(x);return isNaN(d)?"":String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+  const TIPO_AG={compromisso:"Compromisso",audiencia:"Audiência",reuniao:"Reunião",pericia:"Perícia",prazo:"Prazo",outro:"Outro"};
+  const colsT=[{t:"Situação",k:"situacao",larg:14},{t:"Responsável",k:"responsavel_nome",larg:24,f:v=>v||"Sem responsável"},{t:"Nº",k:"numero",tipo:"num",larg:8},{t:"Tarefa",k:"titulo",larg:46},
+    {t:"Natureza",k:"natureza",larg:22,f:v=>v?(window.NPUI?.natureza?.nome?.(v)||v):""},{t:"Cliente",k:"cliente_nome",larg:34},{t:"Processo",k:"numero_cnj",larg:27},{t:"Núcleo",k:"nucleo",larg:18,f:v=>NUCLEOS[v]||v||""},
+    {t:"Prazo ideal",k:"prazo",tipo:"data"},{t:"Prazo fatal",k:"fatal",tipo:"data"},{t:"Hora",k:"hora",tipo:"hora"},{t:"Dias de atraso",k:"atraso",tipo:"num",larg:14},
+    {t:"Status",k:"status",larg:10,f:v=>STATUS[v]||v||""},{t:"Prioridade",k:"prioridade",larg:11,f:v=>PRIORIDADE[v]||""},{t:"Aberta por",k:"criado_por_nome",larg:22},{t:"Aberta em",k:"created_at",tipo:"data"}];
+  const colsC=[{t:"Início",k:"inicio",tipo:"hora",f:(v,e)=>e.dia_inteiro?"":hm(v)},{t:"Fim",k:"fim",tipo:"hora",f:(v,e)=>e.dia_inteiro||!v?"":hm(v)},{t:"Dia inteiro",k:"dia_inteiro",larg:11,f:v=>v?"sim":""},
+    {t:"Quem",k:"colaborador_nome",larg:24},{t:"Tipo",k:"tipo",larg:14,f:v=>TIPO_AG[v]||v||""},{t:"Compromisso",k:"titulo",larg:46},{t:"Cliente",k:"cliente_nome",larg:34},{t:"Processo",k:"numero_cnj",larg:27},{t:"Local",k:"local",larg:30}];
+  return PP_XLSX.baixar("equipe-no-dia-"+dia,[{aba:"Tarefas e prazos",cols:colsT,linhas:tarefas},{aba:"Compromissos",cols:colsC,linhas:compromissos}]);
+}
+/* A barra da tela não tem sobra para mais um botão (em 1440 px o resumo quebrava em duas linhas). Quem pode tirar a planilha da equipe
+   vê "Exportar", com as duas saídas; os demais continuam com o botão "CSV" de sempre. */
+function btnExportarV3(naTela){
+  if(!podeEquipeNoDia())return NPUI.btn(el("span",{},"CSV"),{variante:"ghost",cls:"np-csv",title:"Exportar a lista (CSV)",icone:"csv",onclick:()=>csvTarefas(naTela())});
+  const b=NPUI.btn(el("span",{},"Exportar"),{variante:"ghost",cls:"np-csv np-exportar",title:"Exportar a lista em tela ou a planilha do dia da equipe",icone:"csv",
+    onclick:e=>{const a=e.currentTarget;NPUI.pop(a,[{label:"Lista em tela (CSV)",title:"O que está na tela, com os filtros aplicados",onclick:()=>csvTarefas(naTela())},
+      {label:"Equipe no dia (Excel)…",title:"Tarefas, prazos e compromissos de toda a equipe em um dia",onclick:()=>popEquipeNoDia(a)}],{label:"Exportar",alinhar:"dir"})}});
+  b.setAttribute("aria-haspopup","menu");b.setAttribute("aria-expanded","false");return b;
+}
+function popEquipeNoDia(anchor){
+  const dia=inp("date",hojeISO()),atr=el("input",{type:"checkbox",style:"width:16px;height:16px;margin:0;accent-color:var(--gold)"});atr.checked=true;
+  const nota=el("div",{class:"np-rodape",role:"status",style:"min-height:16px"},"Tarefas em aberto com prazo no dia e compromissos do dia, de toda a equipe.");
+  const baixar=NPUI.btn("Baixar Excel",{variante:"pri",onclick:async e=>{const b=e.currentTarget;if(b.disabled)return;if(!dia.value){nota.textContent="Informe o dia.";return}
+    if(!window.PP_XLSX){nota.textContent="Atualize a página (Ctrl+F5) e tente de novo.";return}
+    b.disabled=true;nota.textContent="Montando a planilha…";
+    try{const d=await dadosEquipeNoDia(dia.value,atr.checked);
+      if(!d.tarefas.length&&!d.compromissos.length){nota.textContent="Nada para a equipe neste dia.";return}
+      planilhaEquipeNoDia(dia.value,d);NPUI.fecharPop();toast(`Planilha do dia: ${d.tarefas.length} tarefa(s) e ${d.compromissos.length} compromisso(s)`)}
+    catch(err){console.warn("equipe no dia",err);nota.textContent="Não foi possível montar a planilha: "+(err.message||err)}
+    finally{b.disabled=false}}});
+  NPUI.pop(anchor,()=>[el("div",{class:"np-pop-form"},el("div",{},el("label",{},"Dia"),dia),
+    el("label",{style:"display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0"},atr,"Incluir as atrasadas"),nota,
+    el("div",{style:"display:flex;justify-content:flex-end;gap:8px"},NPUI.btn("Fechar",{variante:"ghost",onclick:()=>NPUI.fecharPop()}),baixar))],{role:"dialog",label:"Planilha do dia da equipe",alinhar:"dir"});
+}
 function filtrar(lista,f){
   return lista.filter(t=>escopoOk(t)&&(f.status==="abertas"?t.status==="aberta"||t.status==="em_andamento":f.status==="todas"?true:t.status===f.status)
     &&quemOk(t,f)&&(!f.nucleo||t.nucleo===f.nucleo)&&(!f.cliente||t.cliente_id===f.cliente)&&(!f.fatais||t.prazo_fatal)&&(!f.natureza||(f.natureza==="sem"?!t.natureza:t.natureza===f.natureza))&&(!f.atrasadas||t.faixa==="atrasada")&&(!f.semResp||!t.responsavel_id)
@@ -1081,7 +1138,7 @@ function renderTarefasV3(){
   if(qn&&!buscarTarefas(T.tarefas,f.q).length)buscarNoBanco(qn);
   let tq=null;const busca=el("input",{type:"search",class:"np-busca-inline np-tar-busca",placeholder:"Buscar nº ou título…",title:"Número da tarefa (#1234), número do ADVBox, título, cliente ou processo",value:f.q||"","aria-label":"Buscar tarefa por número, título, cliente ou processo",
     oninput:ev=>{f.q=ev.target.value;clearTimeout(tq);tq=setTimeout(()=>{render();const x=$("#view-tarefas .np-tar-busca");if(x){x.focus();const n=x.value.length;try{x.setSelectionRange(n,n)}catch(_){}}},250)}});
-  const direita=[busca,seg,NPUI.btn(el("span",{},"CSV"),{variante:"ghost",cls:"np-csv",title:"Exportar a lista (CSV)",icone:"csv",onclick:()=>csvTarefas(naTela())}),readOnly()?null:NPUI.btn("Nova tarefa",{variante:"pri",icone:"mais",onclick:()=>openTarefaForm({})})];
+  const direita=[busca,seg,btnExportarV3(naTela),readOnly()?null:NPUI.btn("Nova tarefa",{variante:"pri",icone:"mais",onclick:()=>openTarefaForm({})})];
   const fl=filtrosV3();v.append(NPUI.toolbar({resumo,filtros:fl.chips,filtrosFixos:fl.fixos,direita}));NPUI.reancorarPop();
   const obra=el("div",{class:"np-obra"});V3.obra=obra;
   const corpo=vista==="quadro"?el("div",{class:"np-corpo"},quadroV3(naTela())):listaV3(naTela(),{busca:emBusca?f.q:null});

@@ -618,7 +618,7 @@ html = html.replace('</body>', (modo==='token' ? '' : '<script>{const _r=render;
 // carregado só para quem tinha a área Equipe, o botão não fazia nada para o resto do time. A tela Equipe continua atrás de
 // PP.temAcesso (área Equipe) e os dados, das políticas do banco.
 const MODULOS = [
-  ['carteira','core','cliente'],['mencoes','core'],['historico','core'],['tarefas','core'],['prazos','core'],['feriados','core'],['agenda','core'],['notificacoes','core'],
+  ['carteira','core','cliente'],['mencoes','core'],['historico','core'],['planilha','core'],['tarefas','core'],['prazos','core'],['feriados','core'],['agenda','core'],['notificacoes','core'],
   ['painel','core'],['equipe','core'],['pessoas','equipe'],['responsaveis','equipe'],['rh','equipe'],['dnd','core'],['ficha','core','cliente'],['acompanhamento-pj','clientes'],['fluxo','juridico'],['monitoramento-sync','juridico'],
   ['publicacoes','juridico'],['processos','juridico'],['pastas','juridico','clientes'],['publicacoes-tratamento','juridico'],['processo-ficha','juridico','clientes'],['processo-sync','juridico','clientes'],['timesheet','core'],['autenticador','juridico','clientes','ferramentas'],['marketing','marketing'],['marketing-producao','marketing'],['ferramentas','core'],
   ['growth','growth'],['financeiro','financeiro'],['central-cobrancas','financeiro'],['financeiro-controle','financeiro'],['faturamento','financeiro'],['dossie','core'],

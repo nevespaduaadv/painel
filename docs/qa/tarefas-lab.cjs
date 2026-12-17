@@ -50,6 +50,7 @@ const EVENTOS = (tid) => { const t = TAREFAS.find(x => x.id === tid); const ev =
   if (!t?.cadeia_id) ev.push({ id: 'ev3-' + tid, tarefa_id: tid, tipo: 'prazo_alterado', autor_nome: 'Sistema', de: '10/12/2026', para: '14/12/2026', nota: 'Data ajustada para a data do compromisso no ADVBox.', criado_em: '2026-11-06T10:00:00Z' }, { id: 'ev4-' + tid, tarefa_id: tid, tipo: 'comentario', autor: 'u-eulalia', autor_nome: 'Maria Eulália Teste', nota: 'Retirada em lote em 06/12/2026 a pedido da sócia.', criado_em: '2026-11-07T10:00:00Z' });
   return ev; };
 const histCli = []; /* consultas do histórico do cliente feitas pela tela */
+const equipeDia = []; /* 17/12: leituras feitas pela planilha do dia da equipe */
 const DOSSIE_CLI = (cid) => { const ts = TAREFAS.filter(t => t.cliente_id === cid); const a = ts[0], b = ts[1] || ts[0]; if (!a) return [];
   return [
     { origem: 'registro', ref_id: 'e-c1', quando: new Date(Date.now() - 3 * 864e5).toISOString(), tipo: 'decisao', texto: 'Cliente decidiu manter a conta no banco e renegociar o capital de giro.', autor: 'Maria Eduarda Teste', tarefa_id: null, anexos: 0, numero_cnj: null },
@@ -80,7 +81,8 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (p.startsWith('/rest/v1/v_tarefas') && u.searchParams.get('cliente_id')) { const cid = u.searchParams.get('cliente_id').replace('eq.', ''); histCli.push('v_tarefas:' + cid + ':' + (u.searchParams.get('status') || '')); return json(TAREFAS.filter(t => t.cliente_id === cid && t.status !== 'cancelada')); }
     if (p.startsWith('/rest/v1/v_tarefas')) { const q = u.searchParams; const cad = q.get('cadeia_id'); let lista = cad ? TAREFAS.filter(t => t.cadeia_id === cad.replace('eq.', '')) : TAREFAS.slice();
       const st = q.get('status'); if (st) { const vs = st.replace(/^in\.\(|\)$|^eq\./g, '').split(','); lista = lista.filter(t => vs.includes(t.status)); }
-      const or = q.get('or'); if (or) { const fech = (t) => t.status === 'concluida' || t.status === 'cancelada'; const antiga = (t) => !!t.concluida_em && Date.now() - new Date(t.concluida_em) > 30 * 86400000; lista = lista.filter(t => fech(t) && (/concluida_em\.lt/.test(or) ? antiga(t) : !antiga(t))); }
+      const or = q.get('or'); if (or && /prazo\.lte\./.test(or)) { const d = (or.match(/prazo\.lte\.(\d{4}-\d\d-\d\d)/) || [])[1]; equipeDia.push('v_tarefas:' + d + ':' + (q.get('status') || '')); lista = lista.filter(t => (t.prazo && t.prazo <= d) || (t.fatal_em && t.fatal_em <= d)); }
+      else if (or) { const fech = (t) => t.status === 'concluida' || t.status === 'cancelada'; const antiga = (t) => !!t.concluida_em && Date.now() - new Date(t.concluida_em) > 30 * 86400000; lista = lista.filter(t => fech(t) && (/concluida_em\.lt/.test(or) ? antiga(t) : !antiga(t))); }
       const ids = q.get('id'); if (ids && /^in\./.test(ids)) { const vs = ids.replace(/^in\.\(|\)$/g, '').split(',').map(x => x.replace(/"/g, '')); lista = lista.filter(t => vs.includes(t.id)); } else if (ids && /^eq\./.test(ids)) lista = lista.filter(t => t.id === ids.slice(3));
       const cli = q.get('cliente_id'); if (cli) lista = lista.filter(t => t.cliente_id === cli.replace('eq.', ''));
       const nm = q.get('numero'); if (nm) lista = lista.filter(t => String(t.numero) === nm.replace('eq.', ''));
@@ -92,6 +94,11 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     if (p.startsWith('/rest/v1/motivos_reagendamento')) return json([{ id: 'm1', motivo: 'Pedido do cliente', exige_complemento: false, ativo: true, ordem: 1 }, { id: 'm2', motivo: 'Outro', exige_complemento: true, ativo: true, ordem: 9 }]);
     if (p.startsWith('/rest/v1/tarefa_eventos')) { const tid = (u.searchParams.get('tarefa_id') || '').replace('eq.', ''); const tipo = u.searchParams.get('tipo'); let ev = EVENTOS(tid); if (tipo) ev = ev.filter(e => e.tipo === tipo.replace('eq.', '')); const autor = u.searchParams.get('autor'); if (autor) ev = ev.filter(e => e.autor === autor.replace('eq.', '')); /* 15/12: só o andamento de quem está logado libera o Concluir */ return json(ev); }
     if (p.startsWith('/rest/v1/anexos')) return json([]);
+    /* 17/12: planilha do dia da equipe — três compromissos no dia: um do sistema (entra), um vindo do Google e um que só espelha tarefa (ficam de fora) */
+    if (p.startsWith('/rest/v1/v_agenda')) { equipeDia.push('v_agenda:' + (u.searchParams.get('cancelado') || '')); const h = (hh) => new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), hh, 0, 0).toISOString();
+      return json([{ titulo: 'Audiência de conciliação — Banco Sigma', inicio: h(14), fim: h(15), dia_inteiro: false, colaborador_nome: 'Caio Teste', cliente_nome: 'Empresa Alfa Ltda', numero_cnj: '0000001-11.2026.8.26.0196', tipo: 'audiencia', local: 'Fórum de Franca', origem: 'painel', tarefa_id: null },
+        { titulo: 'Compromisso pessoal fictício', inicio: h(9), fim: h(10), dia_inteiro: false, colaborador_nome: 'Ana Teste', cliente_nome: null, numero_cnj: null, tipo: 'compromisso', local: null, origem: 'google', tarefa_id: null },
+        { titulo: 'Enviar proposta ao Banco Ômega', inicio: h(14), fim: h(15), dia_inteiro: false, colaborador_nome: 'Maria Eduarda Teste', cliente_nome: 'Beta Comércio ME', numero_cnj: null, tipo: 'prazo', local: null, origem: 'tarefa', tarefa_id: 'x' }]); }
     if (p.startsWith('/rest/v1/tipos_tarefa')) return json(TIPOS);
     return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
   });
@@ -234,13 +241,45 @@ async function wikiPrints(b, pasta) {
     const chk = await pg.evaluate((id) => ({ foco: document.activeElement.tagName, noPainel: !!document.activeElement.closest('.np-painel'), checked: document.querySelector(`.np-it[data-id="${id}"] .np-check`).checked, titulo: document.querySelector('.np-painel h2').textContent }), ta);
     if (chk.foco === 'TEXTAREA' && chk.noPainel && !chk.checked) ok('marcar uma aberta → não conclui direto: abre o painel com foco no andamento (nota obrigatória, como na V2)'); else falha('check: ' + JSON.stringify(chk));
     // Nova tarefa e CSV existem
-    const tb = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas .np-tb-dir button, #np-acao button, #np-barra-vista button')].map(b => b.textContent.trim())); if (tb.includes('Nova tarefa') && tb.includes('CSV') && tb.includes('Lista') && tb.includes('Quadro')) ok(`toolbar: ${tb.join(' · ')}`); else falha('toolbar dir: ' + JSON.stringify(tb));
+    const tb = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas .np-tb-dir button, #np-acao button, #np-barra-vista button')].map(b => b.textContent.trim())); if (tb.includes('Nova tarefa') && tb.includes('Exportar') && !tb.includes('CSV') && tb.includes('Lista') && tb.includes('Quadro')) ok(`toolbar: ${tb.join(' · ')}`); else falha('toolbar dir: ' + JSON.stringify(tb));
     // CSV: leva o número do processo quando a tarefa tem processo (pedido de 12/12)
-    const csvTxt = await pg.evaluate(async () => { let blob = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { blob = b; return orig.call(URL, b); }; const btn = [...document.querySelectorAll('#view-tarefas .np-tb-dir button, #np-acao button, #np-barra-vista button')].find(b => b.textContent.trim() === 'CSV'); btn.click(); await new Promise(r => setTimeout(r, 400)); URL.createObjectURL = orig; return blob ? await blob.text() : null; });
+    const csvTxt = await pg.evaluate(async () => { let blob = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { blob = b; return orig.call(URL, b); }; /* 17/12: para quem vê a equipe, o botão virou "Exportar", com duas saídas */ const btn = [...document.querySelectorAll('#view-tarefas .np-tb-dir button, #np-acao button, #np-barra-vista button')].find(b => b.textContent.trim() === 'Exportar'); btn.click(); await new Promise(r => setTimeout(r, 250)); [...document.querySelectorAll('#np-pop [role=menuitem]')].find(b => b.textContent.trim() === 'Lista em tela (CSV)').click(); await new Promise(r => setTimeout(r, 400)); URL.createObjectURL = orig; return blob ? await blob.text() : null; });
     { const linhas = (csvTxt || '').replace(/^\ufeff/, '').split('\r\n'), cab = (linhas[0] || '').split(';'), iP = cab.indexOf('processo');
       const vals = linhas.slice(1).map(l => l.split(';')[iP] || ''), comNumero = vals.filter(v => /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(v)).length;
       if (iP > 0 && cab[iP - 1] === 'cliente_nome' && comNumero >= 1 && vals.every(v => v === '' || /^\d{7}-/.test(v))) ok(`CSV: coluna "processo" depois do cliente, com o número CNJ em ${comNumero} de ${vals.length} linha(s) e vazia nas demais`); else falha('CSV processo: ' + JSON.stringify({ cab, comNumero, n: vals.length, amostra: vals.slice(0, 4) })); }
+    /* 17/12: "Equipe no dia" — planilha (.xlsx) com as tarefas em aberto de toda a equipe com prazo no dia (e as atrasadas) e os compromissos do dia */
+    { const esc0 = escritas.length;
+      const baixar = async (semAtrasadas) => pg.evaluate(async (semAtrasadas) => { let blob = null; const orig = URL.createObjectURL; URL.createObjectURL = (b) => { blob = b; return orig.call(URL, b); };
+        const bt = document.querySelector('#view-tarefas .np-tb-dir .np-exportar'); if (!bt) return { semBotao: true }; bt.click(); await new Promise(r => setTimeout(r, 250)); const it = [...document.querySelectorAll('#np-pop [role=menuitem]')]; if (it.map(b => b.textContent.trim()).join('|') !== 'Lista em tela (CSV)|Equipe no dia (Excel)…') return { semBotao: true, menu: it.map(b => b.textContent.trim()) }; it[1].click(); await new Promise(r => setTimeout(r, 300));
+        const pop = document.querySelector('#np-pop'); const out = { pop: !!pop, role: pop?.getAttribute('role'), dia: pop?.querySelector('input[type=date]')?.value, marcado: pop?.querySelector('input[type=checkbox]')?.checked };
+        if (semAtrasadas) pop.querySelector('input[type=checkbox]').click();
+        [...pop.querySelectorAll('button')].find(b => b.textContent.trim() === 'Baixar Excel').click(); await new Promise(r => setTimeout(r, 900)); URL.createObjectURL = orig;
+        if (!blob) return { ...out, semArquivo: true, nota: pop?.querySelector('[role=status]')?.textContent };
+        const bytes = new Uint8Array(await blob.arrayBuffer()), txt = new TextDecoder().decode(bytes); /* o .xlsx é um zip sem compressão: o XML das abas está em texto */
+        const aba = (n) => { const i = txt.indexOf('xl/worksheets/sheet' + n + '.xml<?xml'); const f = txt.indexOf('</worksheet>', i); return i < 0 ? '' : txt.slice(i, f); };
+        const textos = (x) => [...x.matchAll(/<t xml:space="preserve">([^<]*)<\/t>/g)].map(m => m[1]);
+        const a1 = aba(1), a2 = aba(2);
+        return { ...out, pk: bytes[0] === 0x50 && bytes[1] === 0x4b, tipo: blob.type, abas: [...txt.matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]), linhas1: (a1.match(/<row /g) || []).length, linhas2: (a2.match(/<row /g) || []).length, t1: textos(a1), t2: textos(a2), datas: (a1.match(/ s="2"><v>\d+<\/v>/g) || []).length, popAberto: !!document.querySelector('#np-pop'), toast: document.querySelector('#toast')?.textContent }; }, semAtrasadas);
+      const hojeIso = iso(hoje); const x = await baixar(false);
+      if (x.semBotao) falha('equipe no dia: "Exportar" sem as duas saídas para a sócia ' + JSON.stringify(x.menu || null));
+      else { if (x.pop && x.role === 'dialog' && x.dia === hojeIso && x.marcado === true) ok('equipe no dia: abre o diálogo no dia de hoje, com "Incluir as atrasadas" marcado'); else falha('equipe no dia · diálogo: ' + JSON.stringify(x).slice(0, 300));
+        if (x.pk && /spreadsheetml/.test(x.tipo || '') && (x.abas || []).join('|') === 'Tarefas e prazos|Compromissos') ok('equipe no dia: baixa um .xlsx com as abas "Tarefas e prazos" e "Compromissos"'); else falha('equipe no dia · arquivo: ' + JSON.stringify({ pk: x.pk, tipo: x.tipo, abas: x.abas, nota: x.nota }));
+        const sit = (x.t1 || []).filter(t => ['Fatal vencido', 'Fatal no dia', 'Do dia', 'Atrasada'].includes(t));
+        if (x.linhas1 === 5 && sit.slice().sort().join('|') === 'Atrasada|Do dia|Fatal no dia|Fatal vencido' && !(x.t1 || []).includes('Enviar boleto de novembro') && !(x.t1 || []).includes('Recolher custas do agravo') && x.datas >= 4) ok('equipe no dia: 4 tarefas em aberto até hoje, de três pessoas, com a situação de cada uma (fatal vencido, fatal no dia, do dia, atrasada); feitas e futuras ficam de fora; datas como data do Excel');
+        else falha('equipe no dia · tarefas: ' + JSON.stringify({ linhas: x.linhas1, sit, datas: x.datas, t: (x.t1 || []).slice(0, 40) }));
+        { const t = x.t1 || [], iC = t.indexOf('Caio Teste'), iM = t.indexOf('Maria Eduarda Teste'); if (iC > 0 && iM > iC && t.indexOf('Fatal vencido') < t.indexOf('Fatal no dia')) ok('equipe no dia: ordenada por responsável e, dentro dele, o mais urgente primeiro'); else falha('equipe no dia · ordem: ' + JSON.stringify(t.slice(16, 60))); }
+        if (x.linhas2 === 2 && (x.t2 || []).includes('Audiência de conciliação — Banco Sigma') && (x.t2 || []).includes('Audiência') && !(x.t2 || []).includes('Compromisso pessoal fictício') && !(x.t2 || []).includes('Enviar proposta ao Banco Ômega')) ok('equipe no dia: compromissos só os criados no sistema (o do Google e o espelho de tarefa ficam de fora)');
+        else falha('equipe no dia · compromissos: ' + JSON.stringify({ linhas: x.linhas2, t: x.t2 }));
+        if (!x.popAberto && /4 tarefa\(s\) e 1 compromisso\(s\)/.test(x.toast || '')) ok('equipe no dia: fecha o diálogo e avisa quantas linhas saíram'); else falha('equipe no dia · aviso: ' + JSON.stringify({ pop: x.popAberto, toast: x.toast }));
+        const y = await baixar(true); const sitY = (y.t1 || []).filter(t => ['Fatal vencido', 'Fatal no dia', 'Do dia', 'Atrasada'].includes(t));
+        if (y.linhas1 === 3 && sitY.slice().sort().join('|') === 'Do dia|Fatal no dia') ok('equipe no dia: sem "Incluir as atrasadas", ficam só as duas do dia'); else falha('equipe no dia · sem atrasadas: ' + JSON.stringify({ linhas: y.linhas1, sitY }));
+        if (equipeDia.some(e => e === 'v_tarefas:' + hojeIso + ':in.(aberta,em_andamento)') && equipeDia.some(e => e === 'v_agenda:eq.false') && escritas.length === esc0) ok('equipe no dia: só leitura (tarefas em aberto até o dia e agenda sem cancelados); nada gravado'); else falha('equipe no dia · leituras: ' + JSON.stringify({ equipeDia, escritas: escritas.slice(esc0) })); } }
     if (!erros.length) ok('sem erros de página'); else falha('erros: ' + erros.join(' | '));
+    await ctx.close(); }
+  /* 17/12: quem só vê as próprias tarefas (sem "tarefas da equipe") não tem a planilha do dia da equipe */
+  { const { ctx, pg } = await contexto(b, { perfil: 'juridico', casca: 'v3' });
+    const bts = await pg.evaluate(() => [...document.querySelectorAll('#view-tarefas .np-tb-dir button')].map(b => b.textContent.trim()));
+    if (bts.includes('CSV') && !bts.includes('Exportar')) ok('equipe no dia: quem só vê as próprias tarefas continua com o botão "CSV", sem a planilha da equipe'); else falha('equipe no dia · escopo próprio: ' + JSON.stringify(bts));
     await ctx.close(); }
   // ---------- 3b. navegação entre etapas da cadeia no painel ----------
   rel.push('3b. cadeia: trocar de etapa no painel traz o registro completo e as ações seguem funcionando');
