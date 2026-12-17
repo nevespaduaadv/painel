@@ -2,7 +2,7 @@
    - Minha semana: cronômetro (persistente no servidor), lançamento manual (início/fim ou horas), cobrável/não cobrável, atividade do
      catálogo, cliente, processo, tarefa; status de aprovação (pendente / aprovado / corrigir).
    - Relatórios (equipe/admin): período + filtros; por colaborador, por cliente (horas × contratadas × honorário), por atividade,
-     por tarefa; "Relatório para o cliente" imprimível (só cobráveis) e CSV.
+     por tarefa; "Relatório para o cliente" imprimível (só cobráveis) e planilha do Excel (.xlsx, via PP_XLSX — passivos/planilha.js).
    - Aprovação (admin): lote de lançamentos pendentes → aprovar / devolver para correção.
    - Configurações (admin): atividades, tabelas de valor/hora, vínculo por cliente (tabela, horas contratadas/mês, honorário mensal).
    Supabase: apontamentos_horas (+inicio, fim, cobravel, processo_id, status…), ts_atividades, ts_tabelas_hora, ts_cronometros,
@@ -56,9 +56,11 @@
     const { data } = await q; H.sem.lista = data || []; H.sem.ok = true; render();
   }
   async function carregarRel() {
-    const r = H.rel; let q = SB.from("v_apontamentos").select("*").gte("data", r.ini).lte("data", r.fim).order("data");
-    if (r.colabs.length) q = q.in("colaborador_id", r.colabs); if (r.clis.length) q = q.in("cliente_id", r.clis); if (r.ativ) q = q.eq("tipo_atividade", r.ativ); if (r.cobr) q = q.eq("cobravel", r.cobr === "sim"); if (r.status) q = q.eq("status", r.status);
-    const { data } = await q.limit(5000); r.lista = data || []; r.ok = true; render();
+    /* 17/12: o relatório da equipe inteira num período longo passa das 1000 linhas que a API devolve por chamada; lê todas as páginas
+       (a consulta é montada de novo a cada página, com ordem estável) */
+    const r = H.rel; const montar = () => { let q = SB.from("v_apontamentos").select("*").gte("data", r.ini).lte("data", r.fim).order("data").order("inicio", { nullsFirst: true }).order("id");
+      if (r.colabs.length) q = q.in("colaborador_id", r.colabs); if (r.clis.length) q = q.in("cliente_id", r.clis); if (r.ativ) q = q.eq("tipo_atividade", r.ativ); if (r.cobr) q = q.eq("cobravel", r.cobr === "sim"); if (r.status) q = q.eq("status", r.status); return q; };
+    const { data } = await npTodas(montar); r.lista = data || []; r.ok = true; render();
   }
   async function carregarApr() { let q = SB.from("v_apontamentos").select("*").neq("status", "aprovado").order("colaborador_nome").order("data"); if (H.apr.colab) q = q.eq("colaborador_id", H.apr.colab); const { data } = await q.limit(2000); H.apr.lista = data || []; H.apr.ok = true; render(); }
   const inval = () => { H.sem.ok = false; H.rel.ok = false; H.apr.ok = false; };
@@ -264,14 +266,27 @@
     v.append(el("div", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Por tarefa"), el("span", { class: "note" }, "tempo gasto em cada tarefa no período")), el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Tarefa"), el("th", {}, "Cliente"), el("th", {}, "Frente"), el("th", {}, "Processo"), el("th", {}, "Quem"), el("th", { class: "r" }, "Lançamentos"), el("th", { class: "r" }, "Horas"))),
       el("tbody", {}, ...(rowsT.length ? rowsT.map(([id, g]) => el("tr", {}, el("td", {}, el("a", { href: "#tarefas/" + id, onclick: (ev) => { ev.preventDefault(); window.PP_TAREFAS?.abrir(id); } }, g.t || "(sem título)")), el("td", {}, g.c || "—"), el("td", { class: "note" }, g.f || "—"), el("td", { class: "note" }, g.p || "—"), el("td", { class: "note" }, [...g.quem].join(", ")), el("td", { class: "r num" }, String(g.n)), el("td", { class: "r num" }, hFmt(g.h)))) : [el("tr", {}, el("td", { colspan: 7, class: "note" }, "Nenhum lançamento vinculado a tarefa"))]))))));
     // detalhado + exportar
-    v.append(el("div", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Lançamentos"), el("div", { class: "actions" }, el("button", { class: "btn sm", onclick: () => exportarCSV(L) }, "Exportar CSV"), r.colabs.length ? el("button", { class: "btn sm primary", onclick: () => relatorioColaborador(L) }, r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…") : null, r.clis.length && dinheiro() ? el("button", { class: "btn sm primary", onclick: () => relatorioCliente() }, r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…") : null, !r.colabs.length && !r.clis.length ? el("span", { class: "note" }, "Filtre por colaborador ou cliente para gerar o relatório imprimível") : null)),
+    v.append(el("div", { class: "card section" }, el("div", { class: "section-h" }, el("h2", {}, "Lançamentos"), el("div", { class: "actions" }, el("button", { class: "btn sm", onclick: () => exportarPlanilha(L) }, "Exportar Excel"), r.colabs.length ? el("button", { class: "btn sm primary", onclick: () => relatorioColaborador(L) }, r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…") : null, r.clis.length && dinheiro() ? el("button", { class: "btn sm primary", onclick: () => relatorioCliente() }, r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…") : null, !r.colabs.length && !r.clis.length ? el("span", { class: "note" }, "Filtre por colaborador ou cliente para gerar o relatório imprimível") : null)),
       el("div", { class: "tbl" }, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Data"), el("th", {}, "Colaborador"), el("th", {}, "Cliente"), el("th", {}, "Frente"), el("th", {}, "Processo"), el("th", {}, "Tarefa"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Cobrável"), el("th", {}, "Status"), el("th", {}, ""))),
         el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", {}, fmt(a.data), a.inicio ? el("div", { class: "note" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", { class: "note" }, a.frente_nome || "—"), el("td", { class: "note" }, a.numero_cnj ? el("a", { href: "#processos/" + a.processo_id, onclick: (ev) => { ev.preventDefault(); window.PP_PROCESSOS?.abrir?.(a.processo_id); } }, a.numero_cnj) : "—", a.pasta_codigo ? el("div", { class: "note" }, "Pasta " + a.pasta_codigo) : null), el("td", { class: "note" }, a.tarefa_titulo ? el("a", { href: "#tarefas/" + a.tarefa_id, onclick: (ev) => { ev.preventDefault(); window.PP_TAREFAS?.abrir(a.tarefa_id); } }, a.tarefa_titulo) : "—"), el("td", {}, a.atividade_nome), el("td", { class: "note" }, a.descricao || ""), el("td", { class: "r num" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, el("span", { class: "pill " + STATUS[a.status][1], title: a.obs_gestor || "" }, STATUS[a.status][0])), el("td", {}, gestor() || a.colaborador_id === meu()?.id ? el("button", { class: "btn sm", onclick: () => lancar({ ap: a }) }, "Editar") : null))))))));
   }
-  function exportarCSV(L) {
-    const cols = ["data", "inicio", "fim", "colaborador_nome", "cliente_nome", "frente_nome", "numero_cnj", "pasta_codigo", "tarefa_titulo", "atividade_nome", "descricao", "horas", "cobravel", ...(dinheiro() ? ["valor_hora", "valor"] : []), "status"];
-    const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"'; const txt = [cols.map((c) => c === "numero_cnj" ? "processo" : c === "pasta_codigo" ? "pasta" : c).join(";"), ...L.map((a) => cols.map((c) => esc(typeof a[c] === "number" ? String(a[c]).replace(".", ",") : a[c])).join(";"))].join("\n");
-    const u = URL.createObjectURL(new Blob(["﻿" + txt], { type: "text/csv;charset=utf-8" })); const a = el("a", { href: u, download: `timesheet_${H.rel.ini}_${H.rel.fim}.csv` }); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(u);
+  /* 17/12 (sócia + controladoria): a exportação sai em planilha do Excel (.xlsx), com as colunas na mesma ordem do CSV anterior.
+     "Horas" deixa de ser número fracionado (0,17) e vira duração em h:mm:ss, que o Excel soma. É o mesmo tempo que o sistema conta:
+     vem da faixa início → fim quando ela bate com as horas gravadas; se não houver faixa (lançamentos antigos) ou ela divergir, vêm as
+     horas gravadas, arredondadas ao minuto. Sai o que está filtrado: uma pessoa, várias ou toda a equipe. */
+  const durSeg = (a) => { const s = (x) => { const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(x || "")); return m ? +m[1] * 3600 + +m[2] * 60 + +(m[3] || 0) : null; };
+    const i = s(a.inicio), f = s(a.fim), h = (+a.horas || 0) * 3600; if (i != null && f != null && f > i && Math.abs(f - i - h) <= 60) return f - i; return Math.round(h / 60) * 60; };
+  function exportarPlanilha(L) {
+    if (!L.length) { toast("Nenhum lançamento com estes filtros para exportar"); return; }
+    if (!window.PP_XLSX) { toast("Não foi possível montar a planilha. Atualize a página (Ctrl+F5) e tente de novo."); return; }
+    const r = H.rel, ST = { pendente: "pendente", aprovado: "aprovado", correcao: "em correção" };
+    const cols = [{ t: "Data", k: "data", tipo: "data" }, { t: "Início", k: "inicio", tipo: "hora" }, { t: "Fim", k: "fim", tipo: "hora" }, { t: "Colaborador", k: "colaborador_nome", larg: 24 }, { t: "Cliente", k: "cliente_nome", larg: 34 },
+      { t: "Frente", k: "frente_nome", larg: 20 }, { t: "Processo", k: "numero_cnj", larg: 27 }, { t: "Pasta", k: "pasta_codigo", larg: 10 }, { t: "Tarefa", k: "tarefa_titulo", larg: 34 }, { t: "Atividade", k: "atividade_nome", larg: 22 },
+      { t: "Descrição", k: "descricao", larg: 60 }, { t: "Horas", k: "horas", tipo: "dur", f: (_, a) => durSeg(a) }, { t: "Cobrável", k: "cobravel", larg: 10, f: (v) => v ? "sim" : "não" },
+      ...(dinheiro() ? [{ t: "Valor/hora", k: "valor_hora", tipo: "moeda" }, { t: "Valor", k: "valor", tipo: "moeda" }] : []), { t: "Status", k: "status", larg: 13, f: (v) => ST[v] || v || "" }];
+    const quem = r.colabs.length === 1 ? PP_XLSX.slug(H.colab.find((c) => c.id === r.colabs[0])?.nome || "pessoa") : r.colabs.length ? r.colabs.length + "-pessoas" : "toda-a-equipe";
+    PP_XLSX.baixar(`horas-${quem}-${r.ini}-a-${r.fim}`, [{ aba: "Horas", cols, linhas: L }]);
+    toast(`Planilha com ${L.length} lançamento(s) de ${r.colabs.length === 1 ? "1 pessoa" : r.colabs.length ? r.colabs.length + " pessoas" : "toda a equipe"}`);
   }
   // relatório imprimível para o cliente (só cobráveis, agrupado por dia)
   function relatorioCliente() {
@@ -482,6 +497,14 @@
     if (!r.ok) { v.append(NPUI.carregando(5)); return; }
     const L = r.lista, tot = L.reduce((x, a) => x + +a.horas, 0), cob = L.filter((a) => a.cobravel).reduce((x, a) => x + +a.horas, 0), val = L.reduce((x, a) => x + +a.valor, 0);
     const pendN = L.filter((a) => a.status !== "aprovado").length;
+    /* 17/12: exportar e relatórios ficam no alto. Com a equipe inteira, a tabela "Por cliente" empurrava os botões para o fim de uma
+       página muito longa e eles não eram achados. */
+    const acoes = el("div", { class: "np-ts-rel-acoes", style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px" },
+      NPUI.btn("Exportar Excel", { variante: "pri", title: "Baixa em planilha todos os lançamentos do período, com os filtros aplicados", onclick: () => exportarPlanilha(L) }),
+      r.colabs.length ? NPUI.btn(r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…", { onclick: () => relatorioColaborador(L) }) : null,
+      r.clis.length && dinheiro() ? NPUI.btn(r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…", { onclick: () => relatorioCliente() }) : null,
+      el("span", { class: "np-ts-sub" }, `${L.length} lançamento(s) · ${r.colabs.length === 1 ? "1 pessoa" : r.colabs.length ? r.colabs.length + " pessoas" : "toda a equipe"}` + (!r.colabs.length && !r.clis.length ? " · filtre por colaborador ou cliente para o relatório imprimível" : "")));
+    v.append(acoes);
     v.append(el("div", { class: "np-gestao-kpi-band", style: "margin-bottom:12px" }, [
       ["Horas", hFmt(tot), `${L.length} lançamento(s)`],
       ["Cobráveis", hFmt(cob), tot ? Math.round(100 * cob / tot) + "% do total" : "—"],
@@ -501,12 +524,7 @@
       return [el("td", { class: "r" }, hc != null ? hFmt(hc) : "—"), el("td", { class: "r", style: hc != null && hc - g.c < 0 ? "color:var(--np-crit);font-weight:600" : "" }, hc != null ? hFmt(hc - g.c) : "—"), ...(dinheiro() ? [el("td", { class: "r" }, hm != null ? BRL2(hm) : "—"), el("td", { class: "r" }, hm != null && g.c > 0 ? BRL2(hm / g.c) : "—")] : [])]; } };
     v.append(el("div", { class: "np-ts-rel-grid" }, grupo("frente_nome", "Por frente de trabalho"), grupo("colaborador_nome", "Por colaborador"), grupo("atividade_nome", "Por atividade")));
     v.append(el("div", { style: "margin-bottom:12px" }, grupo("cliente_nome", "Por cliente", cliExtra)));
-    const acoes = el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px" },
-      NPUI.btn("Exportar CSV", { onclick: () => exportarCSV(L) }),
-      r.colabs.length ? NPUI.btn(r.colabs.length === 1 ? "Relatório do colaborador…" : "Relatório dos colaboradores…", { variante: "pri", onclick: () => relatorioColaborador(L) }) : null,
-      r.clis.length && dinheiro() ? NPUI.btn(r.clis.length === 1 ? "Relatório para o cliente…" : "Relatório para os clientes…", { variante: "pri", onclick: () => relatorioCliente() }) : null,
-      !r.colabs.length && !r.clis.length ? el("span", { class: "np-ts-sub" }, "Filtre por colaborador ou cliente para gerar o relatório imprimível") : null);
-    v.append(el("div", { class: "np-gestao-card" }, el("h3", {}, `Lançamentos (${L.length})`), acoes,
+    v.append(el("div", { class: "np-gestao-card" }, el("h3", {}, `Lançamentos (${L.length})`),
       el("div", { class: "np-ts-tbl-wrap", style: "margin:0" }, el("table", { class: "np-ts-tbl" },
         el("thead", {}, el("tr", {}, el("th", {}, "Data"), el("th", {}, "Colaborador"), el("th", {}, "Cliente"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Cobrável"), el("th", {}, "Status"), el("th", { class: "r" }, ""))),
         el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", { class: "np-num" }, fmt(a.data), a.inicio ? el("div", { class: "np-ts-sub" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", {}, a.atividade_nome), el("td", { class: "np-ts-sub" }, a.descricao || ""), el("td", { class: "r" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, statusEditorial(a)), el("td", { class: "r" }, gestor() || a.colaborador_id === meu()?.id ? NPUI.btn("Editar", { variante: "ghost", onclick: () => lancar({ ap: a }) }) : null))))))));
