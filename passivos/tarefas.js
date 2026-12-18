@@ -177,8 +177,11 @@ function csvTarefas(lista){
 /* 17/12 (sócia + controladoria): planilha do dia da equipe. A tela mostra uma pessoa por vez; a rotina da controladoria é tirar, todo dia,
    tudo o que a equipe tem para aquele dia e repassar ao líder. Sai em Excel: aba "Tarefas e prazos" (em aberto com prazo ideal ou fatal no dia
    e, se marcado, as atrasadas) e aba "Compromissos" (os criados no sistema; os que só espelham uma tarefa e os vindos do Google ficam de fora).
-   Só leitura, e dentro do que a pessoa já enxerga na tela (PP.escopoTarefas): sócias, tudo; "tarefas da equipe", os núcleos liberados. */
-const podeEquipeNoDia=()=>{const e=PP.escopoTarefas?.()||{tudo:true};return !!(e.tudo||e.nucleos)};
+   Só leitura. Sócias: tudo. Quem tem "tarefas da equipe": os núcleos que já enxerga na tela (PP.escopoTarefas).
+   18/12 (sócia): a controladoria tira a planilha da equipe inteira, de todos os núcleos. Vale para quem tem "Gestão de horas"
+   (PP.podeHorasGestao), que é o acesso da controladoria; a tela de Tarefas e prazos continua com o escopo de antes. */
+const equipeInteiraNoDia=()=>{const e=PP.escopoTarefas?.()||{tudo:true};return !!(e.tudo||PP.podeHorasGestao)};
+const podeEquipeNoDia=()=>{const e=PP.escopoTarefas?.()||{tudo:true};return !!(e.tudo||e.nucleos||PP.podeHorasGestao)};
 async function dadosEquipeNoDia(dia,comAtrasadas){
   const CAMPOS="id,numero,titulo,natureza,cliente_nome,numero_cnj,responsavel_id,responsavel_nome,nucleo,prazo,fatal_em,prazo_fatal,hora,status,prioridade,criado_por_nome,created_at,created_by";
   const d0=new Date(dia+"T00:00:00"),d1=new Date(d0);d1.setDate(d1.getDate()+1);
@@ -187,7 +190,8 @@ async function dadosEquipeNoDia(dia,comAtrasadas){
     SB.from("v_agenda").select("titulo,inicio,fim,dia_inteiro,colaborador_nome,cliente_nome,numero_cnj,tipo,local,origem,tarefa_id").gte("inicio",d0.toISOString()).lt("inicio",d1.toISOString()).eq("cancelado",false).order("inicio")]);
   if(t.error)throw new Error(t.error.message);if(a.error)throw new Error(a.error.message);
   const ORD={"Fatal vencido":0,"Fatal no dia":1,"Do dia":2,"Atrasada":3};
-  const tarefas=(t.data||[]).filter(escopoOk).map(x=>{const f=fatalDe(x);
+  const todos=equipeInteiraNoDia();
+  const tarefas=(t.data||[]).filter(x=>todos||escopoOk(x)).map(x=>{const f=fatalDe(x);
     const sit=f&&f<dia?"Fatal vencido":f===dia?"Fatal no dia":x.prazo===dia?"Do dia":"Atrasada";
     const ref=sit==="Fatal vencido"?f:x.prazo&&x.prazo<dia?x.prazo:null;
     return {...x,situacao:sit,fatal:f,atraso:ref?Math.round((parseD(dia)-parseD(ref))/864e5):null}})
@@ -218,7 +222,7 @@ function btnExportarV3(naTela){
 }
 function popEquipeNoDia(anchor){
   const dia=inp("date",hojeISO()),atr=el("input",{type:"checkbox",style:"width:16px;height:16px;margin:0;accent-color:var(--gold)"});atr.checked=true;
-  const nota=el("div",{class:"np-rodape",role:"status",style:"min-height:16px"},"Tarefas em aberto com prazo no dia e compromissos do dia, de toda a equipe.");
+  const nota=el("div",{class:"np-rodape",role:"status",style:"min-height:16px"},equipeInteiraNoDia()?"Tarefas em aberto com prazo no dia e compromissos do dia, de toda a equipe.":"Tarefas em aberto com prazo no dia, dos núcleos que você acompanha, e compromissos do dia.");
   const baixar=NPUI.btn("Baixar Excel",{variante:"pri",onclick:async e=>{const b=e.currentTarget;if(b.disabled)return;if(!dia.value){nota.textContent="Informe o dia.";return}
     if(!window.PP_XLSX){nota.textContent="Atualize a página (Ctrl+F5) e tente de novo.";return}
     b.disabled=true;nota.textContent="Montando a planilha…";
