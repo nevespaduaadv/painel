@@ -78,11 +78,24 @@
     const a = ap || {}; const m = meu();
     const colab = gestor() ? selColab(a.colaborador_id || H.sem.colab || m?.id) : null;
     const dt = inp("date", a.data || data || hoje()), ini = inp("time", a.inicio ? a.inicio.slice(0, 5) : ""), fim = inp("time", a.fim ? a.fim.slice(0, 5) : ""), hr = el("input", { type: "hidden", id: "h-hr", value: a.horas || "" });   /* 11/12: o tempo deixou de ser digitado em fração de hora; vem da faixa início → fim (ver "faixa de tempo" abaixo) */
-    const cli = selCliente(a.cliente_id || tarefa?.cliente_id), tar = sel({ "": "— sem tarefa —" }, ""), proc = sel({ "": "— sem processo —" }, ""), ativ = selAtiv(a.tipo_atividade || "");
-    const cobr = el("input", { type: "checkbox", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }); cobr.checked = a.id ? !!a.cobravel : (H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true);
-    ativ.onchange = () => { if (!a.id) cobr.checked = H.ativ.find((x) => x.codigo === ativ.value)?.cobravel_padrao ?? true; };
+    const cli = selCliente(a.cliente_id || tarefa?.cliente_id), tar = sel({ "": "— sem tarefa —" }, ""), proc = sel({ "": "— sem processo —" }, ""), ativ = null; /* 19/12: o campo Atividade saiu da janela */
+    const cobr = el("input", { type: "checkbox", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }); cobr.checked = a.id ? !!a.cobravel : (H.ativ.find((x) => x.codigo === (a.tipo_atividade || ""))?.cobravel_padrao ?? true);
+    /* 19/12 (sócia + controladoria, reunião de 17/12) — janela de horas:
+       - obrigatórios: cliente, início e fim, o que foi feito (lista) e descrição; sem eles o lançamento não grava;
+       - "É de processo?" tem de ser respondido; com "Sim", escolhe-se o processo (já filtrado pelo cliente); com "Não", o campo some;
+       - o campo Atividade saiu (repetia "o que foi feito"); a atividade que um lançamento antigo já tem é mantida.
+       Trabalho interno do escritório vai no cliente interno (Neves Pádua), se ele existir no cadastro. */
+    const clienteInterno = () => (S.clientes || []).find((c) => /^neves\s+p[aá]dua/i.test(String(c.nome || "").trim()));
+    let eProc = (a.processo_id || tarefa?.processo_id) ? "sim" : (a.id && !aoParar ? "nao" : null);
+    const rSim = el("input", { type: "radio", name: "h-eproc", id: "h-eproc-sim", value: "sim", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }), rNao = el("input", { type: "radio", name: "h-eproc", id: "h-eproc-nao", value: "nao", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" });
+    rSim.checked = eProc === "sim"; rNao.checked = eProc === "nao";
+    const procCampo = el("div", { class: "f", id: "h-proc-campo" }, el("label", { for: "h-proc" }, "Processo"), proc);
+    const pintarProc = () => { procCampo.style.display = eProc === "sim" ? "" : "none"; };
+    rSim.onchange = rNao.onchange = () => { eProc = rSim.checked ? "sim" : rNao.checked ? "nao" : null; if (eProc !== "sim") proc.value = ""; pintarProc(); };
+    const rot = (i, t) => el("label", { for: i.id, style: "display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:14px;color:var(--fg);cursor:pointer;min-height:38px;margin-right:16px" }, i, t);
+    const eProcWrap = el("div", { class: "f", role: "radiogroup", "aria-labelledby": "h-eproc-rot" }, el("label", { id: "h-eproc-rot" }, "É de processo?"), el("div", {}, rot(rSim, "Sim"), rot(rNao, "Não")));
     /* 10/12/2026 (pedido da equipe): "o que foi feito" deixa de ser texto livre e passa a ser escolhido na lista de tarefas padrão
-       (Configurações › Tipos de tarefa), a mesma do título das tarefas. O que for específico vai no campo "Descrição (opcional)", logo
+       (Configurações › Tipos de tarefa), a mesma do título das tarefas. O que for específico vai no campo "Descrição" (obrigatório desde 19/12), logo
        abaixo. No lançamento fica "Tarefa — descrição — com quem participou", como texto, sem mudar o banco. Lançamentos antigos, com
        texto livre, continuam abrindo e podem ser salvos como estão; ao mudar o texto, vale a lista. */
     const descOrig = String(a.descricao || tarefa?.titulo || "");
@@ -110,17 +123,15 @@
       tar.replaceChildren(el("option", { value: "" }, "— sem tarefa —"), ...ts.map((t) => el("option", { value: t.id, selected: t.id === selT ? "" : null }, t.titulo)));
       /* a tarefa do lançamento pode não estar na lista carregada (concluída, de outra pessoa, recém-criada pelo cronômetro): continua ligada */
       if (selT && !ts.some((t) => t.id === selT)) tar.append(el("option", { value: selT, selected: "" }, a.tarefa_titulo || tarefa?.titulo || "Tarefa deste lançamento"));
-      const selP = a.processo_id || tarefa?.processo_id; proc.replaceChildren(el("option", { value: "" }, "— sem processo —"), ...H.procs.filter((p) => !cid || p.cliente_id === cid || p.id === selP).map((p) => el("option", { value: p.id, selected: p.id === selP ? "" : null }, (p.numero_cnj || "s/ nº") + (p.tipo_acao ? " · " + p.tipo_acao : "")))); blocoMaisTS?.atualizarContador?.(); };
-    cli.onchange = vincular; vincular();
+      const selP = a.processo_id || tarefa?.processo_id; proc.replaceChildren(el("option", { value: "" }, "— escolha o processo —"), ...H.procs.filter((p) => !cid || p.cliente_id === cid || p.id === selP).map((p) => el("option", { value: p.id, selected: p.id === selP ? "" : null }, (p.numero_cnj || "s/ nº") + (p.tipo_acao ? " · " + p.tipo_acao : "")))); blocoMaisTS?.atualizarContador?.(); };
+    cli.onchange = vincular; vincular(); proc.id = "h-proc"; pintarProc();
     ini.id = "h-ini"; fim.id = "h-fim"; ini.setAttribute("aria-label", "Início"); fim.setAttribute("aria-label", "Fim");
     const horarioWrap = el("div", { class: "f np-ts-faixa" }, el("label", { for: "h-ini" }, "Horário (início → fim)"), el("div", { class: v3 ? "np-ts-tempo-wrap" : "", style: v3 ? "" : "display:flex;gap:6px;align-items:center" }, ini, el("span", { class: "note", "aria-hidden": "true" }, "→"), fim), hr, dur);
     const cobrWrap = el("div", { class: "f", style: "justify-content:center" }, el("label", { style: "display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:14px;color:var(--fg);cursor:pointer;min-height:38px" }, cobr, "Cobrável (entra no relatório ao cliente)"));
     let body;
     if (v3) {
       blocoMaisTS = NPUI.maisCampos("Mais detalhes do lançamento", [
-        field("h-proc", "Processo", proc),
         field("h-data", "Data", dt),
-        field("h-ativ", "Atividade", ativ),
         cobrWrap,
         avulso ? null : field("h-tar", "Tarefa", tar),
         field("h-fre", "Frente de trabalho", fre, "Vazio = o sistema deduz pela tarefa/processo."),
@@ -128,17 +139,18 @@
       ].filter(Boolean), { contador: "auto" });
       body = el("div", { class: "form" },
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--np-crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null,
-        field("h-cli", "Cliente", cli),
+        field("h-cli", "Cliente", cli, clienteInterno() ? "Trabalho interno do escritório: escolha " + clienteInterno().nome + "." : null),
         horarioWrap,
+        eProcWrap, procCampo,
         descBloco,
-        el("div", { class: "f full" }, field("h-det", "Descrição (opcional)", det)),
+        el("div", { class: "f full" }, field("h-det", "Descrição", det, "Obrigatória. Vai para o relatório ao cliente.")),
         blocoMaisTS
       );
     } else {
       body = el("div", { class: "form" }, colab ? field("h-colab", "Colaborador", colab) : null, field("h-data", "Data", dt),
         horarioWrap,
-        field("h-ativ", "Atividade", ativ), cobrWrap,
-        field("h-cli", "Cliente", cli), field("h-proc", "Processo", proc), field("h-tar", "Tarefa", tar), field("h-fre", "Frente de trabalho", fre, "Em que divisão do serviço ao cliente essa hora entra. Vazio = o sistema deduz."), descBloco, el("div", { class: "f full" }, field("h-det", "Descrição (opcional)", det)),
+        cobrWrap,
+        field("h-cli", "Cliente", cli), eProcWrap, procCampo, field("h-tar", "Tarefa", tar), field("h-fre", "Frente de trabalho", fre, "Em que divisão do serviço ao cliente essa hora entra. Vazio = o sistema deduz."), descBloco, el("div", { class: "f full" }, field("h-det", "Descrição", det, "Obrigatória. Vai para o relatório ao cliente.")),
         a.obs_gestor && a.status === "correcao" ? el("div", { class: "f full", style: "color:var(--crit)" }, "Gestor pediu correção: " + a.obs_gestor) : null);
     }
     if (part) body.insertBefore(el("div", { class: "f full" }, field("h-part", "Quem participou (opcional)", part, "Entra no fim da descrição.")), blocoMaisTS || null);
@@ -147,13 +159,18 @@
       : `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas; complete os detalhes.`)); }
     const extra = a.id ? el("button", { class: "btn danger", onclick: () => { npConfirmar({ titulo: "Excluir lançamento de horas?", mensagem: `Remover o lançamento de ${hFmt(a.horas)} em ${fmt(a.data)}?`, confirmar: "Excluir lançamento", perigo: true, onSim: async () => { const { error } = await SB.from("apontamentos_horas").delete().eq("id", a.id); $("#modalHost").replaceChildren(); toast(error ? "Não foi possível excluir" : "Excluído"); inval(); render(); } }); } }, "Excluir") : null;
     modal(aoParar ? "O que foi feito?" : a.id ? "Editar lançamento" : "Lançar horas", body, async () => {
-      if (aoParar && !desc.value.trim()) { const e = new Error("Escolha na lista o que foi feito"); e.campo = desc; throw e; }
+      /* a conferência segue a ordem dos campos na janela: cliente, processo, o que foi feito, descrição, horário */
+      if (!cli.value) { const ci = clienteInterno(); const e = new Error("Escolha o cliente." + (ci ? " Trabalho interno do escritório vai em " + ci.nome + "." : "")); e.campo = cli; throw e; }
+      if (!eProc) { const e = new Error("Diga se o trabalho é de processo: Sim ou Não"); e.campo = rSim; throw e; }
+      if (eProc === "sim" && !proc.value) { const e = new Error("Escolha o processo. Se não for de processo, marque Não."); e.campo = proc; throw e; }
+      if (!desc.value.trim()) { const e = new Error("Escolha na lista o que foi feito"); e.campo = desc; throw e; }
       /* vale a lista de tarefas padrão; passam também o texto que o lançamento já tinha e o título da tarefa de origem */
       const normT = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
       const tiposTT = await (window.PP_TIPOS_TAREFA?.tipos?.() || Promise.resolve([])).catch(() => []);
       const vDesc = desc.value.trim(), daLista = (tiposTT || []).find((t) => normT(t.nome) === normT(vDesc));
       if (vDesc && !daLista && (tiposTT || []).length && normT(vDesc) !== normT(descOrig) && normT(vDesc) !== normT(tarefa?.titulo)) { const e = new Error("Escolha na lista o que foi feito. O que for específico vai na Descrição."); e.campo = desc; throw e; }
       const oQue = daLista ? daLista.nome : vDesc;
+      if (!det.value.trim()) { const e = new Error("Escreva a descrição do que foi feito"); e.campo = det; throw e; }
       const cid = colab ? colab.value : (a.colaborador_id || m?.id);
       if (!cid) { const e = new Error("Seu usuário não está vinculado a um colaborador. Peça ao administrador para salvar seu perfil na aba Usuários."); if (colab) e.campo = colab; throw e; }
       { const mi = minutos();
@@ -162,11 +179,11 @@
         if (mi == null && !(a.id && +hr.value > 0)) { const e = new Error("Informe o horário de início e de fim"); e.campo = ini; throw e; }
         if (mi != null && !(a.id && ini.value === (a.inicio || "").slice(0, 5) && fim.value === (a.fim || "").slice(0, 5) && +a.horas > 0)) hr.value = (Math.round(mi / 60 * 100) / 100).toFixed(2); }
       if (!(+hr.value > 0)) { const e = new Error("Informe o horário de início e de fim"); e.campo = ini; throw e; }
-      const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: avulso ? a.tarefa_id : (tar.value || null), processo_id: proc.value || null, tipo_atividade: ativ.value || null, cobravel: cobr.checked, descricao: [oQue, det.value.trim(), part && part.value.trim() ? "com " + part.value.trim() : null].filter(Boolean).join(" — ") || null, frente: fre.value || null };
+      const row = { colaborador_id: cid, data: dt.value, horas: +hr.value, inicio: ini.value || null, fim: fim.value || null, cliente_id: cli.value || null, tarefa_id: avulso ? a.tarefa_id : (tar.value || null), processo_id: eProc === "sim" ? (proc.value || null) : null, tipo_atividade: a.tipo_atividade || null, cobravel: cobr.checked, descricao: [oQue, det.value.trim(), part && part.value.trim() ? "com " + part.value.trim() : null].filter(Boolean).join(" — ") || null, frente: fre.value || null };
       const { error } = a.id ? await SB.from("apontamentos_horas").update(row).eq("id", a.id) : await SB.from("apontamentos_horas").insert(row);
       if (error) throw new Error(error.code === "42501" ? "Você só pode lançar horas em seu próprio nome" : error.message || "Não foi possível salvar");
       if (avulso && a.tarefa_id) {
-        const { error: eT } = await SB.from("tarefas").update({ titulo: oQue || "Trabalho avulso (a detalhar)", cliente_id: cli.value || null, processo_id: proc.value || null, descricao: det.value.trim() || null }).eq("id", a.tarefa_id);
+        const { error: eT } = await SB.from("tarefas").update({ titulo: oQue || "Trabalho avulso (a detalhar)", cliente_id: cli.value || null, processo_id: eProc === "sim" ? (proc.value || null) : null, descricao: det.value.trim() || null }).eq("id", a.tarefa_id);
         toast(eT ? "Horas gravadas. A tarefa ficou sem os detalhes: abra-a no seu Hoje para completar." : "Tarefa criada no seu Hoje. As horas sobem para aprovação quando você concluir a tarefa.");
       } else toast("Horas lançadas");
       inval(); render();
@@ -189,16 +206,16 @@
   }
   function iniciarCron({ tarefa } = {}) {
     const v3 = tsV3();
-    const cli = selCliente(tarefa?.cliente_id), ativ = selAtiv(""), desc = inp("text", tarefa?.titulo || "", { placeholder: "Opcional" }), proc = sel({ "": "— sem processo —" }, ""), tar = sel({ "": "— sem tarefa —" }, "");
+    const cli = selCliente(tarefa?.cliente_id), desc = inp("text", tarefa?.titulo || "", { placeholder: "Opcional" }), proc = sel({ "": "— sem processo —" }, ""), tar = sel({ "": "— sem tarefa —" }, "");
     const vincular = () => { const cid = cli.value; proc.replaceChildren(el("option", { value: "" }, "— sem processo —"), ...H.procs.filter((p) => !cid || p.cliente_id === cid).map((p) => el("option", { value: p.id, selected: p.id === tarefa?.processo_id ? "" : null }, p.numero_cnj || "s/ nº")));
       const ts = (window.PP_TAREFAS?.lista?.() || []).filter((t) => (!cid || t.cliente_id === cid) && (t.status === "aberta" || t.status === "em_andamento")); tar.replaceChildren(el("option", { value: "" }, "— sem tarefa —"), ...ts.map((t) => el("option", { value: t.id, selected: t.id === tarefa?.id ? "" : null }, t.titulo))); }; cli.onchange = vincular; vincular();
     const body = v3
       ? el("div", { class: "form" },
-        field("c-cli", "Cliente", cli), field("c-ativ", "Atividade", ativ), el("div", { class: "f full" }, field("c-desc", "Descrição", desc)),
+        field("c-cli", "Cliente", cli), el("div", { class: "f full" }, field("c-desc", "Descrição", desc)),
         NPUI.maisCampos("Processo e tarefa", [field("c-proc", "Processo", proc), field("c-tar", "Tarefa", tar)], { contador: "auto" }))
-      : el("div", { class: "form" }, field("c-cli", "Cliente", cli), field("c-ativ", "Atividade", ativ), field("c-proc", "Processo", proc), field("c-tar", "Tarefa", tar), el("div", { class: "f full" }, field("c-desc", "Descrição", desc)));
+      : el("div", { class: "form" }, field("c-cli", "Cliente", cli), field("c-proc", "Processo", proc), field("c-tar", "Tarefa", tar), el("div", { class: "f full" }, field("c-desc", "Descrição", desc)));
     modal("Iniciar cronômetro", body, async () => {
-      const { data, error } = await SB.rpc("ts_cronometro_iniciar", { p_cliente: cli.value || null, p_tarefa: tar.value || null, p_processo: proc.value || null, p_atividade: ativ.value || null, p_descricao: desc.value.trim() || null }); if (error) throw new Error(error.message);
+      const { data, error } = await SB.rpc("ts_cronometro_iniciar", { p_cliente: cli.value || null, p_tarefa: tar.value || null, p_processo: proc.value || null, p_atividade: null, p_descricao: desc.value.trim() || null }); if (error) throw new Error(error.message);
       H.cron = data; S.tab = "horas"; H.aba = "semana"; render();
     }, null, { confirmar: "Iniciar cronômetro" });
     if (!v3) { const btn = $("#modalHost button.btn.primary"); if (btn) btn.textContent = "Iniciar"; }
@@ -464,7 +481,7 @@
     const hojeStr = hoje();
     /* dia: só ele; semana: os sete dias; mês: os dias com lançamento (e hoje, se for deste mês), para a lista não virar trinta linhas vazias */
     const dias = modo() === "dia" ? [s.ini] : modo() === "mes" ? [...new Set([...L.map((a) => a.data), ...(hojeStr >= s.ini && hojeStr <= s.fim ? [hojeStr] : [])])].sort() : [0, 1, 2, 3, 4, 5, 6].map((i) => addD(s.ini, i));
-    if (!dias.length) { v.append(NPUI.vazio({ titulo: "Sem lançamentos neste mês", texto: "Use “+ Lançar horas” para registrar." })); return; }
+    if (!dias.length) { v.append(NPUI.vazio({ titulo: "Sem lançamentos neste mês", texto: "As horas entram pelo cronômetro: na tarefa, no compromisso ou no relógio da barra." })); return; }
     const tb = el("table", { class: "np-ts-tbl" },
       el("thead", {}, el("tr", {}, el("th", {}, "Dia"), el("th", {}, "Horário"), el("th", {}, "Cliente / processo"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Status"), el("th", { class: "r" }, ""))),
       el("tbody", {}, ...dias.flatMap((d) => {
@@ -476,7 +493,7 @@
             el("td", { colspan: 5 }, el("span", { class: "np-num" }, diaLbl), d === hojeStr ? [" · ", NPUI.marca("hoje", "att")] : null),
             el("td", { class: "r" }, t ? hFmt(t) : ""),
             el("td", {}),
-            el("td", { class: "r" }, NPUI.btn("+", { variante: "ghost", title: "Lançar neste dia", onclick: () => lancar({ data: d }) }))
+            el("td", { class: "r" }, gestor() ? NPUI.btn("+", { variante: "ghost", title: "Lançar neste dia (gestão de horas)", onclick: () => lancar({ data: d }) }) : null)
           ),
           ...ls.map((a) => el("tr", {},
             el("td", {}),
@@ -601,9 +618,11 @@
   }
   function renderHorasV3(v) {
     v.classList.add("np-v3");
-    const btnLancar = NPUI.btn("+ Lançar horas", { variante: "pri", onclick: () => lancar({}) });
+    /* 19/12 (sócia + controladoria): o lançamento manual saiu para a equipe — as horas entram pelo cronômetro (tarefa, compromisso ou relógio da
+       barra, com início e fim editáveis ao parar). Fica só para quem gere as horas, que corrige e lança em nome de outra pessoa. */
+    const btnLancar = gestor() ? NPUI.btn("+ Lançar horas", { variante: "pri", title: "Lançamento manual — só para quem gere as horas", onclick: () => lancar({}) }) : null;
     if (!H.ok) {
-      v.append(NPUI.toolbar({ resumo: NPUI.resumo([{ n: "—", label: "carregando" }]), direita: [btnLancar] }), NPUI.carregando(5));
+      v.append(NPUI.toolbar({ resumo: NPUI.resumo([{ n: "—", label: "carregando" }]), direita: btnLancar ? [btnLancar] : [] }), NPUI.carregando(5));
       carregarBase().then(render);
       return;
     }
@@ -622,7 +641,7 @@
     v.append(NPUI.toolbar({
       resumo,
       filtros: [NPUI.seg(abas, H.aba, (k) => { H.aba = k; render(); }, "Seções de horas")],
-      direita: [btnLancar]
+      direita: btnLancar ? [btnLancar] : []
     }));
     ({ semana: renderSemanaV3, rel: renderRelV3, apr: renderAprV3, cfg: renderCfg })[H.aba](v);
   }
@@ -634,7 +653,7 @@
     v.classList.remove("np-v3");
     if (!H.ok) { v.append(el("div", { class: "note" }, "Carregando…")); carregarBase().then(render); return; }
     v.append(el("div", { class: "head" }, el("div", {}, el("div", { class: "eyebrow" }, "Equipe"), el("h1", {}, "Timesheet"), el("div", { class: "sub" }, "Horas por colaborador, cliente, atividade e tarefa — com cronômetro, cobrável × não cobrável e aprovação do gestor.")),
-      el("div", { class: "actions" }, el("button", { class: "btn primary", onclick: () => lancar({}) }, "+ Lançar horas"))));
+      el("div", { class: "actions" }, gestor() ? el("button", { class: "btn primary", onclick: () => lancar({}) }, "+ Lançar horas") : null)));
     const b = (k, l) => el("button", { class: "btn sm" + (H.aba === k ? " primary" : ""), onclick: () => { H.aba = k; render(); } }, l);
     const eq = gestor() || (typeof PP.temAcesso === "function" && PP.temAcesso("equipe"));
     v.append(el("div", { class: "actions", style: "justify-content:flex-start;margin:-6px 0 10px" }, b("semana", "Minhas horas"), eq ? b("rel", "Relatórios") : null, gestor() ? b("apr", "Aprovação") : null, gestor() ? b("cfg", "Configurações") : null));
