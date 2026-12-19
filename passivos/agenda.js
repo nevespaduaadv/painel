@@ -268,8 +268,9 @@ function abrirPainelAgV3(e,li,{silencioso}={}){
   else if(e.lead_id)pe.push(NPUI.btn("Abrir o lead",{variante:"pri",onclick:()=>{location.hash="#leads/"+e.lead_id}}));
   else if(e.origem==="google"){if(e.link)pe.push(el("a",{class:"np-btn pri",href:e.link,target:"_blank",rel:"noopener"},"Abrir no Google"))}
   else if(!readOnly())pe.push(NPUI.btn("Editar",{variante:"pri",onclick:()=>formEvento(e)}));
-  /* 09/12 (Dr. Luiz): lançar as horas do compromisso direto daqui, com data, horário, cliente e título já preenchidos */
-  if(e.origem!=="prazo"&&!readOnly()&&window.PP_TS?.lancarDoEvento)pe.push(NPUI.btn("Lançar horas",{title:"Lança em seu nome as horas deste compromisso",onclick:()=>window.PP_TS.lancarDoEvento(e)}));
+  /* 19/12 (sócia): o compromisso ganha o cronômetro, como a tarefa, no lugar do "Lançar horas" (pedido de 09/12 do Dr. Luiz). Parar grava as
+     horas e abre "O que foi feito?", com o horário editável para o que já passou. */
+  if(e.origem!=="prazo"&&!readOnly()&&window.PP_TS?.botaoCronEvento)pe.push(window.PP_TS.botaoCronEvento(e));
   if(e.cliente_id&&e.origem!=="prazo")pe.push(NPUI.btn("Abrir o cliente",{onclick:()=>{try{history.pushState(null,"","#clientes/"+encodeURIComponent(e.cliente_id))}catch(_){}if(aplicarHash())render()}}));
   G3.painel.abrir({id:e.id,trilha:[el("span",{},"Agenda"),el("span",{},e.origem==="prazo"?(e.prazo_fatal?"Prazo fatal":"Prazo"):"Compromisso")],titulo:String(e.titulo||"").replace(/^PRAZO FATAL:\s*/,""),corpo:[props,secVinc,acomp,desc],pe,origem:silencioso?null:(li?.querySelector(".np-it-abrir")||li)});
 }
