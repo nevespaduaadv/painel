@@ -80,6 +80,9 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     ok(!t.sel && /Caio Teste/.test(t.txt) && !/Luis Teste|Eula Teste/.test(t.txt), 'colaborador: vê só as próprias horas, sem escolher outra pessoa');
     ok(/pendente/.test(t.txt) && /aprovado/.test(t.txt) && (await pg.locator('#view-horas .np-ts-tbl button:has-text("Editar")').count()) === 3, 'colaborador: cada lançamento mostra a situação e pode ser editado');
     ok(/aguardando conclusão/.test(t.txt), 'colaborador: a hora em tarefa própria ainda aberta aparece como "aguardando conclusão"');
+    /* 19/12 (sócia + controladoria): o lançamento manual saiu para a equipe; as horas entram pelo cronômetro */
+    { const m = await pg.evaluate(() => ({ lancar: [...document.querySelectorAll('button')].filter(b => /Lançar horas/.test(b.textContent)).length, mais: [...document.querySelectorAll('#view-horas .np-ts-tbl tr.np-ts-dia button')].filter(b => b.textContent.trim() === '+').length, cron: [...document.querySelectorAll('#view-horas button')].some(b => /Iniciar cronômetro/.test(b.textContent)) }));
+      ok(m.lancar === 0 && m.mais === 0 && m.cron, 'colaborador: sem "+ Lançar horas" e sem "+" por dia; fica o cronômetro ' + JSON.stringify(m)); }
     ok(/na semana/.test(t.txt), 'colaborador: abre na semana');
     const n0 = lidas.length; await pg.click('#view-horas [aria-label="Ver por dia, semana ou mês"] button:has-text("Mês")'); await pg.waitForTimeout(900);
     const mes = decodeURIComponent(lidas.slice(n0).pop() || ''); const d = new Date(HOJE + 'T12:00:00'); const ini = iso(new Date(d.getFullYear(), d.getMonth(), 1, 12)), fim = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12));
@@ -108,6 +111,8 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     await ir(pg, 'horas');
     const abas = await abasHoras(pg);
     ok(abas.join('|') === 'Minhas horas|Relatórios|Aprovação|Configurações', 'gestora: as quatro abas de Horas (veio ' + abas.join('|') + ')');
+    { const m = await pg.evaluate(() => ({ lancar: [...document.querySelectorAll('button')].filter(b => /\+ Lançar horas/.test(b.textContent)).length, mais: [...document.querySelectorAll('#view-horas .np-ts-tbl tr.np-ts-dia button')].filter(b => b.textContent.trim() === '+').length }));
+      ok(m.lancar >= 1 && m.mais >= 1, 'gestora: quem gere as horas mantém "+ Lançar horas" e o "+" por dia, para corrigir e lançar em nome de outra pessoa ' + JSON.stringify(m)); }
     ok(await pg.evaluate(() => { const s = document.querySelector('#view-horas .np-ts-nav select'); return !!s && [...s.options].some(o => /Caio Teste/.test(o.textContent)); }), 'gestora: escolhe de quem são as horas');
     await abaHoras(pg, 'Aprovação');
     const apr = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
