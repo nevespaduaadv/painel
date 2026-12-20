@@ -21,7 +21,9 @@ const PERFIS = {
 const COLABS = [{ id: 'c-caio', nome: 'Caio Teste', ativo: true, perfil_id: 'u-caio', nucleo: 'juridico' }, { id: 'c-eula', nome: 'Eula Teste', ativo: true, perfil_id: 'u-eula', nucleo: 'controladoria' },
   { id: 'c-luis', nome: 'Luis Teste', ativo: true, perfil_id: 'u-luis', nucleo: 'juridico' }, { id: 'c-ana', nome: 'Ana Teste', ativo: true, perfil_id: 'u-ana', nucleo: 'socios' }];
 const ap = (id, colab, nome, x) => ({ id, colaborador_id: colab, colaborador_nome: nome, data: HOJE, inicio: '09:00:00', fim: '10:30:00', horas: 1.5, cobravel: true, tipo_atividade: 'peticao', atividade_nome: 'Petição', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', frente_nome: 'Jurídico', descricao: 'Minuta fictícia', status: 'pendente', valor_hora: 300, valor: 450, obs_gestor: null, tarefa_titulo: null, numero_cnj: null, ...x });
-const APONT = [ap('a1', 'c-caio', 'Caio Teste'), ap('a2', 'c-caio', 'Caio Teste', { status: 'aprovado', inicio: '14:00:00', fim: '15:00:00', horas: 1, valor: 300 }), ap('a3', 'c-luis', 'Luis Teste'), ap('a4', 'c-eula', 'Eula Teste', { horas: 2, valor: 600 })];
+/* 19/12 (0161): a1 está na fila por ser de tarefa que o próprio Caio abriu e já concluiu; a5 aguarda a conclusão da tarefa (ainda em aberto) e não entra na fila */
+const APONT = [ap('a1', 'c-caio', 'Caio Teste', { tarefa_id: 't1', tarefa_numero: 101, tarefa_titulo: 'Contestação complexa', tarefa_aberta_por: 'Caio Teste', tarefa_status: 'concluida', tarefa_concluida_em: HOJE + 'T12:00:00+00:00' }), ap('a2', 'c-caio', 'Caio Teste', { status: 'aprovado', inicio: '14:00:00', fim: '15:00:00', horas: 1, valor: 300 }), ap('a3', 'c-luis', 'Luis Teste'), ap('a4', 'c-eula', 'Eula Teste', { horas: 2, valor: 600 }),
+  ap('a5', 'c-caio', 'Caio Teste', { status: 'aguardando', inicio: '16:00:00', fim: '16:30:00', horas: 0.5, valor: 150, tarefa_id: 't2', tarefa_numero: 102, tarefa_titulo: 'Análise de documentos', tarefa_aberta_por: 'Caio Teste', tarefa_status: 'em_andamento' })];
 const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: 'pj', horas_contratadas_mes: 10, honorario_mensal: 5000 }];
 (async () => {
   const srv = await servir(); const b = await chromium.launch(); let falhas = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
@@ -48,7 +50,7 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
       if (p.startsWith('/rest/v1/ts_tabelas_hora')) return json([{ id: 't1', nome: 'Tabela padrão', valor_hora: 300, padrao: true, ativa: true }]);
       if (p.startsWith('/rest/v1/v_apontamentos')) { lidas.push(u.search); const sp = u.searchParams; let l = APONT.slice();
         const c = sp.get('colaborador_id'); if (c && c.startsWith('eq.')) l = l.filter(a => a.colaborador_id === c.slice(3));
-        const st = sp.get('status'); if (st === 'neq.aprovado') l = l.filter(a => a.status !== 'aprovado');
+        const st = sp.get('status'); if (st === 'neq.aprovado') l = l.filter(a => a.status !== 'aprovado'); else if (st && st.startsWith('in.(')) { const vs = st.slice(4, -1).split(','); l = l.filter(a => vs.includes(a.status)); } else if (st && st.startsWith('eq.')) l = l.filter(a => a.status === st.slice(3));
         /* o banco só devolve as próprias horas a quem não gere (política apont_sel) */
         if (EU.papel !== 'admin' && !EU.acessos.includes('horas_gestao')) l = l.filter(a => a.colaborador_id === COLABS.find(x => x.perfil_id === EU.id).id);
         return json(l); }
@@ -76,7 +78,8 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     ok(t.tab === 'horas' && t.visivel, 'colaborador: a tela Horas abre');
     ok(abas.join('|') === 'Minhas horas', 'colaborador: só a aba "Minhas horas" (veio ' + abas.join('|') + ')');
     ok(!t.sel && /Caio Teste/.test(t.txt) && !/Luis Teste|Eula Teste/.test(t.txt), 'colaborador: vê só as próprias horas, sem escolher outra pessoa');
-    ok(/pendente/.test(t.txt) && /aprovado/.test(t.txt) && (await pg.locator('#view-horas .np-ts-tbl button:has-text("Editar")').count()) === 2, 'colaborador: cada lançamento mostra a situação e pode ser editado');
+    ok(/pendente/.test(t.txt) && /aprovado/.test(t.txt) && (await pg.locator('#view-horas .np-ts-tbl button:has-text("Editar")').count()) === 3, 'colaborador: cada lançamento mostra a situação e pode ser editado');
+    ok(/aguardando conclusão/.test(t.txt), 'colaborador: a hora em tarefa própria ainda aberta aparece como "aguardando conclusão"');
     ok(/na semana/.test(t.txt), 'colaborador: abre na semana');
     const n0 = lidas.length; await pg.click('#view-horas [aria-label="Ver por dia, semana ou mês"] button:has-text("Mês")'); await pg.waitForTimeout(900);
     const mes = decodeURIComponent(lidas.slice(n0).pop() || ''); const d = new Date(HOJE + 'T12:00:00'); const ini = iso(new Date(d.getFullYear(), d.getMonth(), 1, 12)), fim = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12));
@@ -99,7 +102,7 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     await ctx.close(); }
 
   // ---------- gestora de horas e de configurações ----------
-  { const { ctx, pg, erros, req } = await abrir('eula');
+  { const { ctx, pg, erros, req, lidas } = await abrir('eula');
     const m = await menu(pg);
     ok(m.horas && m['config-gestao'] && !m.equipe && !m.visao, 'gestora: o menu mostra Horas e Configurações; Pessoas e acessos e Visão geral não ' + JSON.stringify(m));
     await ir(pg, 'horas');
@@ -109,6 +112,21 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     await abaHoras(pg, 'Aprovação');
     const apr = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
     ok(/Caio Teste/.test(apr) && /Luis Teste/.test(apr), 'gestora: a aprovação lista os lançamentos pendentes de todos');
+    /* 19/12 (sócia + controladoria): fila só com o que está pendente, agrupada por tarefa; a gestão edita e aprova a tarefa e as horas de uma vez */
+    { const f = await pg.evaluate(() => { const tb = document.querySelector('#view-horas .np-ts-apr'); const gs = [...tb.querySelectorAll('tr.np-ts-apr-g')].map(g => ({ t: g.querySelector('b')?.textContent.trim(), sub: g.querySelector('.np-ts-sub')?.textContent, bt: g.querySelector('button.np-btn, td.r button')?.textContent.trim() }));
+        return { linhas: tb.querySelectorAll('tbody tr:not(.np-ts-apr-g)').length, gs, txt: tb.innerText, editar: [...tb.querySelectorAll('tbody tr:not(.np-ts-apr-g) button')].filter(b => b.textContent.trim() === 'Editar').length, leitura: null }; });
+      ok(f.linhas === 3 && !/aguardando/.test(f.txt) && !/14:00/.test(f.txt), 'gestora: na fila só o pendente — o aprovado e o que aguarda a conclusão da tarefa ficam de fora ' + JSON.stringify({ linhas: f.linhas }));
+      ok(lidas.some(q => /status=in\.%28pendente%2Ccorrecao%29|status=in\.\(pendente,correcao\)/.test(q)), 'gestora: a fila pede ao banco só pendentes e devolvidos');
+      const g1 = f.gs.find(g => /Contestação complexa/.test(g.t || ''));
+      ok(!!g1 && /^#101/.test(g1.t) && /aberta por Caio Teste/.test(g1.sub || '') && /concluída em \d\d\/\d\d\/\d{4}/.test(g1.sub || '') && /1 lançamento\(s\) · 1h30/.test(g1.sub || '') && g1.bt === 'Aprovar tarefa e horas', 'gestora: grupo da tarefa com número, quem abriu, conclusão, total e "Aprovar tarefa e horas" ' + JSON.stringify(g1));
+      ok(f.gs.filter(g => g.t === 'Sem tarefa' && g.bt === 'Aprovar').length === 2 && f.editar === 3, 'gestora: lançamentos sem tarefa em grupo próprio; cada linha tem "Editar" ' + JSON.stringify({ gs: f.gs.map(g => g.t), editar: f.editar }));
+      const nA = req.length; await pg.click('#view-horas tr.np-ts-apr-g:has-text("Contestação complexa") button:has-text("Aprovar tarefa e horas")'); await pg.waitForTimeout(900);
+      const wA = req.slice(nA);
+      ok(wA.length === 1 && /rpc\/ts_aprovar/.test(wA[0]) && /"p_ids":\["a1"\]/.test(wA[0]) && /"p_status":"aprovado"/.test(wA[0]), 'gestora: "Aprovar tarefa e horas" aprova de uma vez os lançamentos pendentes daquela tarefa ' + JSON.stringify(wA).slice(0, 160));
+      await pg.click('#view-horas .np-ts-apr tbody tr:not(.np-ts-apr-g) button:has-text("Editar")'); await pg.waitForSelector('#h-ini', { timeout: 8000 }); await pg.waitForTimeout(300);
+      const ed = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent, colab: !!document.querySelector('#h-colab'), tarefa: [...(document.querySelector('#h-tar')?.options || [])].find(o => o.selected)?.textContent }));
+      ok(ed.titulo === 'Editar lançamento' && ed.tarefa === 'Contestação complexa', 'gestora: "Editar" abre o lançamento para corrigir aqui mesmo, com a tarefa mantida ' + JSON.stringify(ed));
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); if (await pg.locator('#h-ini').count()) { await pg.evaluate(() => document.querySelector('#modalHost')?.replaceChildren()); } }
     await pg.evaluate(() => { const c = document.querySelector('#view-horas .np-ts-tbl tbody input[type=checkbox]'); if (c) c.click(); }); await pg.waitForTimeout(300);
     const n0 = req.length; await pg.click('#view-horas button:has-text("Aprovar marcados")'); await pg.waitForTimeout(900);
     const w = req.slice(n0);
@@ -126,10 +144,10 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
         const linha = (n) => (a1.match(new RegExp('<row r="' + n + '"[^>]*>(.*?)</row>')) || [])[1] || '';
         return { ...pos, nome, pk: bytes[0] === 0x50 && bytes[1] === 0x4b, abas: [...txt.matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]), cab: [...linha(1).matchAll(/<t xml:space="preserve">([^<]*)<\/t>/g)].map(m => m[1]), linhas: (a1.match(/<row /g) || []).length, l2: linha(2), nomes: [...new Set([...a1.matchAll(/<c r="D(?!1")\d+"[^>]*><is><t xml:space="preserve">([^<]*)<\/t>/g)].map(m => m[1]))], congelado: /<pane ySplit="1"/.test(a1), filtro: (a1.match(/<autoFilter ref="([^"]+)"/) || [])[1], toast: document.querySelector('#toast')?.textContent }; });
       ok(!x.semBotao && x.visivel && x.kpi != null && x.botao < x.kpi && !x.csv, 'gestora: "Exportar Excel" fica no alto do relatório, acima dos totais, sem depender de filtrar uma pessoa ' + JSON.stringify({ botao: Math.round(x.botao || 0), kpi: Math.round(x.kpi || 0), csv: x.csv }));
-      ok(x.pk && (x.abas || []).join() === 'Horas' && /^horas-toda-a-equipe-\d{4}-\d\d-\d\d-a-\d{4}-\d\d-\d\d\.xlsx$/.test(x.nome || '') && x.linhas === 5 && (x.nomes || []).length === 3, 'gestora: a planilha traz os lançamentos de toda a equipe de uma vez (4 linhas, 3 pessoas) em ' + x.nome);
+      ok(x.pk && (x.abas || []).join() === 'Horas' && /^horas-toda-a-equipe-\d{4}-\d\d-\d\d-a-\d{4}-\d\d-\d\d\.xlsx$/.test(x.nome || '') && x.linhas === 6 && (x.nomes || []).length === 3, 'gestora: a planilha traz os lançamentos de toda a equipe de uma vez (5 linhas, 3 pessoas) em ' + x.nome);
       ok((x.cab || []).join('|') === 'Data|Início|Fim|Colaborador|Cliente|Frente|Processo|Pasta|Tarefa|Atividade|Descrição|Horas|Cobrável|Valor/hora|Valor|Status', 'gestora: colunas na mesma ordem do CSV anterior (Cliente em E, Atividade em J, Horas em L), com valores para quem gere ' + JSON.stringify(x.cab));
       ok(/<c r="A2" s="2"><v>\d+<\/v><\/c>/.test(x.l2 || '') && /<c r="B2" s="3"><v>0\.375<\/v><\/c>/.test(x.l2 || '') && /<c r="L2" s="4"><v>0\.0625<\/v><\/c>/.test(x.l2 || '') && /<c r="O2" s="5"><v>450<\/v><\/c>/.test(x.l2 || ''), 'gestora: data, hora e duração saem como valores do Excel — 09:00 → 10:30 vira 1:30:00 (0,0625 dia), que soma; valor em dinheiro como número');
-      ok(x.congelado && x.filtro === 'A1:P5' && /4 lançamento\(s\) de toda a equipe/.test(x.toast || ''), 'gestora: cabeçalho fixo, filtro nas colunas e aviso de quantas linhas saíram'); }
+      ok(x.congelado && x.filtro === 'A1:P6' && /5 lançamento\(s\) de toda a equipe/.test(x.toast || ''), 'gestora: cabeçalho fixo, filtro nas colunas e aviso de quantas linhas saíram'); }
     await abaHoras(pg, 'Configurações');
     const cfg = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
     ok(/Atividades/.test(cfg) && /Tabelas de valor por hora/.test(cfg), 'gestora: mantém as atividades e as tabelas de valor por hora');

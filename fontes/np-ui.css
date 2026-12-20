@@ -633,6 +633,7 @@ html.np-casca-v3 .np-ts-tbl th{text-align:left;padding:8px 10px;border-bottom:1p
 html.np-casca-v3 .np-ts-tbl td{padding:8px 10px;border-bottom:1px solid var(--np-line);vertical-align:top}
 html.np-casca-v3 .np-ts-tbl tr:last-child td{border-bottom:0}
 html.np-casca-v3 .np-ts-tbl .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+html.np-casca-v3 .np-ts-apr tr.np-ts-apr-g .np-link{margin-left:0;font-weight:600;color:var(--np-text)} /* 19/12: fila de aprovação agrupada por tarefa */
 html.np-casca-v3 .np-ts-tbl tr.np-ts-dia td{background:var(--np-surface-2);font-weight:600;padding:6px 10px;color:var(--np-text)}
 html.np-casca-v3 .np-ts-tbl tr.np-ts-tot td{font-weight:600;background:var(--np-surface-2)}
 html.np-casca-v3 .np-ts-sub{font-size:var(--np-fs-1);color:var(--np-text-3);margin-top:2px}

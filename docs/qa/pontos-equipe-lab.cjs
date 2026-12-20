@@ -27,7 +27,7 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const sessao = { access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: EU.id, email: EU.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } };
   await ctx.addInitScript(({ sessao, ref }) => { try { if (!sessionStorage.getItem('lab')) { localStorage.clear(); localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(sessao)); localStorage.setItem('np-casca', 'v3'); localStorage.setItem('pp-tab', 'painel'); sessionStorage.setItem('lab', '1'); } } catch (_) {} }, { sessao, ref: REF });
-  const req = []; let cron = null; let cronVelho = false; // 14/12: cronômetro esquecido ligado (o banco para sem gravar horas e devolve vazio)
+  const req = []; const cronPed = []; let cron = null; let cronVelho = false; // 14/12: cronômetro esquecido ligado (o banco para sem gravar horas e devolve vazio)
   await ctx.route(/supabase\.co/, async (rota) => {
     const r = rota.request(); const u = new URL(r.url()); const p = u.pathname; const m = r.method();
     if (m !== 'GET' && m !== 'OPTIONS' && m !== 'HEAD' && !p.startsWith('/auth/v1/token')) req.push(m + ' ' + p + ' ' + (r.postData() || ''));
@@ -37,9 +37,10 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
     if (p.startsWith('/auth/v1/token')) return json({ ...sessao });
     if (p.startsWith('/realtime/')) return rota.abort();
     if (p.startsWith('/storage/')) return json({});
-    if (p.startsWith('/rest/v1/rpc/ts_cronometro_iniciar')) { cron = { colaborador_id: 'c-ana', inicio: new Date(Date.now() - (cronVelho ? 30 * 3600000 : 65000)).toISOString(), cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null }; return json(cron); }
+    /* 19/12 (0161): o cronômetro guarda o que foi pedido (cliente, tarefa, compromisso, atividade); parado sem tarefa e sem compromisso, o banco cria a tarefa */
+    if (p.startsWith('/rest/v1/rpc/ts_cronometro_iniciar')) { let b = {}; try { b = JSON.parse(r.postData() || '{}'); } catch (_) {} cronPed.push(b); cron = { colaborador_id: 'c-ana', inicio: new Date(Date.now() - (cronVelho ? 30 * 3600000 : 65000)).toISOString(), cliente_id: b.p_cliente || null, tarefa_id: b.p_tarefa || null, processo_id: b.p_processo || null, tipo_atividade: b.p_atividade || null, descricao: b.p_descricao || null, evento_id: b.p_tarefa ? null : (b.p_evento || null) }; return json(cron); }
     if (p.startsWith('/rest/v1/rpc/ts_cronometro_parar') && cronVelho) { cron = null; return rota.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: 'null' }); }
-    if (p.startsWith('/rest/v1/rpc/ts_cronometro_parar')) { cron = null; return json({ id: 'ap-novo', colaborador_id: 'c-ana', data: HOJE, horas: 0.08, inicio: '09:00:00', fim: '09:05:00', cliente_id: null, tarefa_id: null, processo_id: null, tipo_atividade: 'outro', descricao: null, cobravel: true, status: 'pendente' }); }
+    if (p.startsWith('/rest/v1/rpc/ts_cronometro_parar')) { const c = cron || {}; cron = null; const avulso = !c.tarefa_id && !c.evento_id; return json({ id: 'ap-novo', colaborador_id: 'c-ana', data: HOJE, horas: 0.08, inicio: '09:00:00', fim: '09:05:00', cliente_id: c.cliente_id || null, tarefa_id: c.tarefa_id || (avulso ? 't-avulsa' : null), evento_id: c.evento_id || null, processo_id: c.processo_id || null, tipo_atividade: c.tipo_atividade || null, descricao: c.descricao || null, cobravel: true, status: avulso ? 'aguardando' : 'aprovado' }); }
     if (p.startsWith('/rest/v1/rpc/agenda_repetir')) return json({ ok: true, criados: 12 });
     if (p.startsWith('/rest/v1/rpc/agenda_serie_cancelar')) return json({ ok: true, cancelados: 3 });
     if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
@@ -193,6 +194,10 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   { const fx = await pg.evaluate(() => ({ ini: document.querySelector('#h-ini')?.value, fim: document.querySelector('#h-fim')?.value, dur: document.querySelector('#h-dur')?.textContent, fracao: !!document.querySelector('#modalHost input[type=number]'), rot: document.querySelector('label[for="h-ini"]')?.textContent, hrOculto: document.querySelector('#h-hr')?.type }));
     ok(/^\d\d:\d\d$/.test(fx.ini || '') && /^\d\d:\d\d$/.test(fx.fim || '') && fx.fim >= fx.ini && /^(Duração|Lançado): \dh/.test(fx.dur || '') && !fx.fracao && /Horário \(início → fim\)/.test(fx.rot || '') && fx.hrOculto === 'hidden', 'cronômetro parado: a faixa de horário já vem preenchida (início → fim) e não há mais campo de horas em fração ' + JSON.stringify(fx)); }
   ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && r2.titulo === 'O que foi feito?' && /Cronômetro parado/.test(r2.nota) && r2.part && r2.desc === 'Escolha na lista' && r2.tempo === true, 'outro clique para o cronômetro e abre "O que foi feito?" com a lista de tarefas padrão e quem participou ' + JSON.stringify(r2));
+  /* 19/12 (sócia + controladoria): o cronômetro avulso vira tarefa no Hoje da pessoa; não grava mais a atividade "outro" sozinho */
+  { const av = await pg.evaluate(() => ({ tarefa: !!document.querySelector('#h-tar'), ativ: document.querySelector('#h-ativ')?.value, ativRot: document.querySelector('#h-ativ')?.selectedOptions?.[0]?.textContent }));
+    ok(/viraram uma tarefa no seu Hoje/.test(r2.nota) && /quando você concluir a tarefa, as horas sobem para aprovação/.test(r2.nota) && !av.tarefa, 'cronômetro avulso: a janela avisa que as horas viraram uma tarefa no Hoje e não oferece trocar de tarefa ' + JSON.stringify({ nota: r2.nota.slice(0, 90), tarefa: av.tarefa }));
+    ok(cronPed.length >= 1 && cronPed[0].p_atividade === null && av.ativ === '', 'o relógio liga o cronômetro sem atividade, e a janela não traz "Outro" já escolhido ' + JSON.stringify({ pedido: cronPed[0], ativ: av.ativRot })); }
   await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(400);
   ok(await pg.evaluate(() => !!document.querySelector('#h-parou') && /Escolha na lista o que foi feito/.test(document.querySelector('#modalHost').textContent)), 'sem nada escolhido, a janela pede o que foi feito');
   /* 10/12: "o que foi feito" vem da lista de tarefas padrão; texto livre fora da lista é recusado e o específico vai na Descrição */
@@ -205,6 +210,10 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   n1 = req.length; await pg.click('#modalHost button:has-text("Gravar detalhes")'); await pg.waitForTimeout(900);
   const patch = req.slice(n1).find(x => /^PATCH \/rest\/v1\/apontamentos_horas/.test(x)) || '';
   ok(/"descricao":"Conferir publicações — Reunião de alinhamento — com Caio e o cliente"/.test(patch) && /"cliente_id":"c1"/.test(patch), 'os detalhes vão para o lançamento já gravado: tarefa da lista (com a grafia da lista), descrição, participantes e cliente ' + patch.slice(0, 50));
+  { const pt = req.slice(n1).find(x => /^PATCH \/rest\/v1\/tarefas/.test(x)) || ''; const tst = await pg.evaluate(() => document.querySelector('#toast')?.textContent || '');
+    ok(/"tarefa_id":"t-avulsa"/.test(patch) && /"tipo_atividade":null/.test(patch), 'cronômetro avulso: o lançamento continua ligado à tarefa criada, sem atividade "outro" ' + (patch.match(/"tarefa_id":"[^"]*"/) || [''])[0]);
+    ok(/"titulo":"Conferir publicações"/.test(pt) && /"cliente_id":"c1"/.test(pt) && /"descricao":"Reunião de alinhamento"/.test(pt), 'cronômetro avulso: a tarefa recebe o que foi feito como título, o cliente e a descrição ' + pt.slice(0, 120));
+    ok(/Tarefa criada no seu Hoje\. As horas sobem para aprovação quando você concluir a tarefa\./.test(tst), 'cronômetro avulso: o aviso diz onde a tarefa está e quando as horas sobem ' + tst); }
   await fecharModal();
 
   // ---------- 4c. cronômetro esquecido ligado: para sem gravar horas e avisa (sócia, 14/12) ----------
@@ -221,11 +230,11 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
     ok(v2.titulo === 'Lançar horas' && v2.ini && !v2.dlg && !req.slice(n1).some(x => /apontamentos_horas/.test(x)), '"Lançar horas agora" abre a janela de lançamento em branco; nada é gravado sozinho ' + JSON.stringify(v2));
     cronVelho = false; await fecharModal(); }
 
-  // ---------- 5. horas a partir de um compromisso ----------
-  await pg.evaluate((d) => window.PP_TS.lancarDoEvento({ id: 'e1', titulo: 'Audiência de conciliação', inicio: new Date(d + 'T10:00:00').toISOString(), fim: new Date(d + 'T11:30:00').toISOString(), dia_inteiro: false, cliente_id: 'c1', tipo: 'reuniao' }), HOJE);
+  // ---------- 5. janela de horas já preenchida (19/12: o compromisso deixou de abrir esta janela; ganhou o cronômetro — ver 5b) ----------
+  await pg.evaluate((d) => window.PP_TS.lancar({ ap: { data: d, inicio: '10:00', fim: '11:30', cliente_id: 'c1', descricao: 'Audiência de conciliação', tipo_atividade: 'reuniao' } }), HOJE);
   await pg.waitForSelector('#h-ini', { timeout: 8000 }); await pg.waitForTimeout(300);
   const c1 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent, data: document.querySelector('#h-data')?.value, hr: document.querySelector('#h-hr')?.value, desc: document.querySelector('#h-desc')?.value, cli: document.querySelector('#h-cli')?.value, ativ: document.querySelector('#h-ativ')?.value }));
-  ok(c1.titulo === 'Lançar horas' && c1.data === HOJE && c1.hr === '1.50' && c1.desc === 'Audiência de conciliação' && c1.cli === 'c1' && c1.ativ === 'reuniao', 'compromisso › Lançar horas: data, 1h30, cliente, atividade e título já preenchidos ' + JSON.stringify(c1));
+  ok(c1.titulo === 'Lançar horas' && c1.data === HOJE && c1.hr === '1.50' && c1.desc === 'Audiência de conciliação' && c1.cli === 'c1' && c1.ativ === 'reuniao', 'Lançar horas com dados de origem: data, 1h30, cliente, atividade e título já preenchidos ' + JSON.stringify(c1));
   /* 11/12: o tempo é uma faixa de horário (início → fim); a duração é calculada */
   { const f0 = await pg.evaluate(() => ({ ini: document.querySelector('#h-ini').value, fim: document.querySelector('#h-fim').value, dur: document.querySelector('#h-dur').textContent }));
     ok(f0.ini === '10:00' && f0.fim === '11:30' && f0.dur === 'Duração: 1h30.', 'a faixa do compromisso vem preenchida (10:00 → 11:30) e a duração aparece calculada ' + JSON.stringify(f0));
@@ -241,6 +250,24 @@ const TIPOS = [{ id: 't1', nome: 'Contestação complexa', fase: 'Judicial', ord
   await pg.fill('#h-desc', 'Contestação complexa'); n1 = req.length; await pg.click('#modalHost h2'); await pg.waitForTimeout(200); await pg.click('#modalHost button:has-text("Lançar horas")'); await pg.waitForTimeout(400);
   ok(await pg.evaluate(() => /Informe o horário de início e de fim/.test(document.querySelector('#modalHost').textContent) && document.querySelector('#h-dur').textContent === 'Ex.: 11:00 → 11:15.') && !req.slice(n1).some(x => /^POST \/rest\/v1\/apontamentos_horas/.test(x)), 'lançamento novo sem horário: a janela pede início e fim');
   await fecharModal();
+
+  // ---------- 5b. cronômetro no compromisso, no lugar do "Lançar horas" (sócia, 19/12) ----------
+  { const EV = '11111111-2222-4333-8444-555555555555';
+    await pg.evaluate(([id, d]) => { const b = window.PP_TS.botaoCronEvento({ id, titulo: 'Audiência de conciliação', inicio: new Date(d + 'T10:00:00').toISOString(), fim: new Date(d + 'T11:30:00').toISOString(), dia_inteiro: false, cliente_id: 'c1', tipo: 'reuniao', origem: 'painel' }); b.id = 'lab-cron-ev'; document.body.append(b); }, [EV, HOJE]); await pg.waitForTimeout(500);
+    const b0 = await pg.evaluate(() => document.querySelector('#lab-cron-ev').textContent.trim());
+    const nP = cronPed.length; await pg.click('#lab-cron-ev'); await pg.waitForTimeout(1200);
+    const b1 = await pg.evaluate(() => ({ rot: document.querySelector('#lab-cron-ev').textContent.trim(), press: document.querySelector('#lab-cron-ev').getAttribute('aria-pressed'), relogio: document.querySelector('#np-relogio').getAttribute('aria-pressed') }));
+    const ped = cronPed[nP] || {};
+    ok(b0 === 'Iniciar cronômetro' && b1.rot === 'Parar cronômetro' && b1.press === 'true' && b1.relogio === 'true' && ped.p_evento === EV && ped.p_tarefa === null && ped.p_cliente === 'c1' && ped.p_atividade === 'reuniao' && ped.p_descricao === 'Audiência de conciliação', 'compromisso: "Iniciar cronômetro" liga a contagem no compromisso (cliente, atividade e título dele) e o botão vira "Parar cronômetro" ' + JSON.stringify({ b0, b1, ped }));
+    n1 = req.length; await pg.click('#lab-cron-ev'); await pg.waitForSelector('#h-parou', { timeout: 8000 }); await pg.waitForTimeout(300);
+    const m1 = await pg.evaluate(() => ({ titulo: document.querySelector('#modalHost h2')?.textContent, nota: document.querySelector('#h-parou')?.textContent, cli: document.querySelector('#h-cli')?.value, tarefa: !!document.querySelector('#h-tar'), rot: document.querySelector('#lab-cron-ev').textContent.trim() }));
+    ok(req.slice(n1).some(x => /rpc\/ts_cronometro_parar/.test(x)) && m1.titulo === 'O que foi feito?' && /As horas já estão gravadas; complete os detalhes\./.test(m1.nota || '') && !/viraram uma tarefa/.test(m1.nota || '') && m1.cli === 'c1' && m1.tarefa && m1.rot === 'Iniciar cronômetro', 'compromisso: parar grava as horas e abre "O que foi feito?" com o cliente do compromisso, sem criar tarefa ' + JSON.stringify(m1));
+    await fecharModal();
+    /* compromisso que espelha uma tarefa: o tempo conta na tarefa */
+    await pg.evaluate(([id, d]) => { document.querySelector('#lab-cron-ev').remove(); const b = window.PP_TS.botaoCronEvento({ id, titulo: 'Protocolar recurso', inicio: new Date(d + 'T15:00:00').toISOString(), fim: new Date(d + 'T16:00:00').toISOString(), dia_inteiro: false, cliente_id: 'c1', tipo: 'prazo', origem: 'tarefa', tarefa_id: 't-espelho' }); b.id = 'lab-cron-ev'; document.body.append(b); }, [EV, HOJE]); await pg.waitForTimeout(400);
+    const nP2 = cronPed.length; await pg.click('#lab-cron-ev'); await pg.waitForTimeout(1000); const ped2 = cronPed[nP2] || {};
+    ok(ped2.p_tarefa === 't-espelho' && ped2.p_evento === null, 'compromisso que espelha uma tarefa: o cronômetro conta na tarefa ' + JSON.stringify(ped2));
+    await pg.evaluate(async () => { await window.PP_TS.pararDireto({ descartar: true }); document.querySelector('#lab-cron-ev').remove(); }); await pg.waitForTimeout(500); }
 
   // ---------- 6. compromisso recorrente ----------
   await pg.evaluate(() => { if (typeof irPara === 'function') irPara('agenda'); else { S.tab = 'agenda'; render(); } }); await pg.waitForTimeout(1200);
