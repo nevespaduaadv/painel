@@ -220,7 +220,7 @@ select (public.ts_cronometro_iniciar(p_tarefa => '00000000-0000-4000-8000-000000
 update public.tarefas set status = 'concluida' where id in ('00000000-0000-4000-8000-000000000051', '00000000-0000-4000-8000-000000000052', '00000000-0000-4000-8000-000000000054', '00000000-0000-4000-8000-000000000055', '00000000-0000-4000-8000-000000000056');
 update public.tarefas set status = 'cancelada' where id = '00000000-0000-4000-8000-000000000057';
 select pg_temp.confere('S0. quem não gere as horas não vê a lista nem marca', pg_temp.tenta($q$select count(*) from public.ts_sem_horas_listar()$q$) = '42501' and pg_temp.tenta($q$select public.ts_sem_horas_marcar('00000000-0000-4000-8000-000000000051', 'ciente')$q$) = '42501'
-  and not has_table_privilege('authenticated', 'public.ts_sem_horas', 'select') and not has_function_privilege('authenticated', 'public.ts_sem_horas_base()', 'execute') and not has_function_privilege('authenticated', 'public.ts_sem_horas_avisar(boolean)', 'execute') and not has_function_privilege('anon', 'public.ts_sem_horas_listar()', 'execute'));
+  and not has_table_privilege('authenticated', 'public.ts_sem_horas', 'select') and not has_function_privilege('authenticated', 'public.ts_sem_horas_base()', 'execute') and not has_function_privilege('anon', 'public.ts_sem_horas_listar()', 'execute') and not has_function_privilege('anon', 'public.tarefa_tem_horas(uuid)', 'execute') and not has_function_privilege('anon', 'public.tarefa_sem_horas_motivo(uuid, text)', 'execute'));
 reset role;
 select pg_temp.entra('33333333-3333-3333-3333-333333333333');
 set local role authenticated;
@@ -232,18 +232,25 @@ set local role authenticated;
 select pg_temp.confere('S1. a Controladoria vê só as concluídas sem hora: fora as com hora, com cronômetro rodando, anteriores à contagem, canceladas e as que ela mesma concluiu',
   string_agg(right(tarefa_id::text, 2), ',' order by tarefa_id) = '51,56' and bool_and(responsavel_nome = 'Juridico T' and concluida_por = '44444444-4444-4444-4444-444444444444' and pedido_em is null),
   string_agg(right(tarefa_id::text, 2), ',' order by tarefa_id)) from public.ts_sem_horas_listar() where tarefa_id::text like '00000000-0000-4000-8000-0000000000%';
--- aviso: nada concluído há mais de 15 minutos ainda
+-- a pergunta que a tela faz antes de concluir, e o motivo de quem conclui sem horas (feitos por quem não gere as horas)
 reset role;
-select public.ts_sem_horas_avisar(true) as j \gset
-select pg_temp.confere('S2. concluída há menos de 15 minutos ainda não gera aviso', (:'j'::jsonb ->> 'avisados')::int = 0 and not exists (select 1 from public.notificacoes where link = '#horas' and titulo ~ 'sem horas$'), :'j');
-update public.tarefas set concluida_em = now() - interval '20 minutes' where id in ('00000000-0000-4000-8000-000000000051', '00000000-0000-4000-8000-000000000056');
-select public.ts_sem_horas_avisar(false) as j \gset
-select pg_temp.confere('S3. simulação do aviso conta e não grava', (:'j'::jsonb ->> 'novas')::int >= 2 and not exists (select 1 from public.notificacoes where link = '#horas' and titulo ~ 'sem horas$'), :'j');
-select public.ts_sem_horas_avisar(true) as j \gset
-select pg_temp.confere('S4. um aviso só, no sino de quem ocupa a Controladoria, com a quantidade e o tamanho da lista',
-  count(*) = 1 and bool_and(perfil_id = '33333333-3333-3333-3333-333333333333' and titulo ~ '^\d+ tarefas concluídas sem horas$' and texto ~ 'Na lista: \d+\. Veja em Horas › Aprovação\.$'), string_agg(titulo || ' | ' || texto, ' // ')) from public.notificacoes where link = '#horas' and titulo ~ 'sem horas$';
-select public.ts_sem_horas_avisar(true) as j \gset
-select pg_temp.confere('S5. sem tarefa nova, não avisa de novo', (:'j'::jsonb ->> 'novas')::int = 0 and (select count(*) from public.notificacoes where link = '#horas' and titulo ~ 'sem horas$') = 1, :'j');
+select pg_temp.entra('44444444-4444-4444-4444-444444444444');
+set local role authenticated;
+select pg_temp.confere('S2. antes de concluir: o banco diz se a tarefa tem hora (de qualquer pessoa) ou cronômetro rodando',
+  not public.tarefa_tem_horas('00000000-0000-4000-8000-000000000051') and public.tarefa_tem_horas('00000000-0000-4000-8000-000000000052') and public.tarefa_tem_horas('00000000-0000-4000-8000-000000000054') and not public.tarefa_tem_horas('00000000-0000-4000-8000-000000000056'));
+select pg_temp.confere('S3. motivo curto demais é recusado; tarefa inexistente também', pg_temp.tenta($q$select public.tarefa_sem_horas_motivo('00000000-0000-4000-8000-000000000056', 'ok')$q$) = '22023' and pg_temp.tenta($q$select public.tarefa_sem_horas_motivo('00000000-0000-4000-8000-0000000000ee', 'motivo qualquer')$q$) = 'P0002');
+select pg_temp.tenta($q$select public.tarefa_sem_horas_motivo('00000000-0000-4000-8000-000000000056', '  Etapa dispensada: o cliente desistiu do recurso  ')$q$) as t \gset
+reset role;
+select pg_temp.entra('22222222-2222-2222-2222-222222222222');
+set local role authenticated;
+select pg_temp.confere('S4. hora de um colega na tarefa conta: quem conclui não é perguntado à toa', public.tarefa_tem_horas('00000000-0000-4000-8000-000000000052') and not exists (select 1 from public.apontamentos_horas where tarefa_id = '00000000-0000-4000-8000-000000000052'));
+reset role;
+select pg_temp.entra('33333333-3333-3333-3333-333333333333');
+set local role authenticated;
+select pg_temp.confere('S5. a Controladoria vê o motivo de quem concluiu sem horas; a concluída por outro caminho aparece sem motivo', :'t' = ''
+  and (select motivo from public.ts_sem_horas_listar() where tarefa_id = '00000000-0000-4000-8000-000000000056') = 'Etapa dispensada: o cliente desistiu do recurso'
+  and (select motivo is null from public.ts_sem_horas_listar() where tarefa_id = '00000000-0000-4000-8000-000000000051'), :'t');
+select pg_temp.confere('S5b. não existe aviso periódico no sino', not exists (select 1 from pg_proc where proname = 'ts_sem_horas_avisar' and pronamespace = 'public'::regnamespace) and not exists (select 1 from public.notificacoes where link = '#horas' and titulo ~ 'sem horas$'));
 -- pedir as horas e dar ciência
 select pg_temp.entra('33333333-3333-3333-3333-333333333333');
 set local role authenticated;
