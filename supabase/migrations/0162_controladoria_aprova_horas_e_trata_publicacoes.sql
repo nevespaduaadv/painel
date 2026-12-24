@@ -28,10 +28,23 @@
 -- 3. Troca de pessoa na Controladoria: o que, em escritorio('juridico'), apontava para a pessoa que saiu (conferência do
 --    protocolo, aviso de publicações, tarefa de cadastro do cliente novo) passa para a que entrou.
 --
+-- 4. Tarefa concluída SEM NENHUMA HORA lançada (pedido da sócia, 23/12, 21h28: "ela teria que ser notificada de que estão
+--    concluindo tarefa sem horas"). A aprovação é das horas; sem hora, a tarefa não aparecia em lugar nenhum.
+--    - ts_sem_horas_listar(): para quem gere as horas, as tarefas concluídas a partir da instalação desta migração, sem nenhum
+--      lançamento ligado a elas e sem cronômetro rodando nelas. Ficam de fora as que a própria Controladoria concluiu.
+--    - ts_sem_horas_marcar(tarefa, 'pedir'): avisa no sino quem responde pela tarefa para lançar as horas (a tarefa continua na
+--      lista até as horas aparecerem). ts_sem_horas_marcar(tarefa, 'ciente'): tira da lista (tarefa que não tem hora mesmo).
+--    - ts_sem_horas_avisar(): de hora em hora, das 8h31 às 19h31 (Brasília), UM aviso no sino de quem ocupa a Controladoria com
+--      quantas tarefas foram concluídas sem horas desde o último aviso (só as concluídas há mais de 15 minutos, para dar tempo de
+--      a pessoa parar o cronômetro). Sem novidade, não avisa.
+--    Tarefas concluídas antes da instalação não entram.
+--
 -- Idempotente. Não altera lançamentos, tarefas, publicações, perfis nem acessos de ninguém.
 -- Reversão: reaplicar ts_situacao_inicial e ts_proteger_tg da 0161, gere_horas da 0154, publicacao_tratar e publicacao_reabrir da
 --   0080, pode_conferir_prazo(bigint) da 0114b, publicacao_fonte_conciliar da 0114 e a política pub_upd da 0014 (sou_equipe);
 --   drop trigger escritorio_controladoria on public.escritorio; drop function public.controladoria_troca_tg();
+--   select cron.unschedule(jobid) from cron.job where jobname = 'horas-sem-aviso-np'; drop function public.ts_sem_horas_avisar(boolean),
+--   public.ts_sem_horas_marcar(uuid, text), public.ts_sem_horas_listar(), public.ts_sem_horas_base(); drop table public.ts_sem_horas;
 --   as funções e_controladoria, sou_controladoria e pode_tratar_publicacao podem ficar.
 
 begin;
@@ -216,6 +229,105 @@ drop trigger if exists escritorio_controladoria on public.escritorio;
 create trigger escritorio_controladoria after update of dados on public.escritorio for each row
   when (old.id = 'responsaveis' and (old.dados -> 'controladoria') is distinct from (new.dados -> 'controladoria'))
   execute function public.controladoria_troca_tg();
+
+-- ---------- 4. tarefa concluída sem horas: lista e aviso para a Controladoria ----------
+create table if not exists public.ts_sem_horas (
+  tarefa_id uuid primary key references public.tarefas(id) on delete cascade,
+  pedido_em timestamptz, pedido_por uuid, ciente_em timestamptz, ciente_por uuid);
+comment on table public.ts_sem_horas is 'Tarefas concluídas sem horas: quando a gestão de horas pediu o lançamento à pessoa ou deu ciência (0162). Lida e gravada só pelas funções ts_sem_horas_*.';
+alter table public.ts_sem_horas enable row level security;
+revoke all on public.ts_sem_horas from public, anon, authenticated;
+
+-- a partir de quando contar (o momento da instalação; não é refeito se a migração rodar de novo)
+insert into public.escritorio (id, dados) values ('horas', jsonb_build_object('sem_horas_desde', now()))
+on conflict (id) do update set dados = public.escritorio.dados || jsonb_build_object('sem_horas_desde', now())
+  where not (public.escritorio.dados ? 'sem_horas_desde');
+
+create or replace function public.ts_sem_horas_base()
+returns table (tarefa_id uuid, numero bigint, titulo text, nucleo text, cliente_id text, cliente_nome text, responsavel_id uuid, responsavel_nome text,
+               concluida_em timestamptz, concluida_por uuid, concluida_por_nome text, aberta_por_nome text, pedido_em timestamptz)
+language sql stable security definer set search_path = public as $$
+  select t.id, t.numero, t.titulo, t.nucleo, t.cliente_id, c.nome, t.responsavel_id, co.nome,
+         t.concluida_em, t.concluida_por, public.nome_perfil(t.concluida_por), public.nome_perfil(t.created_by), s.pedido_em
+    from public.tarefas t
+    left join public.clientes c on c.id = t.cliente_id
+    left join public.colaboradores co on co.id = t.responsavel_id
+    left join public.ts_sem_horas s on s.tarefa_id = t.id
+   where t.status = 'concluida'
+     and t.concluida_em >= coalesce((select nullif(e.dados ->> 'sem_horas_desde', '')::timestamptz from public.escritorio e where e.id = 'horas'), 'infinity'::timestamptz)
+     and s.ciente_em is null
+     and not exists (select 1 from public.apontamentos_horas a where a.tarefa_id = t.id)
+     and not exists (select 1 from public.ts_cronometros k where k.tarefa_id = t.id)
+     and not public.e_controladoria(t.concluida_por) $$;
+revoke all on function public.ts_sem_horas_base() from public, anon, authenticated;
+
+create or replace function public.ts_sem_horas_listar()
+returns table (tarefa_id uuid, numero bigint, titulo text, nucleo text, cliente_id text, cliente_nome text, responsavel_id uuid, responsavel_nome text,
+               concluida_em timestamptz, concluida_por uuid, concluida_por_nome text, aberta_por_nome text, pedido_em timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.gere_horas() then raise exception 'Só quem gere as horas vê as tarefas concluídas sem horas.' using errcode = '42501'; end if;
+  return query select * from public.ts_sem_horas_base() b order by b.concluida_em desc limit 500;
+end $$;
+revoke all on function public.ts_sem_horas_listar() from public, anon;
+grant execute on function public.ts_sem_horas_listar() to authenticated;
+
+create or replace function public.ts_sem_horas_marcar(p_tarefa uuid, p_acao text) returns void
+language plpgsql security definer set search_path = public as $$
+declare t public.tarefas; v_dest uuid;
+begin
+  if not public.gere_horas() then raise exception 'Só quem gere as horas.' using errcode = '42501'; end if;
+  if p_acao not in ('pedir', 'ciente') then raise exception 'Ação inválida.' using errcode = '22023'; end if;
+  select * into t from public.tarefas where id = p_tarefa;
+  if t.id is null then raise exception 'Tarefa não encontrada.' using errcode = 'P0002'; end if;
+  if p_acao = 'ciente' then
+    insert into public.ts_sem_horas (tarefa_id, ciente_em, ciente_por) values (p_tarefa, now(), auth.uid())
+    on conflict (tarefa_id) do update set ciente_em = now(), ciente_por = auth.uid();
+    return;
+  end if;
+  insert into public.ts_sem_horas (tarefa_id, pedido_em, pedido_por) values (p_tarefa, now(), auth.uid())
+  on conflict (tarefa_id) do update set pedido_em = now(), pedido_por = auth.uid();
+  -- quem lança é quem responde pela tarefa; sem responsável com login, quem a concluiu
+  select co.perfil_id into v_dest from public.colaboradores co where co.id = t.responsavel_id and coalesce(co.ativo, true);
+  v_dest := coalesce(v_dest, t.concluida_por);
+  perform public.notificar(v_dest, 'Faltam as horas de uma tarefa concluída',
+    coalesce('#' || t.numero || ' ', '') || left(coalesce(t.titulo, 'Tarefa'), 90) || ': a Controladoria pediu o lançamento das horas. Abra a tarefa e use "Horas manuais…".',
+    '#tarefas/' || t.id);
+end $$;
+revoke all on function public.ts_sem_horas_marcar(uuid, text) from public, anon;
+grant execute on function public.ts_sem_horas_marcar(uuid, text) to authenticated;
+
+create or replace function public.ts_sem_horas_avisar(p_gravar boolean default true) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_desde timestamptz; v_ate timestamptz := now() - interval '15 minutes'; v_novas int; v_fila int; v_dest int := 0; r record;
+begin
+  select coalesce(nullif(e.dados ->> 'sem_horas_aviso_em', '')::timestamptz, nullif(e.dados ->> 'sem_horas_desde', '')::timestamptz) into v_desde from public.escritorio e where e.id = 'horas';
+  if v_desde is null then return jsonb_build_object('ok', false, 'motivo', 'sem data de início'); end if;
+  select count(*) filter (where b.concluida_em > v_desde and b.concluida_em <= v_ate), count(*) into v_novas, v_fila from public.ts_sem_horas_base() b;
+  if v_novas > 0 and p_gravar then
+    for r in select c.perfil_id from public.colaboradores c
+              where c.id in (select public.area_pessoas('controladoria')) and coalesce(c.ativo, true) and c.perfil_id is not null loop
+      insert into public.notificacoes (perfil_id, titulo, texto, link)
+      values (r.perfil_id,
+              case when v_novas = 1 then '1 tarefa concluída sem horas' else v_novas || ' tarefas concluídas sem horas' end,
+              'Concluídas desde ' || to_char(v_desde at time zone 'America/Sao_Paulo', 'DD/MM "às" HH24:MI') || ' sem nenhuma hora lançada. Na lista: ' || v_fila || '. Veja em Horas › Aprovação.',
+              '#horas');
+      v_dest := v_dest + 1;
+    end loop;
+    if v_dest > 0 then update public.escritorio set dados = dados || jsonb_build_object('sem_horas_aviso_em', v_ate) where id = 'horas'; end if;
+  end if;
+  return jsonb_build_object('ok', true, 'desde', v_desde, 'novas', v_novas, 'na_lista', v_fila, 'avisados', v_dest);
+end $$;
+revoke all on function public.ts_sem_horas_avisar(boolean) from public, anon, authenticated;
+grant execute on function public.ts_sem_horas_avisar(boolean) to service_role;
+
+do $cron$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'horas-sem-aviso-np';
+    perform cron.schedule('horas-sem-aviso-np', '31 11-22 * * *', 'select public.ts_sem_horas_avisar(true)');
+  end if;
+end $cron$;
 
 commit;
 

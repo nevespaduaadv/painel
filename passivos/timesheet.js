@@ -64,7 +64,10 @@
       if (r.colabs.length) q = q.in("colaborador_id", r.colabs); if (r.clis.length) q = q.in("cliente_id", r.clis); if (r.ativ) q = q.eq("tipo_atividade", r.ativ); if (r.cobr) q = q.eq("cobravel", r.cobr === "sim"); if (r.status) q = q.eq("status", r.status); return q; };
     const { data } = await npTodas(montar); r.lista = data || []; r.ok = true; render();
   }
-  async function carregarApr() { let q = SB.from("v_apontamentos").select("*").in("status", ["pendente", "correcao"]).order("colaborador_nome").order("data"); /* 19/12: "aguardando" ainda não está na fila */ if (H.apr.colab) q = q.eq("colaborador_id", H.apr.colab); const { data } = await q.limit(2000); H.apr.lista = data || []; H.apr.ok = true; render(); }
+  async function carregarApr() { let q = SB.from("v_apontamentos").select("*").in("status", ["pendente", "correcao"]).order("colaborador_nome").order("data"); /* 19/12: "aguardando" ainda não está na fila */ if (H.apr.colab) q = q.eq("colaborador_id", H.apr.colab);
+    /* 23/12 (sócia, banco 0162): junto com a fila vêm as tarefas concluídas sem nenhuma hora lançada. Sem a função no banco (ou sem permissão) o bloco não aparece. */
+    const [{ data }, sh] = await Promise.all([q.limit(2000), Promise.resolve(SB.rpc("ts_sem_horas_listar", {}, { get: true })).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null)]);
+    H.apr.lista = data || []; H.apr.semHoras = sh; H.apr.ok = true; render(); }
   const inval = () => { H.sem.ok = false; H.rel.ok = false; H.apr.ok = false; };
 
   // ---------- lançamento ----------
@@ -558,6 +561,26 @@
         el("thead", {}, el("tr", {}, el("th", {}, "Data"), el("th", {}, "Colaborador"), el("th", {}, "Cliente"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Cobrável"), el("th", {}, "Status"), el("th", { class: "r" }, ""))),
         el("tbody", {}, ...L.slice(0, 500).map((a) => el("tr", {}, el("td", { class: "np-num" }, fmt(a.data), a.inicio ? el("div", { class: "np-ts-sub" }, a.inicio.slice(0, 5) + (a.fim ? "–" + a.fim.slice(0, 5) : "")) : null), el("td", {}, a.colaborador_nome), el("td", {}, a.cliente_nome || "—"), el("td", {}, a.atividade_nome), el("td", { class: "np-ts-sub" }, a.descricao || ""), el("td", { class: "r" }, hFmt(a.horas)), el("td", {}, a.cobravel ? "sim" : "não"), el("td", {}, statusEditorial(a)), el("td", { class: "r" }, gestor() || a.colaborador_id === meu()?.id ? NPUI.btn("Editar", { variante: "ghost", onclick: () => lancar({ ap: a }) }) : null))))))));
   }
+  /* 23/12 (sócia): "ela teria que ser notificada de que estão concluindo tarefa sem horas". A Controladoria recebe o aviso no sino (de hora
+     em hora) e vê aqui a lista: pede as horas a quem respondeu pela tarefa ou dá ciência quando não há hora a lançar. Lançadas as horas, a
+     tarefa sai da lista e os lançamentos entram na fila acima. */
+  function blocoSemHoras() {
+    const L = H.apr.semHoras; if (!Array.isArray(L) || !L.length) return null;
+    const dia = (ts) => { try { return fmt(new Date(ts).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })); } catch (_) { return "—"; } };
+    const marcar = async (x, acao, msg) => { const { error } = await SB.rpc("ts_sem_horas_marcar", { p_tarefa: x.tarefa_id, p_acao: acao }); if (error) { toast(error.message || "Não foi possível gravar"); return; } toast(msg); H.apr.ok = false; render(); };
+    return el("section", { class: "np-ts-semh", "data-np-sem-horas": String(L.length) },
+      el("h3", { class: "np-ts-semh-t" }, `Concluídas sem horas (${L.length})`),
+      el("p", { class: "np-nota" }, "Tarefas concluídas sem nenhuma hora lançada. Peça as horas a quem fez ou dê ciência quando não houver hora a lançar. A tarefa sai daqui quando as horas são lançadas."),
+      el("div", { class: "np-ts-tbl-wrap" }, el("table", { class: "np-ts-tbl np-ts-semh-tbl" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Concluída em"), el("th", {}, "Tarefa"), el("th", {}, "Responsável"), el("th", {}, "Cliente"), el("th", { class: "r" }, ""))),
+        el("tbody", {}, ...L.map((x) => el("tr", {},
+          el("td", { class: "np-num" }, x.concluida_em ? dia(x.concluida_em) : "—"),
+          el("td", {}, el("span", { class: "np-num" }, x.numero ? "#" + x.numero + " " : ""), window.PP_TAREFAS?.abrir ? el("button", { type: "button", class: "np-link", title: "Abrir a tarefa", onclick: () => window.PP_TAREFAS.abrir(x.tarefa_id) }, x.titulo || "Tarefa") : (x.titulo || "Tarefa"),
+            el("div", { class: "np-ts-sub" }, [x.concluida_por_nome ? "concluída por " + x.concluida_por_nome : null, x.aberta_por_nome ? "aberta por " + x.aberta_por_nome : null, x.pedido_em ? "horas pedidas em " + dia(x.pedido_em) : null].filter(Boolean).join(" · "))),
+          el("td", {}, x.responsavel_nome || "—"), el("td", {}, x.cliente_nome || "—"),
+          el("td", { class: "r" }, NPUI.btn(x.pedido_em ? "Pedir de novo" : "Pedir as horas", { title: "Avisa no sino quem responde pela tarefa para lançar as horas", onclick: () => marcar(x, "pedir", "Pedido enviado no sino de " + (x.responsavel_nome || "quem concluiu")) }), " ",
+            NPUI.btn("Ciente", { variante: "ghost", title: "Tira da lista: não há hora a lançar nesta tarefa", onclick: () => marcar(x, "ciente", "Tarefa retirada da lista") }))))))));
+  }
   function renderAprV3(v) {
     const A = H.apr; if (!A.ok) carregarApr();
     const fc = Object.assign(selColab(A.colab, "Todos os colaboradores"), { className: "np-tb-sel", onchange: (e) => { A.colab = e.target.value; A.ok = false; render(); } });
@@ -587,7 +610,7 @@
       } })
     ));
     if (!A.ok) { v.append(NPUI.carregando(5)); return; }
-    if (!A.lista.length) { v.append(NPUI.vazio({ titulo: "Nada pendente de aprovação", texto: "Horas em tarefa aberta pela Controladoria entram aprovadas. As demais chegam aqui quando a pessoa conclui a tarefa." })); return; }
+    if (!A.lista.length) { v.append(NPUI.vazio({ titulo: "Nada pendente de aprovação", texto: "Horas em tarefa aberta pela Controladoria entram aprovadas. As demais chegam aqui quando a pessoa conclui a tarefa." })); const sh0 = blocoSemHoras(); if (sh0) v.append(sh0); return; }
     /* 19/12 (sócia + controladoria): a fila vem agrupada por tarefa — a gestão aprova a tarefa e as horas dela de uma vez, e pode editar o
        lançamento aqui mesmo, sem devolver para a pessoa. "Devolver" continua existindo para quando for o caso. */
     const grupos = []; const idx = new Map();
@@ -615,6 +638,7 @@
               el("td", { class: "r" }, NPUI.btn("Editar", { variante: "ghost", title: "Corrigir o lançamento aqui, sem devolver para a pessoa", onclick: () => lancar({ ap: a }) })));
           })];
       })))));
+    const sh = blocoSemHoras(); if (sh) v.append(sh);
   }
   function renderHorasV3(v) {
     v.classList.add("np-v3");
@@ -636,7 +660,7 @@
     const totSem = L.reduce((x, a) => x + +a.horas, 0);
     const resumo = NPUI.resumo(H.aba === "semana"
       ? [{ n: hFmt(totSem), label: noPeriodo() }, H.cron ? { n: "ativo", label: "cronômetro", tom: "att" } : { n: "parado", label: "cronômetro", tom: "zero" }]
-      : H.aba === "apr" ? [{ n: String((H.apr.lista || []).length), label: "pendentes", tom: (H.apr.lista || []).length ? "att" : "zero" }]
+      : H.aba === "apr" ? [{ n: String((H.apr.lista || []).length), label: "pendentes", tom: (H.apr.lista || []).length ? "att" : "zero" }, (H.apr.semHoras || []).length ? { n: String(H.apr.semHoras.length), label: "concluídas sem horas", tom: "att" } : null].filter(Boolean)
       : [{ n: String((H.rel.lista || []).length), label: "lançamentos" }]);
     v.append(NPUI.toolbar({
       resumo,

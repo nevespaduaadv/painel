@@ -26,6 +26,10 @@ const ap = (id, colab, nome, x) => ({ id, colaborador_id: colab, colaborador_nom
 /* 19/12 (0161): a1 está na fila por ser de tarefa que o próprio Caio abriu e já concluiu; a5 aguarda a conclusão da tarefa (ainda em aberto) e não entra na fila */
 const APONT = [ap('a1', 'c-caio', 'Caio Teste', { tarefa_id: 't1', tarefa_numero: 101, tarefa_titulo: 'Contestação complexa', tarefa_aberta_por: 'Caio Teste', tarefa_status: 'concluida', tarefa_concluida_em: HOJE + 'T12:00:00+00:00' }), ap('a2', 'c-caio', 'Caio Teste', { status: 'aprovado', inicio: '14:00:00', fim: '15:00:00', horas: 1, valor: 300 }), ap('a3', 'c-luis', 'Luis Teste'), ap('a4', 'c-eula', 'Eula Teste', { horas: 2, valor: 600 }),
   ap('a5', 'c-caio', 'Caio Teste', { status: 'aguardando', inicio: '16:00:00', fim: '16:30:00', horas: 0.5, valor: 150, tarefa_id: 't2', tarefa_numero: 102, tarefa_titulo: 'Análise de documentos', tarefa_aberta_por: 'Caio Teste', tarefa_status: 'em_andamento' })];
+/* 23/12 (0162): tarefas concluídas sem nenhuma hora lançada, como ts_sem_horas_listar() devolve para quem gere as horas */
+const SEMH = [
+  { tarefa_id: 't9', numero: 109, titulo: 'Protocolar petição', nucleo: 'juridico', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', responsavel_id: 'c-luis', responsavel_nome: 'Luis Teste', concluida_em: new Date().toISOString(), concluida_por: 'u-luis', concluida_por_nome: 'Luis Teste', aberta_por_nome: 'Ana Teste', pedido_em: null },
+  { tarefa_id: 't8', numero: 108, titulo: 'Ligar para o cliente', nucleo: 'juridico', cliente_id: null, cliente_nome: null, responsavel_id: 'c-caio', responsavel_nome: 'Caio Teste', concluida_em: new Date(Date.now() - 864e5).toISOString(), concluida_por: 'u-caio', concluida_por_nome: 'Caio Teste', aberta_por_nome: 'Caio Teste', pedido_em: new Date().toISOString() }];
 const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: 'pj', horas_contratadas_mes: 10, honorario_mensal: 5000 }];
 (async () => {
   const srv = await servir(); const b = await chromium.launch(); let falhas = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
@@ -45,6 +49,7 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
       if (p.startsWith('/storage/')) return json({});
       if (p.startsWith('/rest/v1/rpc/ts_aprovar')) return json(1);
       if (p.startsWith('/rest/v1/rpc/sou_controladoria')) return json(EU.cargo === true);
+      if (p.startsWith('/rest/v1/rpc/ts_sem_horas_listar')) return (EU.papel === 'admin' || EU.acessos.includes('horas_gestao') || EU.cargo) ? json(EU.semLista ? [] : SEMH) : json({ message: 'Só quem gere as horas vê as tarefas concluídas sem horas.', code: '42501' }, 403);
       if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
       if (p.startsWith('/rest/v1/perfis')) return json(unico ? EU : (u.searchParams.get('id') ? [EU] : Object.values(PERFIS)));
       if (p.startsWith('/rest/v1/v_colaboradores') || p.startsWith('/rest/v1/colaboradores')) return json(unico ? COLABS.find(c => c.perfil_id === EU.id) : COLABS);
@@ -198,6 +203,17 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     await abaHoras(pg, 'Aprovação');
     const apr = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
     ok(/Caio Teste/.test(apr) && /Luis Teste/.test(apr) && /Aprovar tarefa e horas|Aprovar/.test(apr), 'cargo: a fila de aprovação lista os lançamentos pendentes de todos, com os botões de aprovar');
+    /* 23/12 (sócia): tarefas concluídas sem horas aparecem abaixo da fila, para pedir as horas ou dar ciência */
+    const sh = await pg.evaluate(() => { const b = document.querySelector('#view-horas [data-np-sem-horas]'); if (!b) return null; const linhas = [...b.querySelectorAll('tbody tr')]; return { n: b.dataset.npSemHoras, titulo: b.querySelector('h3')?.textContent, linhas: linhas.map(tr => ({ t: tr.innerText.replace(/\s+/g, ' ').trim(), b: [...tr.querySelectorAll('.np-btn, button.np-link')].map(x => x.textContent.trim()) })), resumo: document.querySelector('#view-horas .np-resumo')?.innerText.replace(/\s+/g, ' ') || '' }; });
+    ok(sh && sh.n === '2' && /Concluídas sem horas \(2\)/.test(sh.titulo) && sh.linhas.length === 2 && /#109 Protocolar petição/.test(sh.linhas[0].t) && /concluída por Luis Teste · aberta por Ana Teste/.test(sh.linhas[0].t) && sh.linhas[0].b.includes('Pedir as horas') && sh.linhas[0].b.includes('Ciente') && /horas pedidas em/.test(sh.linhas[1].t) && sh.linhas[1].b.includes('Pedir de novo') && /2 concluídas sem horas/.test(sh.resumo),
+      'cargo: abaixo da fila, as tarefas concluídas sem horas, com quem concluiu, quem abriu, Pedir as horas e Ciente; a que já teve pedido mostra a data e "Pedir de novo" ' + JSON.stringify(sh).slice(0, 500));
+    await pg.evaluate(() => document.querySelector('#view-horas [data-np-sem-horas]')?.scrollIntoView({ block: 'center' })); await pg.screenshot({ path: path.join(OUT, 'horas-concluidas-sem-horas.png') });
+    { const n0 = req.length; await pg.click('#view-horas [data-np-sem-horas] tbody tr:first-child .np-btn:has-text("Pedir as horas")'); await pg.waitForTimeout(700);
+      const w = req.slice(n0).filter(x => /rpc\/ts_sem_horas_marcar/.test(x));
+      ok(w.length === 1 && /"p_tarefa":"t9"/.test(w[0]) && /"p_acao":"pedir"/.test(w[0]), 'cargo: Pedir as horas chama o banco com a tarefa e a ação "pedir" ' + JSON.stringify(w));
+      const n1 = req.length; await pg.click('#view-horas [data-np-sem-horas] tbody tr:nth-child(2) .np-btn:has-text("Ciente")'); await pg.waitForTimeout(700);
+      const w2 = req.slice(n1).filter(x => /rpc\/ts_sem_horas_marcar/.test(x));
+      ok(w2.length === 1 && /"p_tarefa":"t8"/.test(w2[0]) && /"p_acao":"ciente"/.test(w2[0]), 'cargo: Ciente chama o banco com a ação "ciente" ' + JSON.stringify(w2)); }
     ok(!erros.length, 'cargo: sem erros de página ' + erros.join(' | '));
     await ctx.close(); }
   { const { ctx, pg, req } = await abrir('caio');
