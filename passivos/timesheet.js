@@ -16,8 +16,8 @@
   /* 09/12 (sócia): a tela abre para toda a equipe (cada um vê e lança as próprias horas, por dia, semana ou mês). Quem gere as horas são as
      sócias e quem tem o acesso "horas_gestao": escolhe a pessoa, vê relatórios, aprova e mantém as atividades. Valor por hora e honorário
      continuam só de quem tem o Financeiro. */
-  const gestor = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("horas_gestao");
-  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro") || (PP.perfil?.acessos || []).includes("horas_gestao"); /* 09/12 (sócia): quem gere as horas vê os valores, como as sócias */
+  const gestor = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("horas_gestao") || !!PP.controladoria; /* 23/12 (sócia, banco 0162): o cargo Controladoria gere as horas */
+  const dinheiro = () => PP.perfil?.papel === "admin" || (PP.perfil?.acessos || []).includes("financeiro") || (PP.perfil?.acessos || []).includes("horas_gestao") || !!PP.controladoria; /* 09/12 (sócia): quem gere as horas vê os valores, como as sócias */
   const MODOS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"]];
   const modo = () => (MODOS.some(([k]) => k === H.sem.modo) ? H.sem.modo : "semana");
   const meu = () => H.colab.find((c) => c.perfil_id === PP.perfil?.id);
@@ -28,7 +28,7 @@
   const hFmt = (h) => { h = +h || 0; const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh}h${String(mm).padStart(2, "0")}` : `${hh}h`; };
   const BRL2 = (v) => v == null || isNaN(v) ? "—" : (+v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const semanaDe = (d) => { const x = new Date(d + "T12:00:00"); const dow = (x.getDay() + 6) % 7; const ini = addD(d, -dow); return { ini, fim: addD(ini, 6) }; };
-  /* 19/12 (sócia + controladoria, banco 0161): "aguardando" = hora em tarefa que a própria pessoa abriu e ainda não concluiu; só entra na fila de aprovação quando a tarefa é concluída */
+  /* 19/12 (sócia + controladoria, banco 0161) e 23/12 (sócia, banco 0162): "aguardando" = hora em tarefa que NÃO foi aberta pela Controladoria e ainda não foi concluída; só entra na fila de aprovação quando a tarefa é concluída. Tarefa aberta pela Controladoria: a hora entra aprovada. */
   const STATUS = { pendente: ["pendente", "c"], aprovado: ["aprovado", "e1"], correcao: ["corrigir", "e3"], aguardando: ["aguardando conclusão", "c"] };
   const chk = (label, on, cb) => { const i = el("input", { type: "checkbox", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }); i.checked = !!on; i.onchange = () => cb(i.checked); return el("label", { style: "display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer" }, i, label); };
   const selColab = (v, vazio = "— colaborador —") => sel({ "": vazio, ...Object.fromEntries(H.colab.filter((c) => c.ativo !== false || c.id === v).map((c) => [c.id, c.nome])) }, v || "");
@@ -155,7 +155,7 @@
     }
     if (part) body.insertBefore(el("div", { class: "f full" }, field("h-part", "Quem participou (opcional)", part, "Entra no fim da descrição.")), blocoMaisTS || null);
     if (aoParar) { body.prepend(el("div", { class: "f full np-ts-sub", id: "h-parou" }, avulso
-      ? `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas e viraram uma tarefa no seu Hoje. Diga o que foi feito; quando você concluir a tarefa, as horas sobem para aprovação.`
+      ? `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas e viraram uma tarefa no seu Hoje. Diga o que foi feito${PP.controladoria ? "." : "; quando você concluir a tarefa, as horas sobem para aprovação."}`
       : `Cronômetro parado: ${hFmt(a.horas)} em ${fmt(a.data)}. As horas já estão gravadas; complete os detalhes.`)); }
     const extra = a.id ? el("button", { class: "btn danger", onclick: () => { npConfirmar({ titulo: "Excluir lançamento de horas?", mensagem: `Remover o lançamento de ${hFmt(a.horas)} em ${fmt(a.data)}?`, confirmar: "Excluir lançamento", perigo: true, onSim: async () => { const { error } = await SB.from("apontamentos_horas").delete().eq("id", a.id); $("#modalHost").replaceChildren(); toast(error ? "Não foi possível excluir" : "Excluído"); inval(); render(); } }); } }, "Excluir") : null;
     modal(aoParar ? "O que foi feito?" : a.id ? "Editar lançamento" : "Lançar horas", body, async () => {
@@ -184,7 +184,7 @@
       if (error) throw new Error(error.code === "42501" ? "Você só pode lançar horas em seu próprio nome" : error.message || "Não foi possível salvar");
       if (avulso && a.tarefa_id) {
         const { error: eT } = await SB.from("tarefas").update({ titulo: oQue || "Trabalho avulso (a detalhar)", cliente_id: cli.value || null, processo_id: eProc === "sim" ? (proc.value || null) : null, descricao: det.value.trim() || null }).eq("id", a.tarefa_id);
-        toast(eT ? "Horas gravadas. A tarefa ficou sem os detalhes: abra-a no seu Hoje para completar." : "Tarefa criada no seu Hoje. As horas sobem para aprovação quando você concluir a tarefa.");
+        toast(eT ? "Horas gravadas. A tarefa ficou sem os detalhes: abra-a no seu Hoje para completar." : PP.controladoria ? "Tarefa criada no seu Hoje." : "Tarefa criada no seu Hoje. As horas sobem para aprovação quando você concluir a tarefa.");
       } else toast("Horas lançadas");
       inval(); render();
     }, extra, { confirmar: aoParar ? "Gravar detalhes" : a.id ? "Salvar lançamento" : "Lançar horas" });
@@ -587,7 +587,7 @@
       } })
     ));
     if (!A.ok) { v.append(NPUI.carregando(5)); return; }
-    if (!A.lista.length) { v.append(NPUI.vazio({ titulo: "Nada pendente de aprovação", texto: "Horas em tarefa aberta por outra pessoa entram aprovadas. As demais chegam aqui quando a pessoa conclui a tarefa." })); return; }
+    if (!A.lista.length) { v.append(NPUI.vazio({ titulo: "Nada pendente de aprovação", texto: "Horas em tarefa aberta pela Controladoria entram aprovadas. As demais chegam aqui quando a pessoa conclui a tarefa." })); return; }
     /* 19/12 (sócia + controladoria): a fila vem agrupada por tarefa — a gestão aprova a tarefa e as horas dela de uma vez, e pode editar o
        lançamento aqui mesmo, sem devolver para a pessoa. "Devolver" continua existindo para quando for o caso. */
     const grupos = []; const idx = new Map();

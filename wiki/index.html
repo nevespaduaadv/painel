@@ -395,6 +395,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Controladoria: aprova as horas e é a única que trata publicações</b> (23/12): a hora só entra aprovada quando a tarefa (ou o compromisso) foi aberta pela controladoria. Em qualquer outra tarefa, aberta por você, por um colega, pelas sócias ou pelo sistema, a hora fica ${ui('aguardando conclusão')} e chega à controladoria quando a tarefa é concluída. Isso substitui a regra de 19/12 (tarefa aberta por outra pessoa). Em ${ir('publicacoes','Publicações')}, só a controladoria (e as sócias) trata: registra a providência, confere prazo, abre tarefa, vincula, marca como lida. Os demais leem o teor, a situação, os prazos e o histórico. Esses poderes são da função, não da pessoa: valem para quem estiver em ${ir('equipe','Equipe e gestão')} › ${ui('Responsáveis por área')} › ${ui('Controladoria')}, e mudam de mão quando as sócias trocam a pessoa ali.</li>
 <li><b>Janela de horas com campos obrigatórios</b> (19/12): cliente, início e fim, ${ui('O que foi feito')} (da lista) e ${ui('Descrição')} passaram a ser obrigatórios; sem eles o lançamento não grava. ${ui('É de processo?')} tem de ser respondido: com ${ui('Sim')}, escolhe-se o processo do cliente; com ${ui('Não')}, o campo some. O campo ${ui('Atividade')} saiu. Trabalho interno do escritório vai no cliente interno.</li>
 <li><b>Sem lançamento manual para a equipe</b> (19/12): ${ui('+ Lançar horas')} e o ${ui('+')} do dia ficaram só para quem gere as horas. As horas entram pelo cronômetro: na tarefa, no compromisso ou no relógio da barra, com o horário editável ao parar. ${ui('Horas manuais…')} continua dentro da tarefa.</li>
 <li><b>Aprovação de horas pela origem da tarefa</b> (19/12): hora lançada em tarefa aberta por outra pessoa entra aprovada. Em tarefa que você mesmo abriu, a hora fica ${ui('aguardando conclusão')} e só chega à controladoria quando você conclui a tarefa, com todas as horas dela de uma vez. Em ${ui('Horas')} › ${ui('Aprovação')}, a fila vem agrupada por tarefa, com ${ui('Aprovar tarefa e horas')} e ${ui('Editar')} em cada lançamento. O que já estava lançado antes de 19/12 não mudou.</li>
@@ -905,6 +906,7 @@ ${nota('Na barra do dia, a alternância '+ui('Todas')+' · '+ui('DJEN')+' · '+u
 ${nota('Ao abrir uma publicação de processo já cadastrado, o bloco “Histórico do processo” mostra as tarefas e as anotações daquele processo. A marca “desta publicação” indica a tarefa que nasceu da própria intimação. “Mostrar o histórico completo” abre, na mesma tela, a abertura de cada tarefa e tudo o que a equipe já escreveu no processo, com o texto inteiro. É só consulta: nada é gravado.')}
 ${nota('Faltou um prazo depois de tratar? Abra a publicação e clique em “Novo prazo”: a tarefa ou a cadeia nasce ligada à mesma publicação, e o tratamento já feito continua como está.')}
 ${nota('Quem cuida da fila é a controladoria: quando chega publicação nova, a controller recebe um aviso no sino (de hora em hora, das 8h27 às 19h27), com a quantidade nova e o total sem tratamento.')}
+${nota('Desde 23/12, só a controladoria (e as sócias) trata publicações. Quem tem acesso à tela e não está na Controladoria abre a publicação para ler: vê o teor, a situação, os prazos e o histórico, sem os botões de tratar, e abrir não marca a publicação como lida. A segunda revisão dos prazos críticos, por quem responde pelo Jurídico, continua igual.')}
 ${nota('A análise das publicações é feita sempre nesta aba. Publicação nova não gera tarefa na lista de ninguém: quem analisa abre a página do dia, trata cada uma e, se houver prazo, a tarefa nasce no tratamento.')}
 <h2>Uma página por dia</h2>
 <p>A lista mostra <b>um dia por vez</b>: as publicações que <b>chegaram ao sistema</b> naquele dia. A data de disponibilização no Diário continua em cada linha. A tela abre no dia de hoje.</p>
@@ -1050,13 +1052,14 @@ ${shot('horas-semana',['Horas da semana e situação do cronômetro.','Minhas ho
 ${nota('Cada pessoa vê e edita apenas as próprias horas.')}
 <h2>Quando a hora precisa de aprovação</h2>
 <ul>
-<li><b>Tarefa aberta por outra pessoa:</b> a hora entra ${ui('aprovado')} na hora.</li>
-<li><b>Tarefa que você abriu</b> (inclusive a criada pelo cronômetro avulso): a hora fica ${ui('aguardando conclusão')}. Quando você conclui a tarefa, todas as horas dela vão juntas para a controladoria aprovar.</li>
-<li><b>Compromisso da agenda:</b> marcado por outra pessoa, entra aprovado; marcado por você ou vindo do Google, vai para a aprovação.</li>
+<li><b>Tarefa aberta pela controladoria:</b> a hora entra ${ui('aprovado')} na hora.</li>
+<li><b>Qualquer outra tarefa</b> (aberta por você, por um colega, pelas sócias ou pelo sistema, inclusive a criada pelo cronômetro avulso): a hora fica ${ui('aguardando conclusão')}. Quando a tarefa é concluída, todas as horas dela vão juntas para a controladoria aprovar.</li>
+<li><b>Compromisso da agenda:</b> marcado pela controladoria, entra aprovado; qualquer outro, inclusive o que vem do Google, vai para a aprovação.</li>
 <li><b>Sem tarefa e sem compromisso:</b> vai para a aprovação.</li>
 </ul>
 <p>Acertar o horário ou completar o cliente de uma hora aprovada automaticamente não desfaz a aprovação. Alterar uma hora que a controladoria aprovou à mão devolve o lançamento para a fila.</p>
-${nota('A regra vale para o que for lançado a partir de 19/12. Lançamentos anteriores continuam como estavam.')}
+<p>Quem aprova é quem ocupa a Controladoria em ${ir('equipe','Equipe e gestão')} › ${ui('Responsáveis por área')}, além das sócias. Trocar a pessoa ali transfere a aprovação.</p>
+${nota('A regra vale para o que for lançado a partir de 23/12. Lançamentos anteriores continuam como estavam; se você alterar uma hora que tinha entrado aprovada pela regra de 19/12 (tarefa aberta por outra pessoa), ela passa a seguir a regra atual.')}
 <h2>Relatórios</h2>
 <p>Para quem tem o acesso “Gestão de horas” e para as sócias, com os valores em dinheiro (valor por hora, honorário mensal e o relatório para o cliente). Quem só lança as próprias horas não vê valores.</p>
 ${shot('horas-relatorios',['Período: mês atual, mês anterior ou datas.','Colaboradores e clientes.','Atividade, cobráveis e status.','Totais: horas, cobráveis, valor e pendentes.','Pendentes de aprovação.','Por frente de trabalho.','Por colaborador.','Por atividade.'],'Relatórios de horas')}

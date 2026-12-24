@@ -116,24 +116,26 @@ function renderPublicacoes(){
         el("td",{style:"max-width:380px"},el("div",{class:"note",style:"font-weight:400;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden"},p.resumo||"—")),
         el("td",{},p.tarefa_id?el("button",{class:"pill "+(p.tarefa_status==="concluida"?"e1":"e2"),style:"cursor:pointer;border:0;font:inherit",title:"Abrir a tarefa",onclick:()=>window.PP_TAREFAS?.abrir(p.tarefa_id)},p.tarefa_status==="concluida"?"analisada":"a analisar"+(p.tarefa_prazo?" · "+fmtD(parseD(p.tarefa_prazo)):"")):"—",
           +(p.tarefas_atribuidas||0)?el("div",{class:"note",style:"margin-top:3px"},+(p.tarefas_atribuidas_abertas||0)?"→ "+p.atribuidas_para:`${p.tarefas_atribuidas} tarefa(s) concluída(s)`):null),
-        el("td",{},el("div",{style:"display:flex;gap:4px;flex-wrap:wrap"},el("button",{class:"btn sm",onclick:()=>abrir(p)},"Ler"),el("button",{class:"btn sm primary",onclick:()=>atribuir(p)},"Atribuir"),p.sem_vinculo?el("button",{class:"btn sm",onclick:()=>vincular(p)},"Vincular"):null,
-          el("button",{class:"btn sm",onclick:()=>marcar(p,{lida:!p.lida})},p.lida?"Não lida":"Lida"),p.sem_vinculo?el("button",{class:"btn sm",onclick:()=>marcar(p,{ignorada:true,lida:true})},"Ignorar"):p.ignorada?el("button",{class:"btn sm",onclick:()=>marcar(p,{ignorada:false})},"Reativar"):null))))))));
+        el("td",{},el("div",{style:"display:flex;gap:4px;flex-wrap:wrap"},el("button",{class:"btn sm",onclick:()=>abrir(p)},"Ler"),...(podeTratar()?[el("button",{class:"btn sm primary",onclick:()=>atribuir(p)},"Atribuir"),p.sem_vinculo?el("button",{class:"btn sm",onclick:()=>vincular(p)},"Vincular"):null,
+          el("button",{class:"btn sm",onclick:()=>marcar(p,{lida:!p.lida})},p.lida?"Não lida":"Lida"),p.sem_vinculo?el("button",{class:"btn sm",onclick:()=>marcar(p,{ignorada:true,lida:true})},"Ignorar"):p.ignorada?el("button",{class:"btn sm",onclick:()=>marcar(p,{ignorada:false})},"Reativar"):null]:[])))))))));
     v.append(sec);
   }
 }
 const chk=(label,on,cb)=>{const i=el("input",{type:"checkbox",style:"width:16px;height:16px;margin:0;accent-color:var(--gold)"});i.checked=!!on;i.onchange=()=>cb(i.checked);return el("label",{style:"display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer"},i,label)};
-async function marcar(p,patch){const {error}=await SB.from("publicacoes").update(patch).eq("id",p.id);if(error)toast("Não foi possível salvar");else recarregar()}
+async function marcar(p,patch){if(soLeitura())return;const {error}=await SB.from("publicacoes").update(patch).eq("id",p.id);if(error)toast("Não foi possível salvar");else recarregar()}
 function abrir(p){
   const body=el("div",{class:"form"},el("div",{class:"f full"},el("div",{class:"note"},[p.tribunal,p.orgao,p.tipo_comunicacao,p.tipo_documento,p.classe].filter(Boolean).join(" · ")),el("div",{class:"num",style:"font-weight:700;margin-top:4px"},p.numero_processo||"—"),p.cliente_nome?el("div",{},"Cliente: ",el("b",{},p.cliente_nome)):null,
     (p.destinatarios||[]).length?el("div",{class:"note"},"Partes: "+(p.destinatarios||[]).map(d=>d.nome+(d.polo?` (${d.polo})`:"")).join("; ")):null,
     el("div",{style:"white-space:pre-wrap;margin-top:10px;max-height:50vh;overflow:auto;font-size:14px"},p.texto||"(sem texto)"),
     p.link?el("div",{style:"margin-top:10px"},el("a",{href:p.link,target:"_blank",rel:"noopener",style:"color:var(--info);font-weight:600"},"↗ abrir no tribunal")):null));
-  modal("Publicação de "+fmtD(parseD(p.data_disponibilizacao)),body,async()=>{if(!p.lida)await SB.from("publicacoes").update({lida:true}).eq("id",p.id);recarregar()},el("button",{class:"btn",onclick:()=>atribuir(p)},"Atribuir tarefa…"));
-  const btn=$("#modalHost button.btn.primary");if(btn)btn.textContent="Marcar como lida";
+  const trata=podeTratar();
+  modal("Publicação de "+fmtD(parseD(p.data_disponibilizacao)),body,async()=>{if(trata&&!p.lida){await SB.from("publicacoes").update({lida:true}).eq("id",p.id);recarregar()}},trata?el("button",{class:"btn",onclick:()=>atribuir(p)},"Atribuir tarefa…"):null);
+  const btn=$("#modalHost button.btn.primary");if(btn)btn.textContent=trata?"Marcar como lida":"Fechar";
 }
 /* Controladoria lê a publicação e abre a tarefa para quem vai tocar o prazo (fica no histórico da tarefa e a pessoa é avisada no sino) */
 const TIPOS_TAREFA_PUB={prazo:"Cumprir prazo",manifestar:"Manifestar nos autos",recurso:"Analisar cabimento de recurso",audiencia:"Preparar audiência",cliente:"Comunicar o cliente",diligencia:"Diligência / providência",ciencia:"Só ciência (sem prazo)"};
 function atribuir(p){
+  if(soLeitura())return;
   const meu=U.colab.find(c=>c.perfil_id===PP.perfil?.id);
   const proc=U.procs.find(x=>x.id===p.processo_id);
   const tipo=sel(TIPOS_TAREFA_PUB,"prazo"),titulo=inp("text","",{placeholder:"Ex.: Contestar — prazo de 15 dias"}),resp=sel({"":"— escolha —",...Object.fromEntries(U.colab.filter(c=>c.ativo!==false).map(c=>[c.id,c.nome]))},""),
@@ -158,6 +160,7 @@ function atribuir(p){
   const btn=$("#modalHost button.btn.primary");if(btn)btn.textContent="Atribuir tarefa";
 }
 function vincular(p){
+  if(soLeitura())return;
   const opts={"":"— escolha o processo —"};for(const x of U.procs)opts[x.id]=`${x.numero_cnj||"s/ nº"} · ${nomeCli(x.cliente_id)}${x.tipo_acao?" · "+x.tipo_acao:""}`;
   const s=sel(opts,"");const cli=sel({"":"— ou crie o processo para o cliente —",...Object.fromEntries([...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"")).map(c=>[c.id,c.nome]))},"");
   const body=el("div",{class:"form"},el("div",{class:"f full note"},"Publicação do processo "+(p.numero_processo||"sem número")+". Vincule a um processo já cadastrado ou crie o processo no cliente certo (o número vem preenchido)."),field("vp-proc","Processo existente",s),field("vp-cli","Criar processo novo no cliente",cli));
@@ -203,6 +206,11 @@ const sitP=p=>p.ignorada?"ignorada":p.providencia?"analisada":(p.dias_para_trata
 const sitTxt=p=>p.ignorada?"ignorada":p.providencia?(p.providencia==="gerou_prazo"||p.providencia==="encaminhada"||p.tarefa_id?"com providência":"analisada"):p.lida?"pendente de análise":"recebida";
 const GRUPOS_PUB=[["vencida","Análise fora do prazo","crit"],["pendente","A analisar","att"],["analisada","Analisadas",""],["ignorada","Ignoradas",""]];
 const podeJur=()=>PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes("juridico");
+/* 23/12 (sócia, banco 0162): só a Controladoria (cargo de Responsáveis por área) e as administradoras TRATAM publicações. Os demais leem: texto, situação,
+   prazos, fontes e histórico. A segunda revisão dos prazos críticos (quem responde pelo Jurídico) continua onde estava. O banco confere de novo. */
+const podeTratar=()=>!!PP.podeTratarPub;
+const NOTA_SO_LEITURA="Somente leitura: o tratamento das publicações cabe à Controladoria.";
+const soLeitura=()=>{if(podeTratar())return false;toast("O tratamento das publicações cabe à Controladoria.");return true};
 const limparPub=()=>{Object.assign(U.f,{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,origem:""});U.q="";U.fCli=""};
 function filtrarPub(){const f=U.f,ql=U.q.trim().toLowerCase();
   return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.rep||!!parDe(p))&&(!f.origem||origensDe(p).includes(f.origem))
@@ -211,7 +219,7 @@ function filtrarPub(){const f=U.f,ql=U.q.trim().toLowerCase();
    Ao registrar, a tela fecha, a lista é atualizada e o foco vai para a próxima publicação pendente. Publicação já tratada (ou quem só consulta) segue abrindo o detalhe. */
 function abrirPubOuTratar(p,origem){
   const ro=typeof readOnly==="function"&&readOnly();
-  if(ro||p.providencia||p.ignorada||!podeJur()||!TR().modalTratar){abrirPainelPub(p,{origem});return}
+  if(ro||p.providencia||p.ignorada||!podeJur()||!podeTratar()||!TR().modalTratar){abrirPainelPub(p,{origem});return}
   const ordem=V3.ordem||[];const i=ordem.indexOf(p.id);const prox=ordem.slice(i+1).concat(ordem.slice(0,Math.max(0,i))).map(id=>U.lista.find(x=>x.id===id)).find(x=>x&&!x.providencia&&!x.ignorada&&x.id!==p.id);
   TR().modalTratar(p,{aoRegistrar:()=>{V3.aberta=null;V3.focar=prox?prox.id:null;V3.tratada=p.id},detalhes:()=>abrirPainelPub(p,{origem})});
 }
@@ -413,22 +421,22 @@ function abrirPainelPub(p,{origem}={}){
           conf?[el("dt",{},"Registrado"),el("dd",{},z.tarefa_id?el("button",{type:"button",class:"np-link",onclick:()=>window.PP_TAREFAS?.abrir(z.tarefa_id)},"na tarefa"):"sem tarefa")]:null,
           z.observacao?[el("dt",{},"Observação"),el("dd",{},z.observacao)]:null,
           z.revisao_pendente?[el("dt",{},"Revisão"),el("dd",{},"pendente · "+(z.revisao_motivo||"situação crítica"))]:z.revisado_em?[el("dt",{},"Revisado por"),el("dd",{},(z.revisado_por_nome||"—")+" em "+dhBR(z.revisado_em))]:null),
-        jur&&podeConf===false&&z.estado==="sugerido"?el("p",{class:"np-nota"},"A conferência cabe a quem responde por este processo ou pela carteira de publicações."):null,
+        jur&&podeConf===false&&z.estado==="sugerido"?el("p",{class:"np-nota"},"A conferência do prazo cabe à Controladoria."):null,
         jur&&(podeConf===true||(z.revisao_pendente&&U.sync.revisor&&z.conferido_por!==PP.perfil?.id))?el("div",{class:"ac"},z.estado==="sugerido"?[NPUI.btn("Confirmar",{onclick:()=>conferirPrazo(p,z,"confirmar")}),NPUI.btn("Corrigir",{variante:"ghost",onclick:()=>conferirPrazo(p,z,"corrigir")}),NPUI.btn("Descartar",{variante:"ghost",onclick:()=>conferirPrazo(p,z,"descartar")})]:[...(z.revisao_pendente&&U.sync.revisor&&z.conferido_por!==PP.perfil?.id?[NPUI.btn("Aprovar revisão",{onclick:()=>revisarPrazo(z,"aprovar")}),NPUI.btn("Devolver",{variante:"ghost",onclick:()=>revisarPrazo(z,"devolver")})]:[]),podeConf===true?NPUI.btn("Reabrir",{variante:"ghost",onclick:()=>conferirPrazo(p,z,"reabrir")}):null].filter(Boolean)):null)}))):null;
   const dvs=divergDe(p);
   const secDv=dvs.length?NPUI.secao("Fontes divergentes",el("ul",{class:"np-pub-dv"},dvs.map(f=>el("li",{},el("div",{},el("b",{},ROT[f.fonte]||f.fonte)," · recebida em "+dhBR(f.primeira_vez)),
     el("ul",{},(f.divergencias||[]).map(x=>el("li",{},x.campo==="possivel_duplicata"?"Pode ser a mesma comunicação da publicação "+x.nosso+" (mesmo processo e mesmo dia, texto diferente).":[el("b",{},x.campo),": aqui “",String(x.nosso??"—").slice(0,160),"” · na fonte “",String(x.fonte??"—").slice(0,160),"”"]))),
-    jur?el("div",{class:"ac"},NPUI.btn("É a mesma comunicação",{variante:"ghost",onclick:()=>conciliarFonte(f,"mesma")}),NPUI.btn("São comunicações diferentes",{variante:"ghost",onclick:()=>conciliarFonte(f,"outra")})):null)))):null;
+    jur&&podeTratar()?el("div",{class:"ac"},NPUI.btn("É a mesma comunicação",{variante:"ghost",onclick:()=>conciliarFonte(f,"mesma")}),NPUI.btn("São comunicações diferentes",{variante:"ghost",onclick:()=>conciliarFonte(f,"outra")})):null)))):null;
   const texto=NPUI.secao("Texto",el("div",{class:"np-pub-texto"},p.texto||"(sem texto)"));
   const vz=vizinhasDe(p);const secVz=vz.length?NPUI.secao("Outras publicações deste processo por perto",listaVizinhas(p,q=>{const x=U.lista.find(y=>y.id===q.id);if(x)abrirPainelPub(x);else if(pubV3())window.PP_PUBLICACOES.abrirId(q.id);/* está em outro dia: a página vai até ela */else toast("Essa publicação está fora do período em tela. Amplie o período em Mais filtros.")})):null;
-  const pe=ro?[]:[!p.providencia&&TR().modalTratar?NPUI.btn("Tratar",{variante:"pri",title:"Ler, vincular e registrar a providência",onclick:()=>TR().modalTratar(p)}):null,
+  const pe=ro?[]:!podeTratar()?[p.providencia&&TR().modalHistorico?NPUI.btn("Histórico",{variante:"ghost",onclick:()=>TR().modalHistorico(p)}):null].filter(Boolean):[!p.providencia&&TR().modalTratar?NPUI.btn("Tratar",{variante:"pri",title:"Ler, vincular e registrar a providência",onclick:()=>TR().modalTratar(p)}):null,
     /* 07/12 (controladoria): publicação já tratada ganha "Novo prazo" — abre a tela de prazo (tipo, cadeia, responsável, outras tarefas) sem reabrir o tratamento */
     p.providencia&&TR().modalTratar?NPUI.btn("Novo prazo",{variante:"pri",icone:"mais",title:"Acrescentar outro prazo ou tarefa a esta publicação, sem reabrir o tratamento",onclick:()=>TR().modalTratar(p,{adicionar:true,aoRegistrar:()=>{V3.aberta=null}})}):null,
     NPUI.btn("Atribuir tarefa",{onclick:()=>atribuir(p)}),p.sem_vinculo?NPUI.btn("Vincular",{onclick:()=>vincular(p)}):null,
     p.providencia&&TR().modalHistorico?NPUI.btn("Histórico",{variante:"ghost",onclick:()=>TR().modalHistorico(p)}):null,p.providencia&&TR().reabrir?NPUI.btn("Reabrir",{variante:"ghost",onclick:()=>TR().reabrir(p)}):null,
     NPUI.btn(p.lida?"Marcar como não lida":"Marcar como lida",{variante:"ghost",onclick:()=>marcar(p,{lida:!p.lida})}),
     p.sem_vinculo&&!p.ignorada?NPUI.btn("Ignorar",{variante:"ghost",onclick:()=>marcar(p,{ignorada:true,lida:true})}):p.ignorada?NPUI.btn("Reativar",{variante:"ghost",onclick:()=>marcar(p,{ignorada:false})}):null].filter(Boolean);
-  V3.painel.abrir({trilha:[el("span",{},p.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},dBR(p.data_disponibilizacao))],titulo:p.numero_processo||"(sem número)",corpo:[props,secPz,secDv,secVz,texto].filter(Boolean),pe,origem,id:String(p.id)});
+  V3.painel.abrir({trilha:[el("span",{},p.cliente_nome||"Sem cliente"),el("span",{class:"sep"}),el("span",{},dBR(p.data_disponibilizacao))],titulo:p.numero_processo||"(sem número)",corpo:[!ro&&!podeTratar()?el("p",{class:"np-nota","data-np-pub-leitura":"1"},NOTA_SO_LEITURA):null,props,secPz,secDv,secVz,texto].filter(Boolean),pe,origem,id:String(p.id)});
 }
 
 /* ---------- Integração ---------- */
