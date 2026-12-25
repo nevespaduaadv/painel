@@ -27,7 +27,11 @@
   /* 26/11 (16h34, aprovado pela sócia sobre a prévia): tela em duas colunas — a publicação à esquerda, a decisão à direita.
      A providência é escolhida em botões (nada vem marcado) e só aparecem os campos da opção escolhida. Um único texto livre
      (vai para a tarefa e para o histórico da publicação). Prioridade padrão: Normal. O botão diz o que vai acontecer. */
+  /* 23/12 (sócia, banco 0162): tratar publicação é do cargo Controladoria (e das administradoras). Os demais leem. */
+  const podeTratar = () => !!PP.podeTratarPub;
+  const AVISO_SO_LEITURA = "O tratamento das publicações cabe à Controladoria.";
   function modalTratar(p, opts = {}) {
+    if (!podeTratar()) { toast(AVISO_SO_LEITURA); if (typeof opts.detalhes === "function") opts.detalhes(); else window.PP_PUBLICACOES?.abrir?.(p); return; }
     const PUB = window.PP_PUBLICACOES || {}; const colab = (T.colab.length ? T.colab : (PUB.colab?.() || [])).filter((c) => c.ativo !== false); const procs = PUB.procs?.() || [];
     const TT = PUB.TIPOS_TAREFA_PUB || { prazo: "Cumprir prazo", manifestar: "Manifestar nos autos", recurso: "Analisar cabimento de recurso", audiencia: "Preparar audiência", cliente: "Comunicar o cliente", diligencia: "Diligência / providência" };
     const fmtD2 = (iso) => fmtDt(iso); const curta = (iso) => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "—";
@@ -394,7 +398,7 @@
       body.classList.add("np-tp-esperando"); setTimeout(mostrar, 700); Promise.allSettled(chegando).then(mostrar); }
     if (!p.lida) SB.from("publicacoes").update({ lida: true }).eq("id", p.id).then(() => { p.lida = true; });
   }
-  async function reabrir(p) { if (!confirm("Reabrir o tratamento desta publicação?")) return; const { error } = await SB.rpc("publicacao_reabrir", { p_id: p.id }); if (error) toast(error.message); else { toast("Reaberta"); recarregar(); } }
+  async function reabrir(p) { if (!podeTratar()) { toast(AVISO_SO_LEITURA); return; } if (!confirm("Reabrir o tratamento desta publicação?")) return; const { error } = await SB.rpc("publicacao_reabrir", { p_id: p.id }); if (error) toast(error.message); else { toast("Reaberta"); recarregar(); } }
   async function modalHistorico(p) {
     const { data } = await SB.from("publicacao_historico").select("*").eq("publicacao_id", p.id).order("em");
     const lista = (data || []).length ? el("ul", { class: "tl" }, (data || []).map((h) => el("li", {}, el("div", { class: "d" }, fmtDH(h.em) + " · " + (ACAO[h.acao] || h.acao) + (h.por_nome ? " · " + h.por_nome : "")),
@@ -430,7 +434,7 @@
       el("tbody", {}, ...st.lista.map((x) => {
         const resTxt = (typeof window.PP_PUBLICACOES?.limparTexto === "function" ? window.PP_PUBLICACOES.limparTexto(x.texto || x.resumo, { compacto: true }) : String(x.resumo || "")).slice(0, 400);
         return el("tr", {}, el("td", {}, fmtDt(x.data_disponibilizacao)), el("td", {}, el("div", {}, x.tipo_documento || x.tipo_comunicacao || "—"), el("div", { class: "note" }, x.orgao || x.tribunal || "")), el("td", { style: "max-width:360px" }, el("div", { class: "note", style: "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" }, resTxt || "—")), el("td", {}, pillStatus(x)),
-        el("td", {}, el("div", { style: "display:flex;gap:4px" }, el("button", { class: "btn sm", onclick: () => window.PP_PUBLICACOES?.abrir?.(x) }, "Ler"), x.providencia ? el("button", { class: "btn sm", onclick: () => modalHistorico(x) }, "Histórico") : el("button", { class: "btn sm primary", onclick: () => modalTratar(x) }, "Tratar"))));
+        el("td", {}, el("div", { style: "display:flex;gap:4px" }, el("button", { class: "btn sm", onclick: () => window.PP_PUBLICACOES?.abrir?.(x) }, "Ler"), x.providencia ? el("button", { class: "btn sm", onclick: () => modalHistorico(x) }, "Histórico") : podeTratar() ? el("button", { class: "btn sm primary", onclick: () => modalTratar(x) }, "Tratar") : null)));
       })))));
     host.append(box);
   }
@@ -465,8 +469,8 @@
         if (T.soPendentes && pub.providencia) { tr.remove(); return; }
         const tdTarefa = tr.children[5]; if (tdTarefa && !tdTarefa.querySelector(".pt-prov")) tdTarefa.prepend(el("div", { class: "pt-prov", style: "margin-bottom:4px" }, pillStatus(pub)));
         const acts = tr.querySelector("td:last-child > div"); if (acts && !acts.querySelector(".pt-btn")) acts.replaceChildren(...(pub.providencia
-          ? [el("button", { class: "btn sm pt-btn", onclick: () => window.PP_PUBLICACOES?.abrir?.(pub) }, "Ler"), el("button", { class: "btn sm pt-btn", onclick: () => modalHistorico(pub) }, "Histórico"), el("button", { class: "btn sm pt-btn", onclick: () => reabrir(pub) }, "Reabrir")]
-          : [el("button", { class: "btn sm primary pt-btn", onclick: () => modalTratar(pub) }, "Tratar")]));
+          ? [el("button", { class: "btn sm pt-btn", onclick: () => window.PP_PUBLICACOES?.abrir?.(pub) }, "Ler"), el("button", { class: "btn sm pt-btn", onclick: () => modalHistorico(pub) }, "Histórico"), podeTratar() ? el("button", { class: "btn sm pt-btn", onclick: () => reabrir(pub) }, "Reabrir") : null]
+          : podeTratar() ? [el("button", { class: "btn sm primary pt-btn", onclick: () => modalTratar(pub) }, "Tratar")] : [el("button", { class: "btn sm pt-btn", onclick: () => window.PP_PUBLICACOES?.abrir?.(pub) }, "Ler")]).filter(Boolean));
       });
       v.querySelectorAll("section.card.section").forEach((sec) => { if (!sec.querySelector("tbody tr")) sec.remove(); });
     }; }

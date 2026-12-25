@@ -8,7 +8,7 @@
 if (window.NP_AREAS) return;
 const AREAS = [
   ["juridico", "Jurídico", "Monitoramento de clientes novos, clientes direcionados para peça e a segunda revisão de prazos (fatal, data depois da sugerida)."],
-  ["controladoria", "Controladoria", "Hoje não recebe tarefa automática. Se a administração ligar a revisão pela controladoria, faz também a segunda revisão de prazos."],
+  ["controladoria", "Controladoria", "Só quem está aqui trata as publicações e aprova as horas da equipe, e só a hora lançada em tarefa aberta por essa pessoa entra aprovada. Trocar a pessoa aqui transfere esses poderes."],
   ["acompanhamento_pj", "Acompanhamento PJ", "Ciclo de acompanhamento, Raio-X, atas e proteção patrimonial dos clientes PJ."],
   ["acordos", "Acordos", "Negociações, estudo de caso do cliente novo e pós-acordo."],
   ["comercial", "Comercial", "Leads do site e fechamentos."],

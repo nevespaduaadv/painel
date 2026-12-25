@@ -1,5 +1,7 @@
 -- Matriz de testes da 0161 (horas: aprovação pela origem da tarefa e cronômetro que vira tarefa).
 -- Banco LOCAL e descartável, com perfis-teste-ficticios.sql aplicado. Tudo roda numa transação desfeita no fim.
+-- ATENÇÃO: descreve a regra anterior à 0162 (tarefa aberta por OUTRA PESSOA entra aprovada). Só passa em banco SEM a 0162;
+-- com a 0162 instalada, use docs/qa/sql/0162-matriz.sql.
 -- Uso: psql -v ON_ERROR_STOP=1 -f docs/qa/sql/0161-matriz.sql   → termina com "MATRIZ 0161: tudo certo (N conferências)".
 begin;
 create temp table _r (n serial, caso text, ok boolean, obtido text) on commit drop;

@@ -100,6 +100,8 @@ async function abrir(b, o = {}) {
     if (p.startsWith('/rest/v1/sync_encontrados')) return json(rota, o.achados ? [{ numero: '10000011120268260196' }] : []); // processo achado pelo monitor de CPF/CNPJ (marca laranja)
     return json(rota, []);
   });
+  /* 23/12 (0162): o cargo Controladoria é respondido pelo banco numa leitura (GET rpc/sou_controladoria); o.cargo simula quem o ocupa */
+  r.cargoLido = { n: 0 }; await r.ctx.route(/supabase\.co\/rest\/v1\/rpc\/sou_controladoria/, (rota) => { r.cargoLido.n++; return json(rota, o.cargo === true); });
   await r.pg.reload({ waitUntil: 'load' });
   await r.pg.waitForFunction(() => typeof PP !== 'undefined' && PP.perfil && document.querySelector('#login')?.hidden && typeof S !== 'undefined', null, { timeout: 20000 });
   await r.pg.evaluate(() => { if (S.tab !== 'publicacoes') { S.tab = 'publicacoes'; render(); } });
@@ -402,7 +404,37 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
   { const { ctx, pg, escritas } = await abrir(b, { sync: true, semAtribuicao: true });
     await pg.evaluate(() => window.PP_PUBLICACOES.abrirDetalhe("-1")); /* 26/11: o clique na linha pendente abre o tratamento; o detalhe abre por aqui */ await pg.waitForTimeout(1200); const p = await painel(pg);
     const nota = await pg.evaluate((V) => [...document.querySelectorAll(V + ' .np-pub-pz p.np-nota')].map(x => x.textContent).join(' '), V);
-    if (p && p.prazos.length === 2 && p.prazos.every(z => !z.ac.length) && /cabe a quem responde por este processo/.test(nota) && escritas.some(x => /rpc\/pode_conferir_prazo/.test(x) && /"p_publicacao":-1/.test(x)) && !escritas.some(x => /publicacao_prazo_conferir/.test(x))) ok('pessoa do Jurídico SEM atribuição sobre a publicação: vê os prazos, não vê Confirmar, Corrigir nem Descartar, e a tela explica por quê (a consulta é feita ao banco por publicação)'); else falha('sem atribuição: ' + JSON.stringify([p && p.prazos, nota, escritas.slice(0, 4)]));
+    if (p && p.prazos.length === 2 && p.prazos.every(z => !z.ac.length) && /A conferência do prazo cabe à Controladoria\./.test(nota) && escritas.some(x => /rpc\/pode_conferir_prazo/.test(x) && /"p_publicacao":-1/.test(x)) && !escritas.some(x => /publicacao_prazo_conferir/.test(x))) ok('quem o banco diz que não confere prazo: vê os prazos, não vê Confirmar, Corrigir nem Descartar, e a tela explica que a conferência é da Controladoria (a consulta é feita ao banco por publicação)'); else falha('sem atribuição: ' + JSON.stringify([p && p.prazos, nota, escritas.slice(0, 4)]));
+    await ctx.close(); }
+  /* 23/12 (sócia, banco 0162): só a Controladoria (cargo) e as administradoras tratam; os demais leem */
+  { const r1 = await abrir(b, { sync: true, perfil: 'controle', semAtribuicao: true }); const { ctx, pg, escritas, erros } = r1;
+    const pp = await pg.evaluate(() => ({ ctl: PP.controladoria, trata: PP.podeTratarPub, horas: PP.podeHorasGestao, aba: PP.temAcesso('publicacoes') }));
+    if (pp.ctl === false && pp.trata === false && pp.horas === false && pp.aba === true && r1.cargoLido.n >= 1 && !escritas.some(x => /rpc\/sou_controladoria/.test(x))) ok('quem não ocupa a Controladoria: o aplicativo pergunta ao banco (só leitura) e não libera tratar publicações nem gerir horas; a aba continua aberta para leitura'); else falha('sem o cargo: ' + JSON.stringify(pp));
+    const n0 = escritas.length; await pg.click(`${V} li.np-it[data-id="102"] .np-it-abrir`); await pg.waitForTimeout(900);
+    const a1 = await pg.evaluate((V) => { const p = [...document.querySelectorAll(V + ' .np-painel')].find(x => !x.hidden); return { modal: !!document.querySelector('#modalHost .modal .card'), painel: !!p, nota: p?.querySelector('[data-np-pub-leitura]')?.textContent || null, botoes: p ? [...p.querySelectorAll('.np-p-pe .np-btn')].map(x => x.textContent.trim()) : null, texto: /Texto fictício/.test(p?.textContent || '') }; }, V);
+    const grav = escritas.slice(n0).filter(x => !/rpc\/(pode_conferir_prazo|prazo_revisor)/.test(x));
+    if (!a1.modal && a1.painel && /Somente leitura: o tratamento das publicações cabe à Controladoria\./.test(a1.nota || '') && a1.botoes && !a1.botoes.length && a1.texto && !grav.length) ok('sem o cargo: clicar numa publicação pendente abre a leitura (texto inteiro), com o aviso de somente leitura, sem Tratar, Atribuir, Vincular, Marcar como lida nem Ignorar, e nada é gravado (nem a marca de lida)'); else falha('leitura sem o cargo: ' + JSON.stringify([a1, grav]));
+    await pg.evaluate(() => window.PP_PUBLICACOES.abrirDetalhe("103")); await pg.waitForTimeout(600);
+    const a2 = await pg.evaluate((V) => { const p = [...document.querySelectorAll(V + ' .np-painel')].find(x => !x.hidden); return p ? [...p.querySelectorAll('.np-p-pe .np-btn')].map(x => x.textContent.trim()) : null; }, V);
+    if (JSON.stringify(a2) === JSON.stringify(['Histórico'])) ok('sem o cargo: publicação já tratada oferece só o Histórico (sem Novo prazo nem Reabrir)'); else falha('tratada sem o cargo: ' + JSON.stringify(a2));
+    await pg.evaluate(() => window.PP_PUBLICACOES.abrirDetalhe("-1")); await pg.waitForTimeout(900);
+    const a3 = await pg.evaluate((V) => ({ ac: [...document.querySelectorAll(V + ' .np-pub-pz .ac .np-btn')].map(x => x.textContent.trim()), dv: [...document.querySelectorAll(V + ' .np-pub-dv .ac .np-btn')].length }), V);
+    if (!a3.ac.length && !a3.dv) ok('sem o cargo: prazos sugeridos e fontes divergentes aparecem sem os botões de conferir e de conciliar'); else falha('prazos/fontes sem o cargo: ' + JSON.stringify(a3));
+    const n1 = escritas.length; const a4 = await pg.evaluate(async () => { const P = window.PP_PUBLICACOES; const p = P.lista().find(x => String(x.id) === '102'); P.atribuir(p); P.vincular(p); await P.marcar(p, { lida: true }); window.PP_PUB_TRAT?.modalTratar?.(p); await new Promise(r => setTimeout(r, 400)); return { tratar: !!document.querySelector('#modalHost .np-tp-seg'), form: !!document.querySelector('#modalHost .modal .card form, .np-f-salvar'), toast: (document.querySelector('.toast, #toast, .np-toast')?.textContent || '') }; });
+    const grav2 = escritas.slice(n1).filter(x => /publicacoes|tarefas|processos/.test(x) && !/^POST \/rest\/v1\/rpc\/(pode_conferir_prazo|prazo_revisor)/.test(x));
+    if (!a4.tratar && !grav2.length) ok('sem o cargo: chamar as ações por fora (atribuir, vincular, marcar, tratar) não abre o tratamento nem grava nada'); else falha('ações por fora sem o cargo: ' + JSON.stringify([a4, grav2]));
+    if (erros.length) falha('erros de console (sem o cargo): ' + erros.slice(0, 2).join(' | '));
+    await ctx.close(); }
+  { const { ctx, pg, escritas, erros } = await abrir(b, { sync: true, perfil: 'controle', cargo: true });
+    const pp = await pg.evaluate(() => ({ ctl: PP.controladoria, trata: PP.podeTratarPub, horas: PP.podeHorasGestao, admin: PP.perfil.papel === 'admin', acesso: (PP.perfil.acessos || []).includes('horas_gestao') }));
+    if (pp.ctl === true && pp.trata === true && pp.horas === true && !pp.admin && !pp.acesso) ok('quem ocupa a Controladoria: trata publicações e gere as horas pelo cargo, sem ser administradora e sem o acesso "Gestão de horas" marcado'); else falha('com o cargo: ' + JSON.stringify(pp));
+    await pg.click(`${V} li.np-it[data-id="102"] .np-it-abrir`); await pg.waitForTimeout(900);
+    const c1 = await pg.evaluate(() => { const c = document.querySelector('#modalHost .modal .card'); return c ? { titulo: c.querySelector('h2')?.textContent.trim(), prov: !!c.querySelector('.np-tp-seg') } : null; });
+    if (c1 && /Tratar publicação/.test(c1.titulo) && c1.prov) ok('com o cargo: publicação pendente abre direto em "Tratar publicação"'); else falha('tratar com o cargo: ' + JSON.stringify(c1));
+    await pg.evaluate(() => { document.querySelector('#modalHost')?.replaceChildren(); window.PP_PUBLICACOES.abrirDetalhe("103"); }); await pg.waitForTimeout(600);
+    const c2 = await pg.evaluate((V) => { const p = [...document.querySelectorAll(V + ' .np-painel')].find(x => !x.hidden); return p ? { b: [...p.querySelectorAll('.np-p-pe .np-btn')].map(x => x.textContent.trim()), nota: !!p.querySelector('[data-np-pub-leitura]') } : null; }, V);
+    if (c2 && !c2.nota && c2.b.includes('Novo prazo') && c2.b.includes('Atribuir tarefa')) ok('com o cargo: publicação tratada mantém Novo prazo e Atribuir tarefa, sem aviso de leitura'); else falha('tratada com o cargo: ' + JSON.stringify(c2));
+    if (erros.length) falha('erros de console (com o cargo): ' + erros.slice(0, 2).join(' | '));
     await ctx.close(); }
   { const { ctx, pg, escritas } = await abrir(b, { sync: true, escrita: (m, p) => /rpc\/prazo_revisor/.test(p) ? { status: 200, body: true } : null });
     await pg.evaluate(() => window.PP_PUBLICACOES.abrirDetalhe("105")); /* 26/11: o clique na linha pendente abre o tratamento; o detalhe abre por aqui */ await pg.waitForTimeout(700); const p = await painel(pg);

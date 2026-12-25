@@ -720,6 +720,57 @@ async function wikiPrints(b, pasta) {
     const v = await pg.evaluate(() => ({ painel: !!document.querySelector('.np-painel:not([hidden]) h2'), hist: !!document.querySelector('.np-tar-hist') }));
     if (id && v.painel && !v.hist && !histCli.length) ok('quem não tem Clientes nem Jurídico: o detalhe da tarefa abre sem o histórico do cliente, e nenhuma consulta é feita'); else falha('perfil sem acesso: ' + JSON.stringify({ id, v, histCli }));
     await ctx.close(); }
+  // ---------- Z. concluir sem horas (23/12, sócia; banco 0162): a tela pergunta ao banco e exige as horas ou o motivo ----------
+  rel.push('Z. concluir sem horas: pergunta obrigatória para quem conclui (roda por último: conclui tarefas da fixture em memória)');
+  { const { ctx, pg, erros, escritas } = await contexto(b, { perfil: 'admin', casca: 'v3' });
+    const semH = { v: false, n: 0 }; await ctx.route(/supabase\.co\/rest\/v1\/rpc\/tarefa_tem_horas/, (rota) => { semH.n++; return rota.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(semH.v) }); });
+    await pg.waitForFunction(() => window.PP_TAREFAS && window.PP_TAREFAS.lista().filter(t => (t.status === 'aberta' || t.status === 'em_andamento') && t.etapa_codigo !== 'analise_ato' && t.etapa_codigo !== 'analisar' && t.etapa_codigo !== 'revisar').length >= 3 && document.querySelector('#view-tarefas .np-it[data-id]'), null, { timeout: 15000 });
+    const abertas = await pg.evaluate(() => window.PP_TAREFAS.lista().filter(t => (t.status === 'aberta' || t.status === 'em_andamento') && t.etapa_codigo !== 'analise_ato' && t.etapa_codigo !== 'analisar' && t.etapa_codigo !== 'revisar').map(t => t.id));
+    const t0 = abertas[0];
+    /* Concluir no painel; se for tarefa aberta para outra pessoa, a administradora confirma antes (15/12) */
+    const concluir = async () => { await pg.click('.np-p-pe .np-btn.pri'); await pg.waitForTimeout(350); const c = await pg.$('.np-alert-dlg:not(.np-prompt-dlg) .np-alert-f .np-btn.pri'); if (c) { await c.click(); await pg.waitForTimeout(350); } await pg.waitForTimeout(400); };
+    await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), t0); await pg.waitForTimeout(800);
+    await pg.fill('#view-tarefas .np-painel textarea', 'Protocolado sob o nº 123.'); await pg.waitForTimeout(100);
+    const dlg = () => pg.evaluate(() => { const d = document.querySelector('.np-prompt-dlg'); return d ? { titulo: d.querySelector('h2')?.textContent, msg: d.querySelector('.np-confirm-txt')?.textContent || '', rot: d.querySelector('.np-prompt-lbl')?.textContent || '', botoes: [...d.querySelectorAll('.np-alert-f .np-btn')].map(x => x.textContent.trim()), erro: d.querySelector('.np-prompt-err:not([hidden])')?.textContent || null } : null; });
+    let n0 = escritas.length; await concluir(); const d1 = await dlg();
+    await pg.screenshot({ path: path.join(OUT, 'concluir-sem-horas.png') });
+    if (semH.n >= 1 && d1 && /Esta tarefa não tem horas lançadas/.test(d1.titulo) && /Horas manuais/.test(d1.msg) && /Controladoria/.test(d1.msg) && /Por que não houve horas\?/.test(d1.rot) && d1.botoes.join('|') === 'Voltar e lançar as horas|Concluir sem horas' && !escritas.slice(n0).length)
+      ok('sem horas na tarefa: ao Concluir, a tela consulta o banco e abre "Esta tarefa não tem horas lançadas", com Voltar e lançar as horas / Concluir sem horas; nada é gravado ainda'); else falha('pergunta de horas: ' + JSON.stringify([semH, d1, escritas.slice(n0)]));
+    await pg.click('.np-prompt-dlg .np-alert-f .np-btn.pri'); await pg.waitForTimeout(300); const d2 = await dlg();
+    if (d2 && d2.erro && !escritas.slice(n0).length) ok('concluir sem horas exige o motivo: sem texto, o diálogo avisa e nada é gravado (“' + d2.erro + '”)'); else falha('motivo vazio: ' + JSON.stringify([d2, escritas.slice(n0)]));
+    await pg.click('.np-prompt-dlg .np-alert-f .np-btn:not(.pri)'); await pg.waitForTimeout(900);
+    const v1 = await pg.evaluate(() => ({ dlg: !!document.querySelector('.np-prompt-dlg'), horas: [...document.querySelectorAll('#modalHost [role="dialog"], #modalHost .modal .card')].map(x => (x.querySelector('h2')?.textContent || '').trim()), andamento: document.querySelector('#view-tarefas .np-painel textarea')?.value, painel: !document.querySelector('#view-tarefas .np-painel')?.hidden, toast: document.querySelector('#toast, .toast')?.textContent || '' }));
+    if (!v1.dlg && v1.horas.some(h => /hora/i.test(h)) && v1.andamento === 'Protocolado sob o nº 123.' && v1.painel && !escritas.slice(n0).some(e => /PATCH \/rest\/v1\/tarefas/.test(e)))
+      ok('Voltar e lançar as horas: a tarefa NÃO é concluída, a janela de horas da tarefa abre por cima do painel e o andamento digitado fica (“' + v1.horas.join(' / ') + '”)'); else falha('voltar e lançar: ' + JSON.stringify([v1, escritas.slice(n0)]));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
+    await pg.evaluate(() => { const h = document.querySelector('#modalHost'); if (h && !document.querySelector('.np-prompt-dlg')) h.replaceChildren(); document.querySelector('#app')?.removeAttribute('inert'); }); await pg.waitForTimeout(200);
+    n0 = escritas.length; await concluir();
+    await pg.fill('.np-prompt-dlg .np-prompt-inp', 'Feita por outra pessoa'); await pg.click('.np-prompt-dlg .np-alert-f .np-btn.pri'); await pg.waitForTimeout(1000);
+    const w = escritas.slice(n0); const iM = w.findIndex(e => /POST \/rest\/v1\/rpc\/tarefa_sem_horas_motivo/.test(e)), iP = w.findIndex(e => /PATCH \/rest\/v1\/tarefas\S* .*concluida/.test(e));
+    if (iM >= 0 && iP > iM && new RegExp('"p_tarefa":"' + t0 + '"').test(w[iM]) && /"p_motivo":"Feita por outra pessoa"/.test(w[iM]) && w.some(e => /POST \/rest\/v1\/tarefa_eventos\S* .*comentario/.test(e)))
+      ok('Concluir sem horas com motivo: grava o motivo (tarefa_sem_horas_motivo) e só depois conclui a tarefa e registra o andamento'); else falha('concluir com motivo: ' + JSON.stringify(w));
+    // com horas na tarefa (ou cronômetro rodando), nada é perguntado
+    semH.v = true; const t1 = abertas[1] || null;
+    if (t1) { await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), t1); await pg.waitForTimeout(700); await pg.fill('#view-tarefas .np-painel textarea', 'Feito.'); await pg.waitForTimeout(100);
+      const desab = await pg.evaluate(() => document.querySelector('.np-p-pe .np-btn.pri')?.disabled);
+      if (desab === false) { n0 = escritas.length; await concluir(); await pg.waitForTimeout(500); const d3 = await dlg(); const w3 = escritas.slice(n0);
+        if (!d3 && w3.some(e => /PATCH \/rest\/v1\/tarefas\S* .*concluida/.test(e)) && !w3.some(e => /tarefa_sem_horas_motivo/.test(e))) ok('com horas na tarefa: conclui direto, sem pergunta e sem motivo'); else falha('com horas: ' + JSON.stringify([d3, w3])); }
+      else rel.push('  (aviso) tarefa de comparação com Concluir travado; cenário "com horas" não exercitado'); }
+    // conclusão pela lista/Hoje ("O que foi feito?"): mesma pergunta por cima, sem perder o texto
+    semH.v = false; const t2 = abertas[2] || null;
+    if (t2 && await pg.evaluate(() => typeof window.PP_TAREFAS.concluirComNota === 'function')) {
+      await pg.evaluate(() => { document.querySelector('#view-tarefas .np-painel .np-ib')?.click(); }); await pg.waitForTimeout(300);
+      await pg.evaluate((id) => window.PP_TAREFAS.concluirComNota(window.PP_TAREFAS.lista().find(t => t.id === id)), t2); await pg.waitForTimeout(600);
+      const ta = '#modalHost textarea'; if (await pg.$(ta)) { await pg.fill(ta, 'Petição protocolada.'); n0 = escritas.length;
+        await pg.evaluate(() => { const b = [...document.querySelectorAll('#modalHost button')].find(x => /^(Salvar|Concluir)/.test(x.textContent.trim()) && !x.closest('.np-prompt-dlg')); b?.click(); }); await pg.waitForTimeout(700); const d4 = await dlg();
+        if (d4 && /não tem horas lançadas/.test(d4.titulo)) { await pg.click('.np-prompt-dlg .np-alert-f .np-btn:not(.pri)'); await pg.waitForTimeout(600);
+          const v4 = await pg.evaluate((ta) => ({ texto: document.querySelector(ta)?.value || null, dlg: !!document.querySelector('.np-prompt-dlg') }), ta);
+          if (v4.texto === 'Petição protocolada.' && !v4.dlg && !escritas.slice(n0).some(e => /PATCH \/rest\/v1\/tarefas/.test(e))) ok('conclusão pela lista ou pelo Hoje ("O que foi feito?"): a mesma pergunta aparece por cima; ao voltar, nada é concluído e o texto digitado continua na janela'); else falha('concluirComNota voltar: ' + JSON.stringify([v4, escritas.slice(n0)])); }
+        else falha('concluirComNota: pergunta não apareceu ' + JSON.stringify([d4, escritas.slice(n0)])); }
+      else falha('janela "O que foi feito?" não localizada'); }
+    else falha('cenário da lista não exercitado: ' + JSON.stringify({ abertas: abertas.length, fn: await pg.evaluate(() => typeof window.PP_TAREFAS.concluirComNota) }));
+    if (erros.length) falha('erros de console (concluir sem horas): ' + erros.slice(0, 2).join(' | '));
+    await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + '\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); console.log(txt); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); process.exit(falhas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

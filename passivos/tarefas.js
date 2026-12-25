@@ -394,9 +394,27 @@ function concluirComNota(t){
 }
 const comentarConclusao=concluirComNota;
 /* ---------- Tela da tarefa: o que fazer, para quem passar, o que já aconteceu ---------- */
-async function mudarStatus(t,status,nota,files){
+/* 23/12 (sócia, banco 0162): ninguém conclui tarefa sem horas em silêncio, e a conferência é de quem conclui, não da Controladoria.
+   Antes de concluir, a tela pergunta ao banco se há alguma hora na tarefa (de qualquer pessoa) ou cronômetro rodando nela. Sem horas, a pessoa
+   volta e lança, ou conclui dizendo por que não houve hora: o motivo aparece para a Controladoria em Horas › Aprovação › Concluídas sem horas.
+   Vale para todos. Sem a função no banco, ou se a consulta falhar, a conclusão segue como antes (a lista da Controladoria cobre o resto). */
+async function exigirHoras(t,{abrirHoras=false}={}){
+  let tem=true;try{const r=await SB.rpc("tarefa_tem_horas",{p_tarefa:t.id},{get:true});if(r&&!r.error&&r.data===false)tem=false}catch(_){}
+  if(tem)return;
+  const pedir=window.NPUI?.pedirTexto||window.npPedirTexto;if(typeof pedir!=="function")return;
+  const motivo=await pedir({titulo:"Esta tarefa não tem horas lançadas",
+    mensagem:"Se você trabalhou nela, volte e lance as horas (na tarefa, em Horas manuais…). Se não houve hora a lançar, diga o motivo para concluir: a Controladoria vê as tarefas concluídas sem horas.",
+    rotulo:"Por que não houve horas?",placeholder:"Ex.: etapa dispensada; feita por outra pessoa; o cliente desistiu",obrigatorio:true,
+    confirmar:"Concluir sem horas",cancelar:"Voltar e lançar as horas",validar:v=>String(v||"").trim().length>=5?null:"Escreva o motivo."});
+  const txt=String(motivo||"").trim();
+  if(txt.length<5){if(abrirHoras&&window.PP_TS?.lancar)setTimeout(()=>{try{window.PP_TS.lancar({tarefa:t})}catch(_){}},80);throw new Error("Lance as horas da tarefa e conclua de novo.")}
+  const {error}=await SB.rpc("tarefa_sem_horas_motivo",{p_tarefa:t.id,p_motivo:txt});
+  if(error)throw new Error(error.message||"Não foi possível gravar o motivo");
+}
+async function mudarStatus(t,status,nota,files,opts){
   if(status==="concluida"&&concluirBloqueado(t))throw new Error(msgBloqueio(t));
   if(status==="concluida"&&t.etapa_codigo==="analise_ato"){concluirAnalise(t);throw new Error("Para concluir a análise, escolha o caminho")}
+  if(status==="concluida"&&t.status!=="concluida")await exigirHoras(t,opts);
   const {error}=await SB.from("tarefas").update({status}).eq("id",t.id);
   /* 0115: tarefa de análise com publicação sem providência — o banco recusa e diz quais faltam */
   if(error){if(error.code==="23514"&&/publica/i.test(error.message||"")){window.PP_TAREFAS?._pendPub?.(t.id);throw new Error(error.message)}throw new Error("Não foi possível atualizar")}
@@ -577,6 +595,7 @@ async function concluirAnalise(t){
     if(!respId&&quemSel.options.length>1)throw new Error("Escolha quem faz a peça");
     const p=plano(cam,txt);
     const nova={...A,caminho:cam.k,caminho_rotulo:cam.r,fundamento:txt,nao_cabe:p.fora,decidido_em:new Date().toISOString()};
+    await exigirHoras(t);
     const u=await SB.from("tarefas").update({status:"concluida",analise:nova}).eq("id",t.id);if(u.error)throw new Error(u.error.message||"Não foi possível concluir a análise");
     if(p.rows.length){const ins=await SB.from("tarefas").insert(p.rows);
       if(ins.error){await SB.from("tarefas").update({status:"aberta",analise:A}).eq("id",t.id);throw new Error("Não foi possível abrir as tarefas ("+(ins.error.message||"erro")+"). A análise continua aberta.")}}
@@ -1243,7 +1262,7 @@ function abrirPainelV3(t,{origem,focoAndamento,silencioso}={}){
     const txt=com.value.trim();if(!txt&&!temRegistro){com.focus();nota.textContent="Escreva no andamento o que você fez antes de concluir.";return}
     if(!await confirmarDeOutro(t))return;
     try{if(window.PP_TS&&cronDaTarefa())await window.PP_TS.pararDireto({descricao:t.titulo,atividade:ativSel?.value||null});
-      await mudarStatus(t,"concluida",txt||null,[...arqCom.files]);V3.recem.set(t.id,{quando:Date.now()});
+      await mudarStatus(t,"concluida",txt||null,[...arqCom.files],{abrirHoras:true});V3.recem.set(t.id,{quando:Date.now()});
       const li=S.tab==="tarefas"?V3.obra?.querySelector(`.np-it[data-id="${t.id}"]`):null;if(li)NPUI.feito(li,{texto:"feita · "+t.titulo,acao:"Reabrir",onAcao:async()=>{try{await mudarStatus(t,"aberta");V3.recem.delete(t.id);toast("Tarefa reaberta");recarregar()}catch(e){toast(e.message)}}});
       V3.aberta=null;P.fechar();if(t.etapa_codigo==="analisar"&&t.cadeia_id)await decidirCadeia(t);if(t.etapa_codigo==="revisar"&&t.cadeia_id)await decidirRevisao(t);recarregar()}catch(e){toast(e.message)}};
   const temOQueGravar=()=>!!(com.value.trim()||arqCom.files.length||cronDaTarefa());

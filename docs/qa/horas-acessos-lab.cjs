@@ -17,13 +17,19 @@ const PERFIS = {
   eula: { id: 'u-eula', email: 'eula@lab.exemplo', nome: 'Eula Teste', papel: 'colaborador', acessos: ['clientes', 'juridico', 'horas_gestao', 'config_gestao'] },
   luis: { id: 'u-luis', email: 'luis@lab.exemplo', nome: 'Luis Teste', papel: 'colaborador', acessos: ['clientes', 'juridico', 'config_gestao'] },
   ana: { id: 'u-ana', email: 'ana@lab.exemplo', nome: 'Ana Teste', papel: 'admin', acessos: [] },
+  /* 23/12 (0162): ocupa a Controladoria (o banco responde em sou_controladoria) e NÃO tem o acesso "Gestão de horas" marcado */
+  ctl: { id: 'u-ctl', email: 'ctl@lab.exemplo', nome: 'Carla Teste', papel: 'colaborador', acessos: ['clientes', 'juridico'], cargo: true },
 };
 const COLABS = [{ id: 'c-caio', nome: 'Caio Teste', ativo: true, perfil_id: 'u-caio', nucleo: 'juridico' }, { id: 'c-eula', nome: 'Eula Teste', ativo: true, perfil_id: 'u-eula', nucleo: 'controladoria' },
-  { id: 'c-luis', nome: 'Luis Teste', ativo: true, perfil_id: 'u-luis', nucleo: 'juridico' }, { id: 'c-ana', nome: 'Ana Teste', ativo: true, perfil_id: 'u-ana', nucleo: 'socios' }];
+  { id: 'c-luis', nome: 'Luis Teste', ativo: true, perfil_id: 'u-luis', nucleo: 'juridico' }, { id: 'c-ana', nome: 'Ana Teste', ativo: true, perfil_id: 'u-ana', nucleo: 'socios' }, { id: 'c-ctl', nome: 'Carla Teste', ativo: true, perfil_id: 'u-ctl', nucleo: 'controladoria' }];
 const ap = (id, colab, nome, x) => ({ id, colaborador_id: colab, colaborador_nome: nome, data: HOJE, inicio: '09:00:00', fim: '10:30:00', horas: 1.5, cobravel: true, tipo_atividade: 'peticao', atividade_nome: 'Petição', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', frente_nome: 'Jurídico', descricao: 'Minuta fictícia', status: 'pendente', valor_hora: 300, valor: 450, obs_gestor: null, tarefa_titulo: null, numero_cnj: null, ...x });
 /* 19/12 (0161): a1 está na fila por ser de tarefa que o próprio Caio abriu e já concluiu; a5 aguarda a conclusão da tarefa (ainda em aberto) e não entra na fila */
 const APONT = [ap('a1', 'c-caio', 'Caio Teste', { tarefa_id: 't1', tarefa_numero: 101, tarefa_titulo: 'Contestação complexa', tarefa_aberta_por: 'Caio Teste', tarefa_status: 'concluida', tarefa_concluida_em: HOJE + 'T12:00:00+00:00' }), ap('a2', 'c-caio', 'Caio Teste', { status: 'aprovado', inicio: '14:00:00', fim: '15:00:00', horas: 1, valor: 300 }), ap('a3', 'c-luis', 'Luis Teste'), ap('a4', 'c-eula', 'Eula Teste', { horas: 2, valor: 600 }),
   ap('a5', 'c-caio', 'Caio Teste', { status: 'aguardando', inicio: '16:00:00', fim: '16:30:00', horas: 0.5, valor: 150, tarefa_id: 't2', tarefa_numero: 102, tarefa_titulo: 'Análise de documentos', tarefa_aberta_por: 'Caio Teste', tarefa_status: 'em_andamento' })];
+/* 23/12 (0162): tarefas concluídas sem nenhuma hora lançada, como ts_sem_horas_listar() devolve para quem gere as horas */
+const SEMH = [
+  { tarefa_id: 't9', numero: 109, titulo: 'Protocolar petição', nucleo: 'juridico', cliente_id: 'c1', cliente_nome: 'Alfa Indústria Ltda', responsavel_id: 'c-luis', responsavel_nome: 'Luis Teste', concluida_em: new Date().toISOString(), concluida_por: 'u-luis', concluida_por_nome: 'Luis Teste', aberta_por_nome: 'Ana Teste', motivo: 'Etapa dispensada: o cliente desistiu do recurso', pedido_em: null },
+  { tarefa_id: 't8', numero: 108, titulo: 'Ligar para o cliente', nucleo: 'juridico', cliente_id: null, cliente_nome: null, responsavel_id: 'c-caio', responsavel_nome: 'Caio Teste', concluida_em: new Date(Date.now() - 864e5).toISOString(), concluida_por: 'u-caio', concluida_por_nome: 'Caio Teste', aberta_por_nome: 'Caio Teste', motivo: null, pedido_em: new Date().toISOString() }];
 const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: 'pj', horas_contratadas_mes: 10, honorario_mensal: 5000 }];
 (async () => {
   const srv = await servir(); const b = await chromium.launch(); let falhas = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FALHA ') + m); if (!c) falhas++; };
@@ -42,6 +48,8 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
       if (p.startsWith('/realtime/')) return rota.abort();
       if (p.startsWith('/storage/')) return json({});
       if (p.startsWith('/rest/v1/rpc/ts_aprovar')) return json(1);
+      if (p.startsWith('/rest/v1/rpc/sou_controladoria')) return json(EU.cargo === true);
+      if (p.startsWith('/rest/v1/rpc/ts_sem_horas_listar')) return (EU.papel === 'admin' || EU.acessos.includes('horas_gestao') || EU.cargo) ? json(EU.semLista ? [] : SEMH) : json({ message: 'Só quem gere as horas vê as tarefas concluídas sem horas.', code: '42501' }, 403);
       if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
       if (p.startsWith('/rest/v1/perfis')) return json(unico ? EU : (u.searchParams.get('id') ? [EU] : Object.values(PERFIS)));
       if (p.startsWith('/rest/v1/v_colaboradores') || p.startsWith('/rest/v1/colaboradores')) return json(unico ? COLABS.find(c => c.perfil_id === EU.id) : COLABS);
@@ -52,7 +60,7 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
         const c = sp.get('colaborador_id'); if (c && c.startsWith('eq.')) l = l.filter(a => a.colaborador_id === c.slice(3));
         const st = sp.get('status'); if (st === 'neq.aprovado') l = l.filter(a => a.status !== 'aprovado'); else if (st && st.startsWith('in.(')) { const vs = st.slice(4, -1).split(','); l = l.filter(a => vs.includes(a.status)); } else if (st && st.startsWith('eq.')) l = l.filter(a => a.status === st.slice(3));
         /* o banco só devolve as próprias horas a quem não gere (política apont_sel) */
-        if (EU.papel !== 'admin' && !EU.acessos.includes('horas_gestao')) l = l.filter(a => a.colaborador_id === COLABS.find(x => x.perfil_id === EU.id).id);
+        if (EU.papel !== 'admin' && !EU.acessos.includes('horas_gestao') && !EU.cargo) l = l.filter(a => a.colaborador_id === COLABS.find(x => x.perfil_id === EU.id).id);
         return json(l); }
       if (p.startsWith('/rest/v1/')) return unico ? json({ message: 'nenhum', code: 'PGRST116' }, 406) : json([]);
       return json({});
@@ -184,6 +192,38 @@ const CLIENTES = [{ id: 'c1', nome: 'Alfa Indústria Ltda', ativo: true, tipo: '
     await ctx.close(); }
 
   // ---------- sócia: nada muda ----------
+  // ---------- cargo Controladoria, sem o acesso "Gestão de horas" marcado (23/12, banco 0162) ----------
+  { const { ctx, pg, erros, req } = await abrir('ctl');
+    const pp = await pg.evaluate(() => ({ ctl: PP.controladoria, horas: PP.podeHorasGestao, acesso: (PP.perfil.acessos || []).includes('horas_gestao') }));
+    ok(!req.some(x => /rpc\/sou_controladoria/.test(x)) && pp.ctl === true && pp.horas === true && pp.acesso === false, 'cargo: quem o banco diz que ocupa a Controladoria gere as horas sem o acesso marcado (a consulta é só leitura) ' + JSON.stringify(pp));
+    await ir(pg, 'horas');
+    const abas = await abasHoras(pg);
+    ok(abas.includes('Relatórios') && abas.includes('Aprovação'), 'cargo: Horas mostra Relatórios e Aprovação (veio ' + abas.join('|') + ')');
+    ok(await pg.evaluate(() => { const s = document.querySelector('#view-horas .np-ts-nav select'); return !!s && [...s.options].some(o => /Caio Teste/.test(o.textContent)); }), 'cargo: escolhe de quem são as horas');
+    await abaHoras(pg, 'Aprovação');
+    const apr = await pg.evaluate(() => document.querySelector('#view-horas')?.innerText || '');
+    ok(/Caio Teste/.test(apr) && /Luis Teste/.test(apr) && /Aprovar tarefa e horas|Aprovar/.test(apr), 'cargo: a fila de aprovação lista os lançamentos pendentes de todos, com os botões de aprovar');
+    /* 23/12 (sócia): tarefas concluídas sem horas aparecem abaixo da fila, para pedir as horas ou dar ciência */
+    const sh = await pg.evaluate(() => { const b = document.querySelector('#view-horas [data-np-sem-horas]'); if (!b) return null; const linhas = [...b.querySelectorAll('tbody tr')]; return { n: b.dataset.npSemHoras, titulo: b.querySelector('h3')?.textContent, linhas: linhas.map(tr => ({ t: tr.innerText.replace(/\s+/g, ' ').trim(), b: [...tr.querySelectorAll('.np-btn, button.np-link')].map(x => x.textContent.trim()) })), resumo: document.querySelector('#view-horas .np-resumo')?.innerText.replace(/\s+/g, ' ') || '' }; });
+    ok(sh && sh.n === '2' && /Concluídas sem horas \(2\)/.test(sh.titulo) && sh.linhas.length === 2 && /#109 Protocolar petição/.test(sh.linhas[0].t) && /Motivo: Etapa dispensada: o cliente desistiu do recurso/.test(sh.linhas[0].t) && /Sem motivo informado\./.test(sh.linhas[1].t) && /concluída por Luis Teste · aberta por Ana Teste/.test(sh.linhas[0].t) && sh.linhas[0].b.includes('Pedir as horas') && sh.linhas[0].b.includes('Ciente') && /horas pedidas em/.test(sh.linhas[1].t) && sh.linhas[1].b.includes('Pedir de novo') && /2 concluídas sem horas/.test(sh.resumo),
+      'cargo: abaixo da fila, as tarefas concluídas sem horas, com o motivo de quem concluiu (ou "Sem motivo informado"), quem concluiu, quem abriu, Pedir as horas e Ciente; a que já teve pedido mostra a data e "Pedir de novo" ' + JSON.stringify(sh).slice(0, 700));
+    await pg.evaluate(() => document.querySelector('#view-horas [data-np-sem-horas]')?.scrollIntoView({ block: 'center' })); await pg.screenshot({ path: path.join(OUT, 'horas-concluidas-sem-horas.png') });
+    { const n0 = req.length; await pg.click('#view-horas [data-np-sem-horas] tbody tr:first-child .np-btn:has-text("Pedir as horas")'); await pg.waitForTimeout(700);
+      const w = req.slice(n0).filter(x => /rpc\/ts_sem_horas_marcar/.test(x));
+      ok(w.length === 1 && /"p_tarefa":"t9"/.test(w[0]) && /"p_acao":"pedir"/.test(w[0]), 'cargo: Pedir as horas chama o banco com a tarefa e a ação "pedir" ' + JSON.stringify(w));
+      const n1 = req.length; await pg.click('#view-horas [data-np-sem-horas] tbody tr:nth-child(2) .np-btn:has-text("Ciente")'); await pg.waitForTimeout(700);
+      const w2 = req.slice(n1).filter(x => /rpc\/ts_sem_horas_marcar/.test(x));
+      ok(w2.length === 1 && /"p_tarefa":"t8"/.test(w2[0]) && /"p_acao":"ciente"/.test(w2[0]), 'cargo: Ciente chama o banco com a ação "ciente" ' + JSON.stringify(w2)); }
+    ok(!erros.length, 'cargo: sem erros de página ' + erros.join(' | '));
+    await ctx.close(); }
+  { const { ctx, pg, req } = await abrir('caio');
+    const pp = await pg.evaluate(() => ({ ctl: PP.controladoria, horas: PP.podeHorasGestao, trata: PP.podeTratarPub }));
+    ok(pp.ctl === false && pp.horas === false && pp.trata === false, 'sem o cargo e sem o acesso: não gere horas nem trata publicações ' + JSON.stringify(pp));
+    await ctx.close(); }
+  { const { ctx, pg, req } = await abrir('ana');
+    const pp = await pg.evaluate(() => ({ ctl: PP.controladoria, horas: PP.podeHorasGestao, trata: PP.podeTratarPub }));
+    ok(pp.ctl === false && pp.horas === true && pp.trata === true, 'administradora: gere horas e trata publicações sem depender do cargo ' + JSON.stringify(pp));
+    await ctx.close(); }
   { const { ctx, pg, erros } = await abrir('ana');
     const m = await menu(pg);
     ok(m.horas && m['config-gestao'] && m.equipe, 'sócia: menu completo ' + JSON.stringify(m));
