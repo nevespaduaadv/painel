@@ -155,7 +155,7 @@
   const temIcone = (i) => { const k = i.icone || i.tab; return !!(typeof ICONES === "object" && ICONES && ICONES[k]); };
   const I_GRUPO = { marketing: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>', clientes: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', juridico: '<path d="M12 3v18M3 7h18M5 7l-3 7a4 4 0 0 0 8 0zM19 7l-3 7a4 4 0 0 0 8 0z"/>', financeiro: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>', equipe: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>', ferramentas: '<path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3L16.7 8.3"/>', administrativo: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>' };
   const ws = el("div", { class: "np-ws" }, el("div", { class: "np-mono", "aria-hidden": "true" }, "NP"), el("div", { class: "np-rot" }, el("b", {}, "Neves Pádua"), el("small", {}, "Advocacia")));
-  const buscaBtn = el("button", { class: "np-busca-btn edit-only", type: "button", onclick: () => { const i = $("#buscaGlobal"); if (i) { fecharGaveta(); i.focus(); } } }, ico(LUPA), el("span", {}, "Buscar"), el("kbd", {}, "/"));
+  const buscaBtn = el("button", { class: "np-busca-btn edit-only", type: "button", onclick: () => { const i = $("#buscaGlobal"); if (i) { fecharGaveta(); i.focus(); } } }, ico(LUPA), el("span", {}, "Buscar"), el("kbd", { title: "Ctrl+K ou / abrem a busca de qualquer tela" }, /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘K" : "Ctrl K"));
   // Semântica: <nav> com listas de botões (não é tablist — os grupos expansíveis não são abas); o destino atual leva
   // aria-current="page"; grupo = botão com aria-expanded/aria-controls + lista. Mesmo itemNav() da V2, só os atributos mudam.
   const tree = el("nav", { id: "np-tree", "aria-label": "Módulos" });
@@ -177,6 +177,17 @@
     if (acesso("negociacoes") && window.PP_NEG?.nova) ops.push({ label: "Nova negociação", onclick: () => window.PP_NEG.nova({}) });
     if (acesso("avisos") && PP?.perfil?.papel === "admin" && typeof irPara === "function") ops.push({ label: "Novo aviso", onclick: () => irPara("avisos") });
     return ops;
+  }
+  /* 25/12 (sócia; ideia da análise do Juridiq): criar de qualquer tela. Quando o módulo traz a própria ação em tinta ("Nova tarefa", "+ Novo cliente"),
+     um "▾" ao lado abre as outras criações (compromisso, cliente, negociação...). Sem ação própria, o "+ Novo ▾" de sempre já faz isso. */
+  /* compara pelo que se cria: "Nova tarefa", "+ Novo cliente" e "Aviso" (botão da tela) viram "tarefa", "cliente" e "aviso" */
+  const rotuloAcao = (s) => String(s || "").trim().toLowerCase().replace(/^\+\s*/, "").replace(/^(novo|nova)\s+/, "");
+  function botaoCriarMais(principal) {
+    const atual = rotuloAcao(principal?.textContent);
+    const outras = () => acoesNovoRapido().filter(o => rotuloAcao(o.label) !== atual);
+    if (!outras().length || !window.NPUI?.pop) return null;
+    return el("button", { type: "button", class: "np-acao-mais", title: "Criar outra coisa", "aria-label": "Criar outra coisa", "aria-haspopup": "menu", "aria-expanded": "false",
+      onclick: (e) => { const l = outras(); if (!l.length) return; NPUI.pop(e.currentTarget, l, { role: "menu", label: "Criar", alinhar: "esq", refoco: e.currentTarget }); } }, ico(CHEV, "np-ico np-chev"));
   }
   function preencherAcaoPadrao() {
     if (matchMedia("(max-width:900px)").matches) { acaoSlot.replaceChildren(); return; }
@@ -208,12 +219,16 @@
         else resto.push(i);
       }
       vistaSlot.replaceChildren(...vistas);
-      if (acoes.length) acaoSlot.replaceChildren(...acoes);
+      if (acoes.length) { const mais = botaoCriarMais(acoes[0]); acaoSlot.replaceChildren(...acoes, ...(mais ? [mais] : [])); }
       else preencherAcaoPadrao();
       vistaSlot.dataset.tab = acaoSlot.dataset.tab = tabAtual() || "";
       return resto;
     },
     sincronizarUsuario() { atualizarRodapeUsuario(); },
+    /* para a paleta (Ctrl+K): o que a pessoa pode criar e as telas a que ela chega, com o mesmo clique do menu */
+    criar() { try { return acoesNovoRapido(); } catch (_) { return []; } },
+    destinos() { try { const m = modelo(); const ls = [...m.fixos.map(i => [i, null]), ...m.grupos.flatMap(g => g.itens.map(i => [i, g.label])), ...m.finais.map(i => [i, null])];
+      return ls.filter(([i]) => i && i.label).map(([i, g]) => ({ label: i.label, grupo: g, ir: () => { try { itemNav(i, false).click(); } catch (_) {} } })); } catch (_) { return []; } },
   };
   // busca: a entrada é o "Buscar" da lateral (e o atalho /); o campo da barra vira paleta ao receber foco (CSS)
   const inpBusca = $("#buscaGlobal"); if (inpBusca) { inpBusca.tabIndex = -1; inpBusca.addEventListener("keydown", e => { if (e.key === "Escape") setTimeout(() => inpBusca.blur(), 0); }); }
@@ -533,4 +548,73 @@
   document.addEventListener("click", e => { if (!box.contains(e.target)) limpar(); });
   document.head.append(el("style", {}, `html.np-casca-v3 .busca .res .grp-h{color:var(--muted)} /* V3.1: cabeçalhos dos grupos da busca com contraste ≥ 4,5:1 (V2 mantém a cor de antes) */
 .busca .res .np-busca-est{padding:6px 12px 8px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:2px 4px}.busca .res .np-busca-est .np-busca-carregar{display:inline;width:auto;padding:0 2px;font:inherit;color:var(--info);text-decoration:underline;background:transparent;border:0;cursor:pointer}.busca .res .np-busca-est .np-busca-carregar[disabled]{color:var(--muted);text-decoration:none;cursor:default}`));
+})();
+
+/* ---------- 25/12 (sócia; ideia da análise do Juridiq): Ctrl+K e comandos na busca ----------
+   - Ctrl+K (⌘K no Mac) abre a busca de qualquer tela, inclusive com o cursor em um campo ("/" continua valendo fora de campos).
+   - A busca passa a entender comandos: "tarefa" oferece "Nova tarefa" (grupo Criar) e "Tarefas e prazos" (grupo Ir para).
+     Só entram as criações e telas que a pessoa já tem (NPCasca.criar / NPCasca.destinos: as mesmas do menu, com o mesmo clique).
+   - Aberta sem texto, mostra o que dá para criar. Sem texto, Enter não escolhe nada sozinho (evita abrir formulário por engano).
+   Os resultados de sempre (clientes, contratos, processos, negociações, acompanhamento) continuam iguais, abaixo dos comandos.
+   O teclado da lista (↑ ↓ Enter) passa a ser um só para todos os grupos. Vale só na casca nova. */
+(() => {
+  const inp = document.querySelector("#buscaGlobal"), box = document.querySelector("#busca"); if (!inp || !box) return;
+  const html = document.documentElement; const ativa = () => html.classList.contains("np-casca-v3") && !!window.NPCasca?.criar;
+  const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let meu = null, caixa = null;
+  /* formulário ou confirmação em aberto: nada de comandos nem de Ctrl+K, para não trocar um formulário preenchido por outro */
+  const janelaAberta = () => !!document.querySelector('.np-form[role="dialog"], #modalHost > *, .np-alert-bg, dialog[open]');
+  const limpar = () => { if (meu) { meu.remove(); meu = null; } if (caixa) { caixa.remove(); caixa = null; } };
+  const executar = fn => { limpar(); const r = box.querySelector(".res"); if (r) r.remove(); inp.value = ""; inp.blur(); setTimeout(() => { try { fn(); } catch (e) { console.warn("comando", e); } }, 0); };
+  /* casa pelo começo de alguma palavra do rótulo ("tar" → "Nova tarefa"; "mark" → "Marketing"), ou pelo rótulo inteiro */
+  const casa = (rotulo, q) => { const r = norm(rotulo); return r.startsWith(q) || r.split(/[^a-z0-9]+/).some(w => w.startsWith(q)); };
+  const op = (titulo, sub, fn) => el("button", { role: "option", type: "button", class: "np-cmd-op", onclick: () => executar(fn) }, titulo, sub ? el("small", {}, sub) : null);
+  const montar = () => {
+    limpar(); if (!ativa() || document.activeElement !== inp || janelaAberta()) return;
+    const q = norm(inp.value.trim()); const vazio = !q;
+    if (!vazio && q.length < 2) return;
+    let criar = NPCasca.criar(), ir = vazio ? [] : NPCasca.destinos().filter(d => casa(d.label, q)).slice(0, 5);
+    if (!vazio) { const generico = /^(criar|cria|novo|nova|\+)/.test(q); criar = criar.filter(c => generico || casa(c.label, q)); }
+    if (!criar.length && !ir.length) return;
+    meu = el("div", { class: "np-cmd" });
+    if (criar.length) { meu.append(el("div", { class: "grp-h" }, "Criar")); criar.forEach(c => meu.append(op(c.label, null, c.onclick))); }
+    if (ir.length) { meu.append(el("div", { class: "grp-h" }, "Ir para")); ir.forEach(d => meu.append(op(d.label, d.grupo, d.ir))); }
+    if (vazio) meu.append(el("div", { class: "np-cmd-dica" }, "Digite para buscar cliente, CNPJ, processo, negociação ou uma tela do sistema."));
+    let res = box.querySelector(".res");
+    if (!res) { caixa = res = el("div", { class: "res np-cmd-res", role: "listbox" }); box.append(res); }
+    res.prepend(meu);
+  };
+  inp.addEventListener("input", montar); inp.addEventListener("focus", montar);
+  /* teclado único da lista: vale para os comandos e para os grupos do núcleo e da casca (os dois deixam de tratar ↑ ↓ Enter aqui) */
+  inp.addEventListener("keydown", e => {
+    if (!ativa()) return;
+    if (e.key === "Escape") { limpar(); return; }
+    if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    const ops = [...box.querySelectorAll(".res [role=option]")]; if (!ops.length) return;
+    let i = ops.findIndex(o => o.getAttribute("aria-selected") === "true");
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.key === "Enter") { const alvo = ops[i] || (inp.value.trim() ? ops[0] : null); if (alvo) alvo.click(); return; }
+    i = e.key === "ArrowDown" ? (i + 1) % ops.length : (i - 1 + ops.length) % ops.length;
+    ops.forEach((o, k) => o.setAttribute("aria-selected", String(k === i))); ops[i].scrollIntoView({ block: "nearest" });
+  }, true);
+  inp.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== inp && !box.contains(document.activeElement)) limpar(); }, 150));
+  document.addEventListener("click", e => { if (!box.contains(e.target)) limpar(); });
+  /* Ctrl+K / ⌘K: de qualquer lugar, inclusive de dentro de um campo. Com a busca já em foco, fecha. */
+  document.addEventListener("keydown", e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || String(e.key).toLowerCase() !== "k") return;
+    if (!ativa() || document.body.classList.contains("ro") || janelaAberta()) return;
+    e.preventDefault();
+    if (document.activeElement === inp) { inp.blur(); return; }
+    try { document.querySelector("#app")?.classList.remove("sb-aberta", "np-expandida"); } catch (_) {}
+    inp.focus(); inp.select();
+  });
+  document.head.append(el("style", {}, `.busca .res .np-cmd-dica{padding:8px 12px 10px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)}
+html.np-casca-v3 #np-acao{gap:6px}
+html.np-casca-v3 #np-acao .np-acao-mais{flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;border-radius:var(--np-r);border:1px solid var(--np-line-2);background:var(--np-surface);color:var(--np-text-2);cursor:pointer;padding:0}
+html.np-casca-v3 #np-acao .np-acao-mais:hover,html.np-casca-v3 #np-acao .np-acao-mais[aria-expanded="true"]{background:var(--np-surface-2);border-color:var(--np-ctrl);color:var(--np-text)}
+html.np-casca-v3 #np-acao .np-acao-mais:focus-visible{outline:none;box-shadow:var(--np-focus)}
+html.np-casca-v3 #np-acao .np-acao-mais .np-chev{width:14px;height:14px}
+html.np-casca-v3 #np-acao:has(.np-acao-mais) .np-btn{width:auto;flex:1 1 auto;min-width:0}
+html.np-casca-v3 .np-rail #np-acao .np-acao-mais{display:none}
+@media (pointer:coarse),(hover:none){html.np-casca-v3 #np-acao .np-acao-mais{flex-basis:44px;width:44px;height:44px}}`));
 })();

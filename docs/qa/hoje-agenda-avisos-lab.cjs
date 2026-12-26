@@ -471,7 +471,7 @@ async function wikiPrints(b, pasta) {
   { AVISOS.forEach(a => { a.lida = a.id === 'a3'; });
     const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#avisos' });
     await pg.waitForFunction(() => document.querySelectorAll('#view-avisos li.np-it[data-id]').length >= 2, null, { timeout: 10000 }).catch(() => {});
-    const r = await pg.evaluate(() => ({ v3: document.querySelector('#view-avisos').classList.contains('np-v3'), cards: document.querySelectorAll('#view-avisos .card.av').length, resumo: document.querySelector('#view-avisos .np-resumo')?.textContent.replace(/\s+/g, ' ').trim(), chips: [...document.querySelectorAll('#view-avisos .np-chipf')].map(c => c.textContent.replace(/\d+$/, '').trim() + ':' + c.getAttribute('aria-pressed')), itens: [...document.querySelectorAll('#view-avisos li.np-it[data-id]')].map(l => l.dataset.id + ':' + (l.className.includes('r-att') ? 'att' : '-')), dir: [...document.querySelectorAll('#view-avisos .np-tb-dir button, #np-acao button, #np-barra-vista button')].map(b => b.textContent.trim()) }));
+    const r = await pg.evaluate(() => ({ v3: document.querySelector('#view-avisos').classList.contains('np-v3'), cards: document.querySelectorAll('#view-avisos .card.av').length, resumo: document.querySelector('#view-avisos .np-resumo')?.textContent.replace(/\s+/g, ' ').trim(), chips: [...document.querySelectorAll('#view-avisos .np-chipf')].map(c => c.textContent.replace(/\d+$/, '').trim() + ':' + c.getAttribute('aria-pressed')), itens: [...document.querySelectorAll('#view-avisos li.np-it[data-id]')].map(l => l.dataset.id + ':' + (l.className.includes('r-att') ? 'att' : '-')), dir: [...document.querySelectorAll('#view-avisos .np-tb-dir button, #np-acao button:not(.np-acao-mais), #np-barra-vista button')].map(b => b.textContent.trim()), mais: !!document.querySelector('#np-acao .np-acao-mais') }));
     if (r.v3 && !r.cards && /2 não lidos/.test(r.resumo) && /1 fixado/.test(r.resumo) && /3 publicados/.test(r.resumo)) ok(`Avisos em V3.1: resumo "${r.resumo}", sem cartões V2`); else falha('avisos estrutura: ' + JSON.stringify(r));
     if (r.chips.join() === 'Não lidos:true,Fixados:false,Todos:false' && r.itens.join() === 'a1:att,a2:att' && [...r.dir].sort().join() === 'Aviso,Discord') ok('filtro "Não lidos" ativo: a1 (fixado, primeiro) e a2 com régua de atenção; ações Discord e Aviso (admin)'); else falha('avisos chips/itens: ' + JSON.stringify([r.chips, r.itens, r.dir]));
     await pg.click('#view-avisos li[data-id="a1"] .np-it-abrir'); await esperaPainel(pg);
@@ -597,6 +597,16 @@ async function wikiPrints(b, pasta) {
     const f1 = await pg.evaluate(() => document.activeElement?.closest('.np-painel') ? 'painel' : document.activeElement?.className);
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(500); const f2 = await pg.evaluate(() => document.activeElement?.closest('li.np-it')?.dataset.id);
     if (f1 === 'painel' && f2 === 'evento:e1') ok('Enter abre o painel com foco dentro; Esc fecha e devolve o foco à linha de origem'); else falha('foco: ' + JSON.stringify([f1, f2]));
+    await ctx.close(); }
+  // ---------- 25/12: Agenda vazia oferece o primeiro passo ----------
+  rel.push('Agenda: período sem nada oferece "Novo compromisso"');
+  { const { ctx, pg, erros } = await contexto(b, { casca: 'v3', hash: '#agenda', extraLS: { 'pp-agenda-modo': 'semana', 'pp-agenda-quem': 'minha' } }); await pg.waitForTimeout(900);
+    await pg.evaluate(() => [...document.querySelectorAll('#np-barra-vista .np-seg button, #view-agenda .np-seg button')].find(b => b.textContent.trim() === 'Lista')?.click()); await pg.waitForTimeout(500);
+    let v0 = null; for (let i = 0; i < 40 && !v0; i++) { await pg.click('#view-agenda .np-nav-per button[aria-label="Próximo"], #view-agenda .np-nav-per button[title="Próximo"]'); await pg.waitForTimeout(120);
+      v0 = await pg.evaluate(() => { const v = document.querySelector('#view-agenda .np-vazio'); return v ? { h: v.querySelector('h3').textContent, a: v.querySelector('button.lnk')?.textContent || null } : null; }); }
+    if (v0 && v0.h === 'Nada neste período' && v0.a === 'Novo compromisso') ok('semana sem compromissos (em lista): "Nada neste período" com o link "Novo compromisso"'); else falha('agenda vazia: ' + JSON.stringify(v0));
+    if (v0 && v0.a) { await pg.click('#view-agenda .np-vazio button.lnk'); await pg.waitForTimeout(600);
+      const m = await pg.evaluate(() => !!document.querySelector('#modalHost .modal, #modalHost [role="dialog"], [role="dialog"] #ag-tit, #ag-tit')); if (m && !erros.length) ok('o link abre o formulário de compromisso'); else falha('agenda vazia → compromisso: ' + JSON.stringify({ m, erros })); }
     await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + '\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.') + '\n'; fs.writeFileSync(path.join(OUT, 'relatorio-hoje-agenda-avisos-lab.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);

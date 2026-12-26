@@ -275,6 +275,15 @@ const rel = []; let falhas = 0; const ok = (m) => rel.push('  ok    ' + m); cons
     const fx = await c3.pg.evaluate(() => ({ sec: [...document.querySelectorAll('#view-clientes section h2')].map(h => h.textContent), cards: document.querySelectorAll('#view-clientes .neg-card').length }));
     if (fx.sec.includes('Negociações') && fx.sec.includes('Monitoramento processual') && fx.cards === 4) ok(`ficha do cliente com a chave: aba Negociações da V2 intacta (${fx.cards} cards do cliente)`); else falha('ficha: ' + JSON.stringify(fx));
     await c3.ctx.close(); }
+  // ---------- 25/12: tela vazia que explica o módulo e oferece o primeiro passo ----------
+  rel.push('tela vazia: sem nenhuma negociação, diz para que serve e oferece registrar a primeira');
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3' }); await pg.waitForTimeout(600);
+    await pg.evaluate(() => { const L = window.PP_NEG.lista(); L.length = 0; render(); }); await pg.waitForTimeout(500);
+    const v0 = await pg.evaluate(() => { const v = document.querySelector('#view-negociacoes .np-vazio'); return v ? { h: v.querySelector('h3').textContent, p: v.querySelector('p').textContent, a: v.querySelector('button.lnk')?.textContent } : null; });
+    if (v0 && v0.h === 'Nenhuma negociação registrada' && /propostas feitas aos bancos/.test(v0.p) && v0.a === 'Registrar a primeira negociação') ok('sem negociações: "Nenhuma negociação registrada", o que a tela é e "Registrar a primeira negociação"'); else falha('vazio negociações: ' + JSON.stringify(v0));
+    if (v0) { await pg.click('#view-negociacoes .np-vazio button.lnk'); await pg.waitForTimeout(600);
+      const m = await pg.evaluate(() => document.querySelector('#modalHost .modal h2, #modalHost [role="dialog"] h2, #modalHost h2, [role="dialog"] h2')?.textContent || ''); if (/Nova negociação/.test(m) && !erros.length) ok('o link abre o formulário "Nova negociação"'); else falha('vazio → nova negociação: ' + JSON.stringify({ m, erros })); }
+    await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + '\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.') + '\n'; fs.writeFileSync(path.join(OUT, 'relatorio-negociacoes-lab.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

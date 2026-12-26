@@ -211,9 +211,12 @@ const podeJur=()=>PP.perfil?.papel==="admin"||(PP.perfil?.acessos||[]).includes(
 const podeTratar=()=>!!PP.podeTratarPub;
 const NOTA_SO_LEITURA="Somente leitura: o tratamento das publicações cabe à Controladoria.";
 const soLeitura=()=>{if(podeTratar())return false;toast("O tratamento das publicações cabe à Controladoria.");return true};
-const limparPub=()=>{Object.assign(U.f,{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,origem:""});U.q="";U.fCli=""};
+const limparPub=()=>{Object.assign(U.f,{pend:false,semProc:false,naoLidas:false,prazo:false,diverg:false,rep:false,semTarefa:false,origem:""});U.q="";U.fCli=""};
+/* 25/12 (sócia; ideia da análise do Juridiq): publicação já tratada que não gerou nenhuma tarefa. Conta a tarefa ligada à publicação (tarefa_id),
+   as abertas a partir dela (tarefas_atribuidas, da visão) e as registradas em prazo conferido. Serve para a controladoria rever o que foi encerrado sem tarefa. */
+const semTarefa=p=>!!p.providencia&&!p.ignorada&&!p.tarefa_id&&!(+(p.tarefas_atribuidas||0))&&!((U.sync.prazos?.get?.(p.id)||[]).some(z=>z.tarefa_id));
 function filtrarPub(){const f=U.f,ql=U.q.trim().toLowerCase();
-  return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.rep||!!parDe(p))&&(!f.origem||origensDe(p).includes(f.origem))
+  return U.lista.filter(p=>(!U.fCli||p.cliente_id===U.fCli)&&(!f.pend||(!p.providencia&&!p.ignorada))&&(!f.semProc||(p.sem_vinculo&&!p.ignorada))&&(!f.naoLidas||(!p.lida&&!p.ignorada))&&(!f.semTarefa||semTarefa(p))&&(!f.prazo||aConferir(p)>0)&&(!f.diverg||divergDe(p).length>0)&&(!f.rep||!!parDe(p))&&(!f.origem||origensDe(p).includes(f.origem))
     &&(!ql||[p.texto,p.numero_processo,p.orgao,p.cliente_nome,JSON.stringify(p.destinatarios)].join(" ").toLowerCase().includes(ql)))}
 /* 26/11 (sócia): publicação pendente abre direto numa tela só — o conteúdo e as opções de tratamento juntos (era: pop-up de leitura → “Tratar” → segunda tela).
    Ao registrar, a tela fecha, a lista é atualizada e o foco vai para a próxima publicação pendente. Publicação já tratada (ou quem só consulta) segue abrindo o detalhe. */
@@ -286,6 +289,7 @@ function filtrosPub(){
   C({label:"A analisar",n:n(p=>!p.providencia),on:f.pend,grupo:"attr",title:"Ainda sem providência registrada",onclick:()=>{f.pend=!f.pend;render()}});
   C({label:"Sem processo",n:n(p=>p.sem_vinculo),on:f.semProc,grupo:"attr",title:"Publicações de processos que não estão cadastrados",onclick:()=>{f.semProc=!f.semProc;render()}});
   C({label:"Não lidas",n:n(p=>!p.lida),on:f.naoLidas,grupo:"attr",onclick:()=>{f.naoLidas=!f.naoLidas;render()}});
+  C({label:"Sem tarefa",n:n(semTarefa),on:!!f.semTarefa,grupo:"attr",title:"Já tratadas que não geraram nenhuma tarefa",onclick:()=>{f.semTarefa=!f.semTarefa;render()}});
   if(U.sync.instalada){
     C({label:"Prazo a conferir",n:n(p=>aConferir(p)>0),on:f.prazo,grupo:"attr",title:"Prazo sugerido automaticamente, aguardando a conferência do Jurídico",onclick:()=>{f.prazo=!f.prazo;render()}});
     C({label:"Fontes divergentes",n:n(p=>divergDe(p).length>0),on:f.diverg,grupo:"attr",title:"As fontes trazem informações diferentes",onclick:()=>{f.diverg=!f.diverg;render()}});

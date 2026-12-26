@@ -57,18 +57,18 @@ function calcular({base,dias,tipo="uteis",uf=null,comarca=null,baseEhPublicacao=
 function campo({alvo,base,uf=null,comarca=null,dias=15,tipo="uteis",baseEhPublicacao=false,onCalc}){
   const nDias=inp("number",String(dias),{min:1,style:"width:84px"}),sTipo=sel({uteis:"dias úteis (CPC)",corridos:"dias corridos"},tipo),_s1=(sTipo.style.width="auto"),dBase=inp("date",base||"",{style:"width:150px"}),
         sUf=sel({"":"só nacionais","AC":"AC","AL":"AL","AM":"AM","AP":"AP","BA":"BA","CE":"CE","DF":"DF","ES":"ES","GO":"GO","MA":"MA","MG":"MG","MS":"MS","MT":"MT","PA":"PA","PB":"PB","PE":"PE","PI":"PI","PR":"PR","RJ":"RJ","RN":"RN","RO":"RO","RR":"RR","RS":"RS","SC":"SC","SE":"SE","SP":"SP","TO":"TO"},uf||""),_s2=(sUf.style.width="auto"),
-        out=el("div",{class:"help",style:"grid-column:1/-1"},Z.ok?"":"Carregando feriados…");
+        PEDE="Informe a data da publicação ou intimação e o número de dias.",out=el("div",{class:"help",style:"grid-column:1/-1"},Z.ok?(base?"":PEDE):"Carregando feriados…");
   const btn=el("button",{class:"btn sm",type:"button"},"Calcular");
   const recalc=()=>{if(!Z.ok){carregar().then(recalc);return}
     const r=calcular({base:dBase.value,dias:nDias.value,tipo:sTipo.value,uf:sUf.value||null,comarca,baseEhPublicacao});
-    if(!r){out.textContent="Informe a data-base e o número de dias.";return}
+    if(!r){out.textContent=PEDE;return}
     if(alvo){alvo.value=r.fim;alvo.dispatchEvent(new Event("change"))}
     out.replaceChildren(el("b",{},`Vence em ${fmt(pd(r.fim))}`)," — ",`${r.dias} ${r.tipo==="uteis"?"dias úteis":"dias corridos"}, contados de ${fmt(pd(r.inicio))}`,r.notas.length?el("div",{style:"margin-top:2px"},"Considerado: "+r.notas.join("; ")):null,
       el("div",{style:"margin-top:2px;color:var(--faint)"},"Conferir o prazo específico da intimação; a contagem exclui o dia da publicação e inclui o do vencimento (CPC 224)."));
     onCalc?.(r)};
   btn.onclick=recalc;for(const x of [nDias,sTipo,dBase,sUf])x.onchange=recalc;
   const wrap=el("div",{class:"f full"},el("label",{},"Contagem do prazo"),el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap"},nDias,sTipo,el("span",{class:"note"},"a partir de"),dBase,el("span",{class:"note"},"feriados de"),sUf,btn),out);
-  if(Z.ok&&dBase.value)setTimeout(recalc,0);else carregar().then(()=>{if(dBase.value)recalc()});
+  if(Z.ok&&dBase.value)setTimeout(recalc,0);else carregar().then(()=>{if(dBase.value)recalc();else out.textContent=PEDE});
   return wrap;
 }
 window.PP_PRAZOS={calcular,campo,ehUtil,ufDoCnj,pronto:carregar,recarregar:()=>{Z.carregando=null;Z.ok=false;return carregar()}};

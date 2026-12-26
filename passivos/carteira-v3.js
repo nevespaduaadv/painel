@@ -119,7 +119,8 @@
   }
   function lista(regs) {
     const host = el("div", { class: "np-corpo" }); K.fatia = null;
-    if (!(S.clientes || []).length) { host.append(NPUI.vazio({ titulo: "Nenhum cliente cadastrado", texto: S.db ? "Use “+ Novo cliente” para começar." : "Conectando ao banco de dados…" })); return host; }
+    if (!(S.clientes || []).length) { const pode = S.db && !(typeof readOnly === "function" && readOnly()) && typeof openClientForm === "function";
+      host.append(NPUI.vazio({ titulo: "Nenhum cliente cadastrado", texto: S.db ? "Aqui fica a carteira do escritório: cada cliente com contratos, processos e o que está em andamento." : "Conectando ao banco de dados…", acao: pode ? "Cadastrar o primeiro cliente" : null, onAcao: () => openClientForm({}) })); return host; }
     if (!regs.length) { host.append(NPUI.vazio({ titulo: "Nenhum cliente com esses filtros", texto: "Tire um filtro para ver a carteira inteira.", acao: "Limpar filtros", onAcao: () => { K.f = { ...LIMPO }; renderList(); } })); return host; }
     const sinal = K.f.ordem === "za" ? -1 : 1;
     const its = regs.slice().sort((a, b) => sinal * (a.c.nome || "").localeCompare(b.c.nome || "", "pt-BR"));

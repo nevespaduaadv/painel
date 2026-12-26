@@ -11,6 +11,12 @@
 (() => {
 "use strict";
 const ITENS = [
+  { id: "2026-12-25-ctrl-k", data: "2026-12-25", titulo: "Ctrl+K: buscar e criar de qualquer tela",
+    texto: "Ctrl+K abre a busca de qualquer lugar. Ela também entende comandos: digite “tarefa” e escolha “Nova tarefa”, ou o nome de uma tela para ir até ela. Na lateral, a seta ao lado do botão de criar abre as outras criações.", manual: "novidades" },
+  { id: "2026-12-25-calculadora-prazo", data: "2026-12-25", titulo: "Calculadora de prazo ao lado do Prazo fatal",
+    texto: "Na tarefa, “Calcular pela publicação” fica embaixo do campo Prazo fatal. Ela mostra o vencimento e você confirma em “Usar como prazo fatal”.", tela: "tarefas", manual: "nova-tarefa" },
+  { id: "2026-12-25-publicacoes-sem-tarefa", data: "2026-12-25", titulo: "Publicações: filtro “Sem tarefa”", acesso: "publicacoes",
+    texto: "Mostra as publicações já tratadas que não geraram nenhuma tarefa, para conferir se alguma devia ter virado prazo.", tela: "publicacoes", manual: "publicacoes" },
   { id: "2026-12-25-concluir-sem-horas", data: "2026-12-25", titulo: "Concluir tarefa sem horas pede o motivo",
     texto: "Ao concluir uma tarefa que não tem nenhuma hora lançada, o sistema pergunta. Você volta e lança as horas, ou conclui dizendo por que não houve hora. Vale para todo mundo.", tela: "tarefas", manual: "horas" },
   { id: "2026-12-25-horas-controladoria", data: "2026-12-25", titulo: "Horas: aprovação pela controladoria",
