@@ -562,13 +562,15 @@
   const html = document.documentElement; const ativa = () => html.classList.contains("np-casca-v3") && !!window.NPCasca?.criar;
   const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   let meu = null, caixa = null;
+  /* formulário ou confirmação em aberto: nada de comandos nem de Ctrl+K, para não trocar um formulário preenchido por outro */
+  const janelaAberta = () => !!document.querySelector('.np-form[role="dialog"], #modalHost > *, .np-alert-bg, dialog[open]');
   const limpar = () => { if (meu) { meu.remove(); meu = null; } if (caixa) { caixa.remove(); caixa = null; } };
   const executar = fn => { limpar(); const r = box.querySelector(".res"); if (r) r.remove(); inp.value = ""; inp.blur(); setTimeout(() => { try { fn(); } catch (e) { console.warn("comando", e); } }, 0); };
   /* casa pelo começo de alguma palavra do rótulo ("tar" → "Nova tarefa"; "mark" → "Marketing"), ou pelo rótulo inteiro */
   const casa = (rotulo, q) => { const r = norm(rotulo); return r.startsWith(q) || r.split(/[^a-z0-9]+/).some(w => w.startsWith(q)); };
   const op = (titulo, sub, fn) => el("button", { role: "option", type: "button", class: "np-cmd-op", onclick: () => executar(fn) }, titulo, sub ? el("small", {}, sub) : null);
   const montar = () => {
-    limpar(); if (!ativa() || document.activeElement !== inp) return;
+    limpar(); if (!ativa() || document.activeElement !== inp || janelaAberta()) return;
     const q = norm(inp.value.trim()); const vazio = !q;
     if (!vazio && q.length < 2) return;
     let criar = NPCasca.criar(), ir = vazio ? [] : NPCasca.destinos().filter(d => casa(d.label, q)).slice(0, 5);
@@ -600,7 +602,7 @@
   /* Ctrl+K / ⌘K: de qualquer lugar, inclusive de dentro de um campo. Com a busca já em foco, fecha. */
   document.addEventListener("keydown", e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || String(e.key).toLowerCase() !== "k") return;
-    if (!ativa() || document.body.classList.contains("ro")) return;
+    if (!ativa() || document.body.classList.contains("ro") || janelaAberta()) return;
     e.preventDefault();
     if (document.activeElement === inp) { inp.blur(); return; }
     try { document.querySelector("#app")?.classList.remove("sb-aberta", "np-expandida"); } catch (_) {}

@@ -497,6 +497,10 @@ function diffPng(a, b) { let d = 0; for (let i = 0; i < a.data.length; i += 4) i
     await pg.keyboard.press('Enter'); await pg.waitForTimeout(700);
     const m2 = await pg.evaluate(() => ({ modal: !!document.querySelector('#tf-tit'), busca: document.querySelector('#buscaGlobal').value, res: !!document.querySelector('#busca .res') }));
     if (m2.modal && m2.busca === '' && !m2.res) ok('Enter escolhe o primeiro comando: abre o formulário de nova tarefa e fecha a busca'); else falha('Enter em "tarefa": ' + JSON.stringify(m2));
+    // com o formulário aberto, Ctrl+K não faz nada (não troca um formulário preenchido por outro)
+    await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300);
+    const comForm = await pg.evaluate(() => ({ foco: document.activeElement?.id, form: !!document.querySelector('#tf-tit'), cmd: !!document.querySelector('.np-cmd') }));
+    if (comForm.foco !== 'buscaGlobal' && comForm.form && !comForm.cmd) ok('com um formulário aberto, Ctrl+K não abre a busca (o formulário continua como está)'); else falha('Ctrl+K com formulário: ' + JSON.stringify(comForm));
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.evaluate(() => document.querySelector('#modalHost').replaceChildren());
     // Ctrl+K com o cursor dentro de um campo (o "/" não funciona ali); setas e Enter levam à tela
     await pg.evaluate(() => { const i = document.createElement('input'); i.id = 'lab-campo'; document.querySelector('#view-tarefas').prepend(i); i.focus(); }); await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300);
