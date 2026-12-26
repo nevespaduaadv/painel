@@ -151,6 +151,14 @@ html.np-casca-v3 .top .ntf-btn svg{display:block}
 html.np-casca-v3 .top .userbox{gap:8px}
 html.np-casca-v3 .top .np-relogio-t{top:0}
 /* celular: o "@" só ocupa lugar na barra quando há menção não lida (como o relógio, que só aparece rodando); sem isso o título da tela era cortado em 375 px */
+/* 25/12: selos da barra (chat, @, sino, novidades) com 12 px, o mínimo da casca; antes 10,5 px */
+html.np-casca-v3 .top .ntf-badge{font-size:12px;min-width:18px;height:18px;top:-6px;line-height:1}
+/* Novidades no celular: o ícone sai da barra (falta espaço: cortava o título) e a entrada fica na gaveta, embaixo de "Buscar" */
+html.np-casca-v3 .np-nov-gaveta{align-items:center;gap:9px;height:34px;padding:0 10px;margin-top:6px;border-radius:var(--np-r);background:transparent;border:1px solid var(--np-line);color:var(--np-text-2,var(--np-text));font-size:13.5px;width:100%;text-align:left;cursor:pointer}
+html.np-casca-v3 .np-nov-gaveta .np-nov-gav-n{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--np-text);color:var(--np-bg);font-size:12px;font-weight:700;display:grid;place-items:center}
+html.np-casca-v3 .np-nov-gaveta .np-nov-gav-n[hidden]{display:none}
+@media (max-width:600px){html.np-casca-v3 .top .ntf-wrap:has(>[data-np-caixa="novidades"]){display:none}html.np-casca-v3 .np-nov-gaveta{display:flex}}
+@media (pointer:coarse),(hover:none){html.np-casca-v3 .np-nov-gaveta{min-height:44px;height:auto}}
 @media (max-width:600px){html.np-casca-v3 .top .ntf-wrap:has(>[data-np-caixa="mencoes"]){display:none}html.np-casca-v3 .top .ntf-wrap:has(>[data-np-caixa="mencoes"] .ntf-badge:not([hidden])){display:block}}
 html.np-casca-v3 .top .userbox .btn{height:30px;padding:0 10px;border-radius:var(--np-r);border:1px solid var(--np-line-2);background:var(--np-surface);color:var(--np-text);font-size:13px;font-weight:500}
 html.np-casca-v3 .top .userbox .btn:hover{background:var(--np-surface-2)}

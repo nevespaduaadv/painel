@@ -378,11 +378,11 @@
     ordenarBarra();
   }
   /* 09/12 (sócia): os ícones da barra entram em momentos diferentes (chat, relógio, sino, foto) e cada um se punha "em primeiro": a ordem variava e a foto
-     caía no meio. Ordem fixa: chat, relógio, @ (menções, 14/12), sino, foto. Só mexe no DOM quando a ordem está errada. */
+     caía no meio. Ordem fixa: novidades (25/12), chat, relógio, @ (menções, 14/12), sino, foto. Só mexe no DOM quando a ordem está errada. */
   function ordenarBarra() {
     const ub = $("#userbox"); if (!ub) return;
     const w = (q) => ub.querySelector(q)?.closest(".ntf-wrap") || null;
-    const ordem = [w('button[aria-label="Chat da equipe"]'), w("#np-relogio"), w('button[aria-label="Menções"]'), w('button[aria-label="Notificações"]'), $("#np-eu-topo")].filter(Boolean);
+    const ordem = [w('button[aria-label="Novidades"]'), w('button[aria-label="Chat da equipe"]'), w("#np-relogio"), w('button[aria-label="Menções"]'), w('button[aria-label="Notificações"]'), $("#np-eu-topo")].filter(Boolean);
     const atual = [...ub.children].slice(0, ordem.length);
     if (ordem.every((e, i) => atual[i] === e)) return;
     for (let i = ordem.length - 1; i >= 0; i--) ub.insertBefore(ordem[i], ub.firstChild);
