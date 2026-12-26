@@ -484,7 +484,7 @@
     const hojeStr = hoje();
     /* dia: só ele; semana: os sete dias; mês: os dias com lançamento (e hoje, se for deste mês), para a lista não virar trinta linhas vazias */
     const dias = modo() === "dia" ? [s.ini] : modo() === "mes" ? [...new Set([...L.map((a) => a.data), ...(hojeStr >= s.ini && hojeStr <= s.fim ? [hojeStr] : [])])].sort() : [0, 1, 2, 3, 4, 5, 6].map((i) => addD(s.ini, i));
-    if (!dias.length) { v.append(NPUI.vazio({ titulo: "Sem lançamentos neste mês", texto: "As horas entram pelo cronômetro: na tarefa, no compromisso ou no relógio da barra." })); return; }
+    if (!dias.length) { v.append(NPUI.vazio({ titulo: "Sem lançamentos neste mês", texto: "Aqui aparecem as horas trabalhadas, por dia. Elas entram pelo cronômetro: na tarefa, no compromisso ou no relógio da barra.", acao: typeof irPara === "function" ? "Abrir minhas tarefas" : null, onAcao: () => irPara("tarefas") })); return; }
     const tb = el("table", { class: "np-ts-tbl" },
       el("thead", {}, el("tr", {}, el("th", {}, "Dia"), el("th", {}, "Horário"), el("th", {}, "Cliente / processo"), el("th", {}, "Atividade"), el("th", {}, "Descrição"), el("th", { class: "r" }, "Horas"), el("th", {}, "Status"), el("th", { class: "r" }, ""))),
       el("tbody", {}, ...dias.flatMap((d) => {

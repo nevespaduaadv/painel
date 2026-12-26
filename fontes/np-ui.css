@@ -2014,7 +2014,17 @@ html.np-casca-v3 .np-tf-sw .tr::after{content:"";position:absolute;top:2px;left:
 html.np-casca-v3 .np-tf-sw input:checked+.tr{background:var(--np-ink);opacity:1}html.np-casca-v3 .np-tf-sw input:checked+.tr::after{left:16px}
 html.np-casca-v3 .np-tf-sw input:focus-visible+.tr{box-shadow:var(--np-focus)}
 html.np-casca-v3 .np-tf-bt{border-radius:999px!important}html.np-casca-v3 .np-tf-anx{font-size:var(--np-fs-1);color:var(--np-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
-html.np-casca-v3 .np-tf .np-tf-calc{border-top:0!important;padding-top:0!important}
+/* 25/12: calculadora de prazo junto do campo "Prazo fatal" (antes, um <details> em "Mais opções") */
+.np-tf .np-tf-calc-bt{display:inline-block;margin-top:4px;padding:0;border:0;background:transparent;font:inherit;font-size:12.5px;color:var(--np-info,var(--info));text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
+.np-tf .np-tf-calc{border:1px solid var(--np-line,var(--line))!important;border-radius:var(--np-r,8px);padding:10px 12px!important}
+.np-tf .np-tf-calc>.f>div:first-of-type{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html.np-casca-v3 .np-tf .np-tf-calc .np-segs{width:auto;flex:0 0 auto}
+.np-tf .np-tf-calc select,.np-tf .np-tf-calc input{flex:0 0 auto}
+.np-tf .np-tf-calc[hidden]{display:none!important}
+.np-tf .np-tf-calc>.f{margin:0;padding:0;border:0}
+.np-tf .np-tf-calc-usar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.np-tf .np-tf-calc-usar[hidden]{display:none}
+@media (pointer:coarse),(hover:none){.np-tf .np-tf-calc-bt{min-height:44px;display:inline-flex;align-items:center}}
 html.np-casca-v3 .np-vh{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0}
 @media (max-width:600px){html.np-casca-v3 .np-tf-l.c2{grid-template-columns:1fr}html.np-casca-v3 .np-tf-l.c3{grid-template-columns:1fr 1fr}html.np-casca-v3 .np-tf-l.c3>:first-child{grid-column:1/-1}html.np-casca-v3 .np-tf-sw{min-height:44px}}
 @media (prefers-reduced-motion:reduce){html.np-casca-v3 .np-tf-sw .tr,html.np-casca-v3 .np-tf-sw .tr::after{transition:none}}

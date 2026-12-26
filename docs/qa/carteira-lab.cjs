@@ -92,6 +92,12 @@ const ordenado = (a, sinal) => a.every((x, i) => !i || sinal * a[i - 1].localeCo
     if (r.rol <= 1 && r.n === 8 && !erros.length) ok(`375 px ${tema}: 8 clientes, sem rolagem lateral, sem erros`); else falha(`375 ${tema}: ` + JSON.stringify([r, erros]).slice(0, 200));
     await pg.screenshot({ path: path.join(OUT, `carteira-375-${tema}.png`) }); await ctx.close();
   }
+  /* 25/12: carteira sem nenhum cliente diz para que serve e oferece cadastrar o primeiro */
+  { const { ctx, pg, erros } = await abrirCarteira(b, {});
+    await pg.evaluate(() => { S.clientes = []; render(); }); await pg.waitForTimeout(500);
+    const v0 = await pg.evaluate(() => { const v = document.querySelector('#np-carteira .np-vazio, #view-clientes .np-vazio'); return v ? { h: v.querySelector('h3').textContent, p: v.querySelector('p').textContent, a: v.querySelector('button.lnk')?.textContent || null } : null; });
+    if (v0 && v0.h === 'Nenhum cliente cadastrado' && /carteira do escritório/.test(v0.p) && v0.a === 'Cadastrar o primeiro cliente' && !erros.length) ok('carteira vazia: diz para que serve e oferece "Cadastrar o primeiro cliente"'); else falha('carteira vazia: ' + JSON.stringify({ v0, erros }).slice(0, 300));
+    await ctx.close(); }
   await b.close(); srv.close && srv.close();
   const txt = rel.join('\n') + '\n\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

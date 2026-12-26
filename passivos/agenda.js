@@ -338,7 +338,7 @@ function renderAgendaV3(){
     if(!itens.length)itens.push(el("li",{class:"np-it np-it-vazia"},el("span",{class:"np-it-chk np-it-chk-vazio","aria-hidden":"true"}),el("span",{class:"np-it-prazo"}),el("span",{class:"np-it-abrir np-sem"},"Nada marcado."+(readOnly()?"":" Clique em Compromisso para marcar."))));
     fecharLivres();grupos.push(NPUI.grupo({id:"d"+k,titulo:lbl,n:l.length,tom:nac?"crit":null,aberto:A.modo!=="mes"||k>=hoje,itens}))});
   fecharLivres();
-  if(!grupos.some(g=>!g.classList?.contains("np-ag-livres")))corpo.append(NPUI.vazio({titulo:"Nada neste período",texto:(A.semHora?"Nenhum compromisso, prazo ou feriado.":"Nenhum compromisso com horário marcado. Prazos e tarefas sem horário aparecem ao ligar “Prazos e tarefas”.")+(readOnly()?"":" Use Compromisso para marcar.")}));else grupos.forEach(g=>corpo.append(g));
+  if(!grupos.some(g=>!g.classList?.contains("np-ag-livres")))corpo.append(NPUI.vazio({titulo:"Nada neste período",texto:(A.semHora?"Nenhum compromisso, prazo ou feriado.":"Nenhum compromisso com horário marcado. Prazos e tarefas sem horário aparecem ao ligar “Prazos e tarefas”."),acao:readOnly()?null:"Novo compromisso",onAcao:()=>formEvento()}));else grupos.forEach(g=>corpo.append(g));
   corpo.append(NPUI.rodape(`${no.length} ${no.length===1?"item":"itens"} no período${nMar?` · ${nMar} marco${nMar===1?" previsto":"s previstos"} (Acompanhamento PJ)`:""} · ${evs.length} carregados`,legPrazos()));
   obra.append(corpo);v.append(obra);
   G3.painel=NPUI.painel({obra,label:"Compromisso",onClose:()=>{G3.aberta=null}});

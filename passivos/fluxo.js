@@ -442,7 +442,9 @@ function linhaN3(n){
 }
 function listaN3(lista){
   const host=el("div",{class:"np-corpo"});const grupos=NEG_ETAPAS.filter(([k])=>lista.some(n=>n.etapa===k));
-  if(!grupos.length){host.append(NPUI.vazio({titulo:"Nada com esses filtros",texto:"Tire um filtro ou abra uma negociação pela ficha do cliente.",acao:"Limpar filtros",onAcao:()=>{limparN3();render()}}));return host}
+  if(!grupos.length){host.append(NPUI.vazio(!(X.neg||[]).length
+    ?{titulo:"Nenhuma negociação registrada",texto:"Aqui ficam as propostas feitas aos bancos, da primeira oferta ao acordo fechado, agrupadas por etapa.",acao:readOnly()?null:"Registrar a primeira negociação",onAcao:()=>openNegForm(null,{})}
+    :{titulo:"Nada com esses filtros",texto:"Tire um filtro ou abra uma negociação pela ficha do cliente.",acao:"Limpar filtros",onAcao:()=>{limparN3();render()}}));return host}
   const ab=gruposN3();
   for(const [k,l] of grupos){const its=lista.filter(n=>n.etapa===k);const abertoPadrao=k!=="concluido";
     host.append(NPUI.grupo({id:k,titulo:l,n:its.length,tom:"",aberto:ab[k]!=null?ab[k]!==false:abertoPadrao,onToggle:v=>{ab[k]=v;NPUI.pref.set("np-neg-grupos",JSON.stringify(ab))},itens:its.map(linhaN3)}))}

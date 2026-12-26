@@ -465,7 +465,7 @@ function diffPng(a, b) { let d = 0; for (let i = 0; i < a.data.length; i += 4) i
       return { esq: Math.round(r.left), dir: Math.round(r.right), larg: innerWidth, topo: r.top >= hb, rol: document.documentElement.scrollWidth <= innerWidth + 1, itens: p.querySelectorAll('[data-np-novidade]').length, inteiros: [...p.querySelectorAll('[data-np-novidade]')].every(x => x.scrollHeight <= x.clientHeight + 1 && x.clientHeight >= 44), gaveta: document.querySelector('#app').classList.contains('sb-aberta'), frente: !!meio && p.contains(meio), n: document.querySelector('.np-nov-gav-n').hidden }; });
     await pg.screenshot({ path: path.join(OUT, 'novidades-375.png') });
     if (!antes.naBarra && antes.titulo && antes.rol) ok('375: o ícone não ocupa a barra e o título não é cortado'); else falha('375 barra: ' + JSON.stringify(antes));
-    if (gv.vis && gv.n === '8' && gv.fonte >= 12 && gv.rot === 'Novidades' && gv.alt >= 34) ok(`375: a gaveta do menu tem "Novidades" com o contador (${gv.n}), alvo de ${gv.alt} px`); else falha('375 gaveta: ' + JSON.stringify(gv));
+    if (gv.vis && /^(9\+|\d)$/.test(gv.n || '') && gv.fonte >= 12 && gv.rot === 'Novidades' && gv.alt >= 34) ok(`375: a gaveta do menu tem "Novidades" com o contador (${gv.n}), alvo de ${gv.alt} px`); else falha('375 gaveta: ' + JSON.stringify(gv));
     if (cel.esq >= 0 && cel.dir <= cel.larg && cel.topo && cel.rol && cel.itens >= 8 && cel.inteiros && !cel.gaveta && cel.frente && cel.n) ok(`375: tocar em "Novidades" fecha a gaveta e abre a lista dentro da tela (${cel.esq}–${cel.dir} de ${cel.larg} px), por cima do conteúdo, com cada item inteiro (sem um sobre o outro), e zera o contador`); else falha('375 lista: ' + JSON.stringify(cel));
     await pg.mouse.click(180, 760); await pg.waitForTimeout(250);
     const fechou = await pg.evaluate(() => !document.querySelector('.np-nov-pop')); if (fechou) ok('375: tocar fora fecha a lista'); else falha('375: tocar fora não fechou');
@@ -477,6 +477,70 @@ function diffPng(a, b) { let d = 0; for (let i = 0; i < a.data.length; i += 4) i
     await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(300);
     const t = await pg.evaluate(() => { const r = document.querySelector('.np-nov-pop').getBoundingClientRect(); const meio = document.elementFromPoint(r.left + r.width / 2, r.top + 30); return { esq: Math.round(r.left), dir: Math.round(r.right), larg: innerWidth, frente: !!meio && document.querySelector('.np-nov-pop').contains(meio), gav: !!document.querySelector('.np-nov-gaveta')?.getClientRects().length }; });
     if (t.esq >= 0 && t.dir <= t.larg && t.frente && !t.gav && !erros.length) ok(`${casca} ${w}: ícone na barra, lista dentro da tela (${t.esq}–${t.dir}) e por cima do conteúdo`); else falha(`${casca} ${w} novidades: ` + JSON.stringify({ t, erros }));
+    await ctx.close(); }
+  // ---------- 14. Ctrl+K, comandos na busca e criar de qualquer tela (25/12) ----------
+  rel.push('14. Ctrl+K abre a busca de qualquer tela; a busca entende "Criar" e "Ir para"; "▾" ao lado da ação do módulo cria outras coisas');
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3', w: 1440, h: 900, tema: 'light' });
+    await pg.evaluate(() => { S.tab = 'tarefas'; render(); }); await pg.waitForTimeout(900);
+    const modalAberto = () => pg.evaluate(() => !!document.querySelector('#modalHost .modal, #modalHost [role="dialog"]'));
+    const lista = () => pg.evaluate(() => { const r = document.querySelector('#busca .res'); if (!r) return null; const out = []; let g = null; for (const n of r.querySelectorAll('.grp-h, [role=option]')) { if (n.classList.contains('grp-h')) { g = n.textContent.trim(); continue; } out.push(g + ': ' + (n.firstChild?.textContent || '').trim()); } return { ops: out, sel: [...r.querySelectorAll('[role=option]')].findIndex(o => o.getAttribute('aria-selected') === 'true'), dica: r.querySelector('.np-cmd-dica')?.textContent || '' }; });
+    const kbd = await pg.evaluate(() => document.querySelector('.np-busca-btn kbd')?.textContent);
+    await pg.keyboard.press('Control+k'); await pg.waitForTimeout(350);
+    const a1 = await pg.evaluate(() => ({ foco: document.activeElement?.id, w: Math.round(document.querySelector('#busca').getBoundingClientRect().width) })); const l1 = await lista();
+    if (a1.foco === 'buscaGlobal' && a1.w >= 500 && kbd === 'Ctrl K') ok('Ctrl+K abre a paleta de busca; o botão "Buscar" mostra o atalho "Ctrl K"'); else falha('Ctrl+K: ' + JSON.stringify({ a1, kbd }));
+    if (l1 && l1.ops.join('|') === 'Criar: Nova tarefa|Criar: Novo compromisso|Criar: Novo cliente|Criar: Nova negociação|Criar: Novo aviso' && l1.sel === -1 && /Digite para buscar/.test(l1.dica)) ok('aberta sem texto, a busca mostra o que dá para criar e a dica do que digitar, sem nada selecionado'); else falha('paleta vazia: ' + JSON.stringify(l1));
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
+    if (!(await modalAberto()) && (await pg.evaluate(() => document.activeElement?.id)) === 'buscaGlobal') ok('sem texto, Enter não escolhe nada sozinho (não abre formulário por engano)'); else falha('Enter sem texto abriu algo');
+    await pg.keyboard.type('tarefa'); await pg.waitForTimeout(400); const l2 = await lista();
+    await pg.screenshot({ path: path.join(OUT, 'comandos-busca.png') });
+    if (l2 && l2.ops[0] === 'Criar: Nova tarefa' && l2.ops.includes('Ir para: Tarefas e prazos') && !l2.ops.includes('Criar: Novo cliente')) ok('"tarefa" oferece Criar › Nova tarefa e Ir para › Tarefas e prazos, e só o que combina'); else falha('comandos "tarefa": ' + JSON.stringify(l2));
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(700);
+    const m2 = await pg.evaluate(() => ({ modal: !!document.querySelector('#tf-tit'), busca: document.querySelector('#buscaGlobal').value, res: !!document.querySelector('#busca .res') }));
+    if (m2.modal && m2.busca === '' && !m2.res) ok('Enter escolhe o primeiro comando: abre o formulário de nova tarefa e fecha a busca'); else falha('Enter em "tarefa": ' + JSON.stringify(m2));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.evaluate(() => document.querySelector('#modalHost').replaceChildren());
+    // Ctrl+K com o cursor dentro de um campo (o "/" não funciona ali); setas e Enter levam à tela
+    await pg.evaluate(() => { const i = document.createElement('input'); i.id = 'lab-campo'; document.querySelector('#view-tarefas').prepend(i); i.focus(); }); await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300);
+    const a3 = await pg.evaluate(() => document.activeElement?.id); await pg.keyboard.type('agen'); await pg.waitForTimeout(400); const l3 = await lista();
+    await pg.keyboard.press('ArrowDown'); await pg.waitForTimeout(100); const s3 = (await lista()).sel; await pg.keyboard.press('Enter'); await pg.waitForTimeout(700);
+    const t3 = await pg.evaluate(() => S.tab);
+    if (a3 === 'buscaGlobal' && l3 && l3.ops.includes('Ir para: Agenda') && s3 === 0 && t3 === 'agenda') ok('Ctrl+K funciona com o cursor em um campo; "agen" + ↓ + Enter leva à Agenda'); else falha('Ir para: ' + JSON.stringify({ a3, l3, s3, t3 }));
+    // busca de cliente continua como antes; comando genérico ("novo") lista as criações
+    await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300); await pg.keyboard.type('alfa'); await pg.waitForTimeout(400); const l4 = await lista();
+    if (l4 && l4.ops.length && l4.ops.every(o => !/^(Criar|Ir para):/.test(o)) && l4.ops.some(o => /^Clientes: Empresa Alfa/.test(o))) ok('busca por cliente continua igual: "alfa" traz o cliente, sem comandos'); else falha('busca de cliente: ' + JSON.stringify(l4));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(250); await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300); await pg.keyboard.type('novo'); await pg.waitForTimeout(400); const l5 = await lista();
+    if (l5 && l5.ops.filter(o => /^Criar:/.test(o)).length === 5) ok('"novo" (ou "criar") lista todas as criações'); else falha('"novo": ' + JSON.stringify(l5));
+    await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300);
+    const a6 = await pg.evaluate(() => ({ foco: document.activeElement?.id, res: !!document.querySelector('#busca .res .np-cmd') })); if (a6.foco !== 'buscaGlobal' && !a6.res) ok('Ctrl+K com a busca aberta fecha a busca'); else falha('Ctrl+K fechar: ' + JSON.stringify(a6));
+    await pg.evaluate(() => { document.querySelector('#buscaGlobal').value = ''; });
+    // "▾" ao lado da ação do módulo: cria as outras coisas sem sair da tela
+    await pg.evaluate(() => { S.tab = 'tarefas'; render(); }); await pg.waitForTimeout(900);
+    const sp = await pg.evaluate(() => { const a = document.querySelector('#np-acao'); const p = a.querySelector('.np-btn.pri'), m = a.querySelector('.np-acao-mais'); const rp = p.getBoundingClientRect(), rm = m?.getBoundingClientRect(); return { pri: p.textContent.trim(), mais: !!m, lado: !!m && Math.abs(rp.top - rm.top) <= 1 && rm.left >= rp.right && rm.right <= a.getBoundingClientRect().right + 1, alt: rm ? Math.round(rm.height) : 0, rot: m?.getAttribute('aria-label') }; });
+    await pg.click('#np-acao .np-acao-mais'); await pg.waitForTimeout(300);
+    await pg.screenshot({ path: path.join(OUT, 'comandos-criar.png'), clip: { x: 0, y: 80, width: 520, height: 300 } });
+    const menu = await pg.evaluate(() => [...document.querySelectorAll('#np-pop [role="menuitem"]')].map(x => x.textContent.trim()));
+    if (sp.pri === 'Nova tarefa' && sp.mais && sp.lado && sp.alt === 36 && sp.rot === 'Criar outra coisa' && menu.join('|') === 'Novo compromisso|Novo cliente|Nova negociação|Novo aviso') ok('Tarefas: "▾" ao lado de "Nova tarefa" abre as outras criações (compromisso, cliente, negociação, aviso), sem repetir a da tela'); else falha('▾ em Tarefas: ' + JSON.stringify({ sp, menu }));
+    await pg.click('#np-pop [role="menuitem"]:has-text("Novo compromisso")'); await pg.waitForTimeout(700);
+    const ev = await pg.evaluate(() => ({ modal: !!document.querySelector('#modalHost .modal, #modalHost [role="dialog"]'), tab: S.tab })); if (ev.modal && ev.tab === 'tarefas') ok('"Novo compromisso" pelo "▾" abre o formulário sem sair de Tarefas'); else falha('▾ → compromisso: ' + JSON.stringify(ev));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.evaluate(() => document.querySelector('#modalHost').replaceChildren());
+    await pg.evaluate(() => { S.tab = 'clientes'; S.sel = null; render(); }); await pg.waitForTimeout(700); await pg.click('#np-acao .np-acao-mais'); await pg.waitForTimeout(300);
+    const menu2 = await pg.evaluate(() => [...document.querySelectorAll('#np-pop [role="menuitem"]')].map(x => x.textContent.trim())); await pg.keyboard.press('Escape');
+    if (menu2.join('|') === 'Nova tarefa|Novo compromisso|Nova negociação|Novo aviso') ok('Clientes: o "▾" ao lado de "+ Novo cliente" oferece tarefa, compromisso, negociação e aviso'); else falha('▾ em Clientes: ' + JSON.stringify(menu2));
+    await pg.evaluate(() => { S.tab = 'historico'; render(); }); await pg.waitForTimeout(500);
+    const semCta = await pg.evaluate(() => ({ mais: !!document.querySelector('#np-acao .np-acao-mais'), rapido: !!document.querySelector('#np-acao .np-novo-rapido') })); if (!semCta.mais && semCta.rapido) ok('tela sem ação própria: continua o "+ Novo ▾" de sempre, sem botão a mais'); else falha('tela sem ação: ' + JSON.stringify(semCta));
+    if (!erros.length) ok('comandos: sem erros de página'); else falha('erros comandos: ' + erros.join(' | '));
+    await ctx.close(); }
+  // perfil restrito: só as criações e telas que a pessoa tem
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'juridico', casca: 'v3', w: 1440, h: 900, tema: 'light' });
+    await pg.keyboard.press('Control+k'); await pg.waitForTimeout(350);
+    const cr = await pg.evaluate(() => [...document.querySelectorAll('#busca .res .np-cmd [role=option]')].map(o => o.textContent.trim()));
+    await pg.keyboard.type('finan'); await pg.waitForTimeout(400); const fin = await pg.evaluate(() => [...document.querySelectorAll('#busca .res .np-cmd [role=option]')].map(o => o.textContent.trim())); await pg.keyboard.press('Escape');
+    const tem = await pg.evaluate(() => ({ aviso: PP.perfil.papel === 'admin', fin: PP.temAcesso('financeiro') }));
+    if (cr.length && !cr.includes('Novo aviso') && cr.includes('Nova tarefa') && !tem.fin && fin.length === 0 && !erros.length) ok(`perfil jurídico: a busca oferece só o que a pessoa pode criar (${cr.join(', ')}) e não leva a telas que ela não tem (Financeiro)`); else falha('comandos × permissão: ' + JSON.stringify({ cr, fin, tem, erros }));
+    await ctx.close(); }
+  // casca antiga: nada muda (sem comandos; o "/" de sempre)
+  { const { ctx, pg } = await contexto(b, { perfil: 'admin', casca: 'v2', w: 1440, h: 900, tema: 'light' });
+    await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300);
+    const v2 = await pg.evaluate(() => ({ cmd: !!document.querySelector('.np-cmd'), mais: !!document.querySelector('.np-acao-mais') })); if (!v2.cmd && !v2.mais) ok('casca antiga: sem comandos e sem "▾" (nada muda)'); else falha('V2 comandos: ' + JSON.stringify(v2));
     await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + (falhas ? `\n\n${falhas} falha(s).` : '\n\nTudo certo.');

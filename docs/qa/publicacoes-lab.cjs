@@ -138,6 +138,13 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
     if (e.l105 && /Lucas/.test(e.l105.quem || '') && e.l105.marcas[0] === 'DJEN|np-orig,o-djen' && !e.l105.marcas.some(m => /Portal|CPF/.test(m))) ok('105: tarefa atribuída aparece com o responsável; origem em verde (DJEN), a primeira marca da linha (04/12)'); else falha('105: ' + JSON.stringify(e.l105));
     if (!e.chips.some(c => /Prazo a conferir|Fontes divergentes/.test(c)) && e.chips.some(c => /^A analisar\s*3$/.test(c)) && e.chips.some(c => /^Sem processo\s*1$/.test(c)) && !e.v2 && !e.pilulas) ok('filtros com contagem; sem filtros do Sync; nada da tela V2 (cartões, tabela, pílulas)'); else falha('chips: ' + JSON.stringify([e.chips, e.v2, e.pilulas]));
     if (/Diário de Justiça · última busca/.test(e.fontes) && /Captura nos tribunais · não instalada neste ambiente/.test(e.fontes)) ok(`fontes: "${e.fontes}"`); else falha('fontes: ' + e.fontes);
+    /* 25/12: filtro "Sem tarefa" — já tratadas que não geraram nenhuma tarefa (na fixture: só a 103, tratada e sem tarefa) */
+    { const chip = e.chips.find(c => /^Sem tarefa/.test(c)); const antesIds = e.ids.length;
+      await pg.click(V + ' .np-chipf:has-text("Sem tarefa")'); await pg.waitForTimeout(400);
+      const st = await pg.evaluate((V) => ({ ids: [...document.querySelectorAll(V + ' li.np-it')].map(li => li.getAttribute('data-id')), on: document.querySelector(V + ' .np-chipf[aria-pressed="true"], ' + V + ' .np-chipf.on')?.textContent || '', titulo: [...document.querySelectorAll(V + ' .np-chipf')].find(c => /^Sem tarefa/.test(c.textContent))?.title }), V);
+      await pg.click(V + ' .np-chipf:has-text("Sem tarefa")'); await pg.waitForTimeout(400);
+      const volta = await pg.evaluate((V) => document.querySelectorAll(V + ' li.np-it').length, V);
+      if (/^Sem tarefa\s*1$/.test(chip || '') && st.ids.join() === '103' && /Sem tarefa/.test(st.on) && /não geraram nenhuma tarefa/.test(st.titulo || '') && volta === antesIds) ok('filtro "Sem tarefa" (1): mostra só a publicação tratada que não gerou tarefa (103); a que tem tarefa (105), as não tratadas e a ignorada ficam de fora; desligar volta à lista'); else falha('Sem tarefa: ' + JSON.stringify({ chip, st, volta, antesIds })); }
     await pg.click(V + ' .np-pub-fontes .np-link'); await pg.waitForTimeout(300);
     const integ = await pg.evaluate(() => [...document.querySelectorAll('#np-pop .np-pub-integ-ac .np-btn')].map(x => x.textContent + ':' + x.disabled));
     if (JSON.stringify(integ) === JSON.stringify(['Testar conexão:true', 'Sincronizar agora:true', 'Ligar:true'])) ok('"Ver integração": Testar conexão, Sincronizar agora e Ligar aparecem DESATIVADOS'); else falha('integração: ' + JSON.stringify(integ));

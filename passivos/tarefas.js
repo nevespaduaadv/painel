@@ -69,6 +69,8 @@ async function carregar(){
 }
 function garantir(){if(!T.ok&&!T.carregando)carregar();return T.ok}
 const juntar=linhas=>{const m=new Map(T.tarefas.map(t=>[t.id,t]));for(const l of linhas||[])m.set(l.id,l);T.tarefas=[...m.values()]};
+/* 25/12: os filtros em uso são os de abertura da tela? (para a tela vazia dizer para que serve, em vez de "Nada com esses filtros") */
+const filtroNoPadrao=()=>{try{const a=filtroPadrao(),b=T.f||{};return Object.keys(a).every(k=>(a[k]||"")===(b[k]||""))}catch(_){return false}};
 const filtroPadrao=()=>{const m=meuColab();return {status:"abertas",resp:m?m.id:"",nucleo:"",cliente:"",fatais:false,tickets:"",cadeias:false,q:"",natureza:"",pedidas:false}};
 /* histórico anterior à janela, sob pedido: de uma pessoa (seletor), das sem responsável ou de todos ("") */
 const chaveAntigas=resp=>resp||"*";
@@ -854,13 +856,29 @@ function openTarefaForm(t={}){
   fatalEm.addEventListener("change",()=>{if(fatalEm.value&&!prazo.value)prazo.value=fatalEm.value});
   anexoForm=el("input",{type:"file",multiple:"",id:"tf-anexo",class:"np-vh",tabindex:"-1"});const anexoTxt=el("span",{class:"np-tf-anx"});anexoForm.addEventListener("change",()=>{const n=anexoForm.files.length;anexoTxt.textContent=n?(n===1?anexoForm.files[0].name:n+" arquivos"):""});
   const btAnexo=el("button",{type:"button",class:"btn sm np-tf-bt",title:"Ex.: a petição para o responsável corrigir; o despacho que gerou a tarefa. Fica no histórico da tarefa.",onclick:()=>anexoForm.click()},"+ Anexar arquivo");
-  const calc=window.PP_PRAZOS?(()=>{const d=el("details",{class:"f full np-tf-calc"},el("summary",{},"Calcular prazo a partir de uma publicação ou intimação"));d.addEventListener("toggle",()=>{if(d.open&&!d.dataset.ok){d.dataset.ok="1";const pr=T.processos.find(x=>x.id===pro.value);d.append(window.PP_PRAZOS.campo({alvo:prazo,base:hojeISO(),uf:window.PP_PRAZOS.ufDoCnj(pr?.numero_cnj),dias:15}))}});return d})():null;
+  /* 25/12 (sócia; ideia da análise do Juridiq): a calculadora de prazo saiu de "Mais opções" e fica junto do campo "Prazo fatal". Antes preenchia o prazo
+     ideal sozinha; agora mostra o vencimento e a pessoa confirma com "Usar como prazo fatal" (prazo calculado nunca vira fatal sem alguém conferir).
+     Só aparece quando o fatal pode ser definido por aqui: tarefa nova, tarefa sem fatal, ou quem pode corrigir o fatal. */
+  const podeCalcFatal=!!window.PP_PRAZOS&&!readOnly()&&(!fatalOrig||podeFatalForm);
+  const calcBox=podeCalcFatal?el("div",{class:"f full np-tf-calc",id:"tf-calc",hidden:""}):null;
+  const btCalc=podeCalcFatal?el("button",{type:"button",class:"lnk np-tf-calc-bt","aria-expanded":"false","aria-controls":"tf-calc",onclick:()=>{
+    const abrir=calcBox.hidden;calcBox.hidden=!abrir;btCalc.setAttribute("aria-expanded",String(abrir));
+    if(!abrir||calcBox.dataset.ok)return;calcBox.dataset.ok="1";
+    const pr=T.processos.find(x=>x.id===pro.value);const usar=el("div",{class:"np-tf-calc-usar",hidden:""});
+    calcBox.append(window.PP_PRAZOS.campo({alvo:null,base:"",uf:window.PP_PRAZOS.ufDoCnj(pr?.numero_cnj),dias:15,onCalc:r=>{
+      const bt=el("button",{type:"button",class:"btn sm",id:"tf-calc-usar",onclick:()=>{
+        fatalEm.value=r.fim;for(const ev of ["input","change"])fatalEm.dispatchEvent(new Event(ev,{bubbles:true}));
+        if(prazo.value&&prazo.value>r.fim){prazo.value=r.fim;for(const ev of ["input","change"])prazo.dispatchEvent(new Event(ev,{bubbles:true}))}
+        usar.replaceChildren(el("span",{class:"help"},"Prazo fatal preenchido com "+fmtD(parseD(r.fim))+". O prazo ideal é a meta interna: deixe antes dessa data."));
+        (fMotivoFatal.hidden?prazo:motivoFatal).focus()}},"Usar "+fmtD(parseD(r.fim))+" como prazo fatal");
+      usar.hidden=false;usar.replaceChildren(bt,el("span",{class:"help"},"Confira com a intimação antes de usar."))}}),usar);
+    calcBox.querySelector('input[type="date"]')?.focus()}},"Calcular pela publicação"):null;
   /* 09/12 (sócia): tarefa recorrente. A próxima nasce quando esta é concluída (regra no banco, 0155). Não vale para etapas de cadeia. */
   const recAtual=t.id?T.recor?.[t.id]:null;
   const rec=T.recor&&!t.cadeia_id?sel(REC_OPC,recAtual?.recorrencia||t.recorrencia||""):null,recAte=inp("date",recAtual?.recorrencia_ate||t.recorrencia_ate||"");
   const fRecAte=rec?field("tf-rec-ate","Repetir até (opcional)",recAte,"Vazio = repete até alguém cancelar."):null;
   if(rec){const verRec=()=>{fRecAte.hidden=!rec.value};rec.addEventListener("change",verRec);verRec()}
-  const maisItens=[rec?field("tf-rec","Repetir",rec,"A próxima tarefa nasce quando esta for concluída."):null,fRecAte,field("tf-nuc","Núcleo",nuc,"Vem do responsável; pode trocar."),t.id?null:field("tf-hr","Horas já gastas",hr,"Cria um apontamento de hoje em seu nome."),calc].filter(Boolean);
+  const maisItens=[rec?field("tf-rec","Repetir",rec,"A próxima tarefa nasce quando esta for concluída."):null,fRecAte,field("tf-nuc","Núcleo",nuc,"Vem do responsável; pode trocar."),t.id?null:field("tf-hr","Horas já gastas",hr,"Cria um apontamento de hoje em seu nome.")].filter(Boolean);
   const mais=window.NPUI?.maisCampos?NPUI.maisCampos("Mais opções",maisItens):el("details",{class:"f full"},el("summary",{},"Mais opções"),el("div",{class:"form"},...maisItens));
   const body=el("div",{class:"form np-tf"},
     el("div",{class:"f full"},campoTipoTarefa(titulo)),
@@ -872,7 +890,8 @@ function openTarefaForm(t={}){
     el("div",{class:"np-tf-pe"},btAnexo,anexoTxt,anexoForm),
     mais);
   desc.rows=2;
-  { const lF=body.querySelector("#tf-fatal")?.closest(".np-tf-l");if(lF)lF.after(fMotivoFatal);else body.append(fMotivoFatal) }
+  { const lF=body.querySelector("#tf-fatal")?.closest(".np-tf-l");if(lF)lF.after(fMotivoFatal);else body.append(fMotivoFatal);
+    if(btCalc){const fF=body.querySelector("#tf-fatal")?.closest(".f");(fF||body).append(btCalc);if(lF)lF.after(calcBox);else body.append(calcBox)} }
   // núcleo acompanha o responsável enquanto a pessoa não mexer nele (só na criação)
   if(!t.id){let nucMexido=false;nuc.addEventListener("change",()=>{nucMexido=true});resp.addEventListener("change",()=>{if(nucMexido)return;const c=T.colab.find(x=>x.id===resp.value);if(c?.nucleo&&[...nuc.options].some(o=>o.value===c.nucleo))nuc.value=c.nucleo})}
   /* reagendar exige justificativa (controladoria): o campo aparece quando o prazo de uma tarefa já salva muda */
@@ -1064,7 +1083,8 @@ function listaV3(lista,opts){
   /* feitas há pouco (nesta sessão) continuam visíveis como faixa "feita · Reabrir" mesmo quando o filtro é "abertas" — inclusive quando era a última da lista */
   const agora=Date.now();let recentes=0;for(const [id,r] of V3.recem){if(agora-r.quando>10*60000){V3.recem.delete(id);continue}const t=T.tarefas.find(x=>x.id===id);if(!t||t.status!=="concluida"){V3.recem.delete(id);continue}
     if(!lista.some(x=>x.id===id)){recentes++;const li=el("li",{class:"np-it np-it-feita","data-id":id,role:"status"});NPUI.feito(li,{texto:"feita · "+t.titulo,acao:"Reabrir",onAcao:async()=>{try{await mudarStatus(t,"aberta");V3.recem.delete(id);toast("Tarefa reaberta");T.ok=false;carregar()}catch(e){toast(e.message)}}});host.append(el("ul",{class:"np-lst",role:"list",style:"border-top:0"},li))}}
-  if(!grupos.length){host.append(NPUI.vazio(opts?.busca?{titulo:"Nada encontrado",texto:"Nenhuma tarefa com “"+String(opts.busca).trim()+"” nos filtros em uso. Para achar pelo número, digite só o número.",acao:"Limpar a busca",onAcao:()=>{T.f.q="";render()}}:{titulo:recentes?"Tudo feito por aqui":"Nada com esses filtros",texto:recentes?"Não sobrou nada aberto com esses filtros.":"Tire um filtro ou crie uma tarefa nova.",acao:"Limpar filtros",onAcao:()=>{T.f=filtroPadrao();render()}}));return host}
+  if(!grupos.length){host.append(NPUI.vazio(opts?.busca?{titulo:"Nada encontrado",texto:"Nenhuma tarefa com “"+String(opts.busca).trim()+"” nos filtros em uso. Para achar pelo número, digite só o número.",acao:"Limpar a busca",onAcao:()=>{T.f.q="";render()}}:(!recentes&&filtroNoPadrao())?{titulo:"Nenhuma tarefa aberta para você",texto:"Aqui ficam as suas tarefas e prazos, do mais urgente para o que ainda tem tempo. Quando alguém abrir uma tarefa para você, ela aparece nesta lista.",acao:readOnly()?null:"Nova tarefa",onAcao:()=>openTarefaForm({})}
+    :{titulo:recentes?"Tudo feito por aqui":"Nada com esses filtros",texto:recentes?"Não sobrou nada aberto com esses filtros.":"Tire um filtro ou crie uma tarefa nova.",acao:"Limpar filtros",onAcao:()=>{T.f=filtroPadrao();render()}}));return host}
   const ab=gruposV3();
   for(const [k,l] of grupos){const ts=lista.filter(t=>t.faixa===k).sort((a,b)=>(a.prazo||"9999").localeCompare(b.prazo||"9999")||(fatalDe(a)||"9999").localeCompare(fatalDe(b)||"9999")||a.prioridade-b.prioridade);
     host.append(NPUI.grupo({id:k,titulo:l,n:ts.length,tom:FAIXA_TOM[k]||"",aberto:ab[k]!==false,onToggle:v=>{ab[k]=v;NPUI.pref.set("np-tarefas-grupos",JSON.stringify(ab))},itens:ts.map(t=>linhaV3(t,opts))}))}

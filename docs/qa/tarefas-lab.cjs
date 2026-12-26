@@ -153,6 +153,13 @@ async function wikiPrints(b, pasta) {
   await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-nat', { timeout: 8000 }); await pg.fill('#tf-tit', 'Contestação complexa'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.waitForTimeout(300);
   await pg.evaluate(() => { const em = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }; for (const [id, n] of [['tf-prazo', 6], ['tf-fatal', 11]]) { const e = document.getElementById(id); e.value = em(n); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } document.activeElement?.blur(); document.getElementById('tf-desc')?.focus(); document.activeElement?.blur(); }); await pg.waitForTimeout(500);
   await capturar(pg, pasta, 'nova-tarefa', { recorte: await dialogo(pg, 'tf-tit'), pinos: [campo('tf-tit'), campo('tf-resp'), campo('tf-prazo'), campo('tf-fatal'), campo('tf-hora'), campo('tf-cli-b'), campo('tf-pri'), campo('tf-nat'), campo('tf-desc'), campo('tf-anexo'), texto('Mais opções'), botao('/Criar tarefa/')] });
+  /* 25/12: calculadora de prazo junto do campo "Prazo fatal" e "Mais opções" sem ela */
+  await pg.click('.np-tf-calc-bt'); await pg.waitForTimeout(400);
+  await pg.evaluate(() => { const cx = document.querySelector('#tf-calc'); const d = cx.querySelector('input[type="date"]'), n = cx.querySelector('input[type="number"]'); n.value = '15'; d.value = '2027-03-01'; /* data fixa, fora de recesso e de feriado: a fixture não tem feriados */ d.dispatchEvent(new Event('change', { bubbles: true })); document.activeElement?.blur(); }); await pg.waitForTimeout(600);
+  await capturar(pg, pasta, 'nova-tarefa-calculo', { recorte: await dialogo(pg, 'tf-tit'), pinos: ['.np-tf-calc-bt', new Function("return document.querySelector('#tf-calc input[type=date]')"), new Function("return document.querySelector('#tf-calc input[type=number]')"), new Function("return document.querySelector('#tf-calc .np-segs') || document.querySelector('#tf-calc select')"), new Function("return document.querySelector('#tf-calc .help')"), '#tf-calc-usar'] });
+  await pg.click('.np-tf-calc-bt'); await pg.waitForTimeout(200);
+  await pg.evaluate(() => { const m = [...document.querySelectorAll('#modalHost summary, [role="dialog"] summary, #modalHost button, [role="dialog"] button')].find((x) => x.textContent.trim() === 'Mais opções'); m?.click(); }); await pg.waitForTimeout(500);
+  await capturar(pg, pasta, 'nova-tarefa-mais', { recorte: await dialogo(pg, 'tf-tit'), pinos: [texto('Mais opções'), campo('tf-rec'), campo('tf-nuc'), campo('tf-hr')] });
   await ctx.close(); await bb.close();
 }
 (async () => {
@@ -719,6 +726,68 @@ async function wikiPrints(b, pasta) {
     if (id) { await pg.evaluate((id) => window.PP_TAREFAS.abrir(id), id); await pg.waitForTimeout(900); }
     const v = await pg.evaluate(() => ({ painel: !!document.querySelector('.np-painel:not([hidden]) h2'), hist: !!document.querySelector('.np-tar-hist') }));
     if (id && v.painel && !v.hist && !histCli.length) ok('quem não tem Clientes nem Jurídico: o detalhe da tarefa abre sem o histórico do cliente, e nenhuma consulta é feita'); else falha('perfil sem acesso: ' + JSON.stringify({ id, v, histCli }));
+    await ctx.close(); }
+  // ---------- 25/12 (sócia; ideia do Juridiq): calculadora de prazo junto do campo "Prazo fatal", com confirmação antes de usar a data ----------
+  rel.push('calculadora de prazo no formulário da tarefa: junto do "Prazo fatal", não preenche sozinha, "Usar como prazo fatal" confirma');
+  { const { ctx, pg, erros, escritas } = await contexto(b, { perfil: 'admin', casca: 'v3' });
+    await pg.evaluate(() => window.PP_TAREFAS.nova({})); await pg.waitForSelector('#tf-nat', { timeout: 8000 }); await pg.fill('#tf-tit', 'Contestação complexa'); await pg.dispatchEvent('#tf-tit', 'change'); await pg.evaluate(() => { document.activeElement?.blur(); }); await pg.waitForTimeout(400);
+    const c0 = await pg.evaluate(() => { const bt = document.querySelector('.np-tf-calc-bt'), cx = document.querySelector('#tf-calc'); const fF = document.getElementById('tf-fatal').closest('.f'); const mais = [...document.querySelectorAll('.np-tf details, .np-tf .np-mais')].map(x => x.textContent).join(' ');
+      return { link: bt?.textContent, noCampo: !!bt && fF.contains(bt), exp: bt?.getAttribute('aria-expanded'), fechada: cx?.hidden, emMais: /Calcular prazo/.test(mais), linhaDepois: !!(cx && (document.getElementById('tf-fatal').closest('.np-tf-l').compareDocumentPosition(cx) & Node.DOCUMENT_POSITION_FOLLOWING)) }; });
+    if (c0.link === 'Calcular pela publicação' && c0.noCampo && c0.exp === 'false' && c0.fechada === true && !c0.emMais && c0.linhaDepois) ok('tarefa nova: "Calcular pela publicação" fica embaixo do campo Prazo fatal, fechada, e saiu de "Mais opções"'); else falha('calculadora (posição): ' + JSON.stringify(c0));
+    await pg.click('.np-tf-calc-bt'); await pg.waitForTimeout(500);
+    const c1 = await pg.evaluate(() => { const cx = document.querySelector('#tf-calc'); return { aberta: !cx.hidden, exp: document.querySelector('.np-tf-calc-bt').getAttribute('aria-expanded'), base: cx.querySelector('input[type="date"]').value, foco: document.activeElement === cx.querySelector('input[type="date"]'), fatal: document.getElementById('tf-fatal').value, prazo: document.getElementById('tf-prazo').value, txt: cx.querySelector('.help').textContent, usar: !!document.getElementById('tf-calc-usar') }; });
+    if (c1.aberta && c1.exp === 'true' && c1.base === '' && c1.foco && c1.fatal === '' && c1.prazo === '' && /Informe a data da publicação ou intimação/.test(c1.txt) && !c1.usar) ok('abrir a calculadora não preenche nada: pede a data da publicação, com o foco no campo'); else falha('calculadora (abrir): ' + JSON.stringify(c1));
+    // 02/03/2026 (segunda) + 5 dias úteis: publicada em 03/03, conta de 04/03, vence em 10/03/2026
+    await pg.evaluate(() => { const cx = document.querySelector('#tf-calc'); const d = cx.querySelector('input[type="date"]'), n = cx.querySelector('input[type="number"]'); n.value = '5'; d.value = '2026-03-02'; d.dispatchEvent(new Event('change', { bubbles: true })); }); await pg.waitForTimeout(600);
+    const c2 = await pg.evaluate(() => { const cx = document.querySelector('#tf-calc'); const u = document.getElementById('tf-calc-usar'); return { txt: cx.querySelector('.help').textContent, bt: u?.textContent, fatal: document.getElementById('tf-fatal').value, prazo: document.getElementById('tf-prazo').value, ref: window.PP_PRAZOS.calcular({ base: '2026-03-02', dias: 5, tipo: 'uteis', uf: null })?.fim, aviso: cx.querySelector('.np-tf-calc-usar .help')?.textContent }; });
+    if (c2.ref === '2026-03-10' && /Vence em 10\/03\/2026/.test(c2.txt) && c2.bt === 'Usar 10/03/2026 como prazo fatal' && c2.fatal === '' && c2.prazo === '' && /Confira com a intimação/.test(c2.aviso || '')) ok('calcular mostra o vencimento (10/03/2026) e o botão "Usar 10/03/2026 como prazo fatal", sem mexer nos campos'); else falha('calculadora (calcular): ' + JSON.stringify(c2));
+    await pg.click('#tf-calc-usar'); await pg.waitForTimeout(400);
+    const c3 = await pg.evaluate(() => ({ fatal: document.getElementById('tf-fatal').value, prazo: document.getElementById('tf-prazo').value, msg: document.querySelector('.np-tf-calc-usar').textContent, foco: document.activeElement?.id }));
+    if (c3.fatal === '2026-03-10' && c3.prazo === '2026-03-10' && /Prazo fatal preenchido com 10\/03\/2026/.test(c3.msg) && c3.foco === 'tf-prazo') ok('"Usar como prazo fatal" preenche o fatal; o ideal vazio acompanha (regra que já existia) e o foco vai para ele'); else falha('calculadora (usar): ' + JSON.stringify(c3));
+    // prazo ideal depois do novo fatal é puxado para o fatal; ideal anterior ao fatal não muda
+    await pg.evaluate(() => { const p = document.getElementById('tf-prazo'); p.value = '2026-03-20'; p.dispatchEvent(new Event('change', { bubbles: true })); const cx = document.querySelector('#tf-calc'); const n = cx.querySelector('input[type="number"]'); n.value = '3'; n.dispatchEvent(new Event('change', { bubbles: true })); }); await pg.waitForTimeout(500);
+    const bt2 = await pg.evaluate(() => document.getElementById('tf-calc-usar')?.textContent); await pg.click('#tf-calc-usar'); await pg.waitForTimeout(300);
+    const c4 = await pg.evaluate(() => ({ fatal: document.getElementById('tf-fatal').value, prazo: document.getElementById('tf-prazo').value }));
+    await pg.evaluate(() => { const p = document.getElementById('tf-prazo'); p.value = '2026-03-04'; p.dispatchEvent(new Event('change', { bubbles: true })); const cx = document.querySelector('#tf-calc'); const n = cx.querySelector('input[type="number"]'); n.value = '5'; n.dispatchEvent(new Event('change', { bubbles: true })); }); await pg.waitForTimeout(500); await pg.click('#tf-calc-usar'); await pg.waitForTimeout(300);
+    const c5 = await pg.evaluate(() => ({ fatal: document.getElementById('tf-fatal').value, prazo: document.getElementById('tf-prazo').value }));
+    if (bt2 === 'Usar 06/03/2026 como prazo fatal' && c4.fatal === '2026-03-06' && c4.prazo === '2026-03-06' && c5.fatal === '2026-03-10' && c5.prazo === '2026-03-04') ok('ideal que ficaria depois do fatal é trazido para a data fatal; ideal anterior ao fatal fica como está'); else falha('calculadora (ideal): ' + JSON.stringify({ bt2, c4, c5 }));
+    // fechar e reabrir mantém o que foi calculado; nada foi gravado até aqui
+    await pg.click('.np-tf-calc-bt'); await pg.waitForTimeout(200); const fech = await pg.evaluate(() => document.querySelector('#tf-calc').hidden); await pg.click('.np-tf-calc-bt'); await pg.waitForTimeout(200);
+    const reab = await pg.evaluate(() => ({ aberta: !document.querySelector('#tf-calc').hidden, base: document.querySelector('#tf-calc input[type="date"]').value }));
+    if (fech && reab.aberta && reab.base === '2026-03-02' && !escritas.length) ok('o link fecha e reabre a calculadora sem perder a conta; nada é gravado antes de "Criar tarefa"'); else falha('calculadora (fechar/reabrir): ' + JSON.stringify({ fech, reab, escritas: escritas.length }));
+    await pg.screenshot({ path: path.join(OUT, 'calculadora-prazo.png') });
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.evaluate(() => document.querySelector('#modalHost')?.replaceChildren());
+    // tarefa que já tem fatal, aberta por quem pode corrigir: usar a data calculada pede o motivo da correção
+    const comFatal = await pg.evaluate(() => { const t = window.PP_TAREFAS.lista().find(x => (x.fatal_em || x.prazo_fatal) && (x.status === 'aberta' || x.status === 'em_andamento')); return t ? t.id : null; });
+    if (comFatal) { await pg.evaluate((id) => window.PP_TAREFAS.editar ? window.PP_TAREFAS.editar(id) : window.PP_TAREFAS.nova(window.PP_TAREFAS.lista().find(x => x.id === id)), comFatal); await pg.waitForSelector('#tf-nat', { timeout: 8000 }); await pg.evaluate(() => { document.activeElement?.blur(); }); await pg.waitForTimeout(400);
+      const e0 = await pg.evaluate(() => ({ link: !!document.querySelector('.np-tf-calc-bt'), travado: document.getElementById('tf-fatal').disabled }));
+      if (e0.link && !e0.travado) { await pg.click('.np-tf-calc-bt'); await pg.waitForTimeout(300);
+        await pg.evaluate(() => { const cx = document.querySelector('#tf-calc'); const d = cx.querySelector('input[type="date"]'), n = cx.querySelector('input[type="number"]'); n.value = '5'; d.value = '2026-03-02'; d.dispatchEvent(new Event('change', { bubbles: true })); }); await pg.waitForTimeout(500); await pg.click('#tf-calc-usar'); await pg.waitForTimeout(300);
+        const e1 = await pg.evaluate(() => ({ motivo: !document.getElementById('tf-motivo-fatal').closest('.f').hidden, foco: document.activeElement?.id, fatal: document.getElementById('tf-fatal').value }));
+        if (e1.motivo && e1.foco === 'tf-motivo-fatal' && e1.fatal === '2026-03-10') ok('tarefa que já tem fatal (quem pode corrigir): usar a data calculada abre o motivo da correção, como digitar a data'); else falha('calculadora (corrigir fatal): ' + JSON.stringify(e1)); }
+      else if (!e0.link && e0.travado) ok('tarefa que já tem fatal e campo travado: a calculadora não aparece'); else falha('calculadora (edição): ' + JSON.stringify(e0));
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.evaluate(() => document.querySelector('#modalHost')?.replaceChildren()); }
+    else obs('sem tarefa com fatal na fixture para o cenário de correção');
+    if (!erros.length) ok('calculadora: sem erros de página'); else falha('erros calculadora: ' + erros.join(' | '));
+    await ctx.close(); }
+  // quem não pode corrigir o fatal de uma tarefa que já tem fatal não vê a calculadora; modo só leitura também não
+  { const { ctx, pg } = await contexto(b, { perfil: 'juridico', casca: 'v3' });
+    const r = await pg.evaluate(async () => { const L = window.PP_TAREFAS.lista(); const t = L.find(x => (x.fatal_em || x.prazo_fatal) && (x.status === 'aberta' || x.status === 'em_andamento')); if (!t) return null;
+      if (window.PP_TAREFAS.editar) window.PP_TAREFAS.editar(t.id); else window.PP_TAREFAS.nova(t); await new Promise(r => setTimeout(r, 900)); const f = document.getElementById('tf-fatal'); return f ? { travado: f.disabled, link: !!document.querySelector('.np-tf-calc-bt') } : null; });
+    if (r && r.travado === !r.link) ok(`perfil jurídico em tarefa com fatal: campo ${r.travado ? 'travado e sem calculadora' : 'liberado e com calculadora'} (a calculadora acompanha a permissão de corrigir)`); else if (!r) obs('cenário de permissão não exercitado (sem tarefa com fatal ou formulário não abriu)'); else falha('calculadora × permissão: ' + JSON.stringify(r));
+    await ctx.close(); }
+  // ---------- 25/12: tela vazia que explica o módulo e oferece o primeiro passo ----------
+  rel.push('tela vazia: com os filtros de abertura diz para que serve e oferece "Nova tarefa"; com filtro, continua "Nada com esses filtros"');
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3', minhas: true });
+    await pg.evaluate(() => { const L = window.PP_TAREFAS.lista(); L.length = 0; render(); }); await pg.waitForTimeout(500);
+    const v0 = await pg.evaluate(() => { const v = document.querySelector('#view-tarefas .np-vazio'); return v ? { h: v.querySelector('h3').textContent, p: v.querySelector('p').textContent, a: v.querySelector('button.lnk')?.textContent } : null; });
+    if (v0 && v0.h === 'Nenhuma tarefa aberta para você' && /Aqui ficam as suas tarefas e prazos/.test(v0.p) && v0.a === 'Nova tarefa') ok('sem tarefas e com os filtros de abertura: "Nenhuma tarefa aberta para você", o que a tela é e o link "Nova tarefa"'); else falha('vazio padrão: ' + JSON.stringify(v0));
+    await pg.click('#view-tarefas .np-vazio button.lnk'); await pg.waitForTimeout(600);
+    const f0 = await pg.evaluate(() => !!document.querySelector('#tf-tit')); if (f0) ok('"Nova tarefa" da tela vazia abre o formulário'); else falha('vazio → nova tarefa não abriu');
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.evaluate(() => document.querySelector('#modalHost')?.replaceChildren());
+    await pg.evaluate(() => { window.PP_TAREFAS.filtro({ ...window.PP_TAREFAS.filtroAtual(), fatais: true }); const L = window.PP_TAREFAS.lista(); L.length = 0; render(); }); await pg.waitForTimeout(500);
+    const v1 = await pg.evaluate(() => { const v = document.querySelector('#view-tarefas .np-vazio'); return v ? { h: v.querySelector('h3').textContent, a: v.querySelector('button.lnk')?.textContent } : null; });
+    if (v1 && v1.h === 'Nada com esses filtros' && v1.a === 'Limpar filtros' && !erros.length) ok('com um filtro ligado continua "Nada com esses filtros" e "Limpar filtros"'); else falha('vazio com filtro: ' + JSON.stringify({ v1, erros }));
     await ctx.close(); }
   // ---------- Z. concluir sem horas (23/12, sócia; banco 0162): a tela pergunta ao banco e exige as horas ou o motivo ----------
   rel.push('Z. concluir sem horas: pergunta obrigatória para quem conclui (roda por último: conclui tarefas da fixture em memória)');
