@@ -386,6 +386,98 @@ function diffPng(a, b) { let d = 0; for (let i = 0; i < a.data.length; i += 4) i
     const m = await pg.evaluate(() => ({ faixa: !!document.querySelector('#view-tarefas .np-tb-dir .np-btn.pri'), seg: !!document.querySelector('#view-tarefas .np-tb-dir .np-seg'), lateral: document.querySelector('#np-acao').children.length, titulo: (() => { const a = document.querySelector('#brandArea'); return a.scrollWidth <= a.clientWidth + 1; })() }));
     if (m.faixa && m.seg && !m.lateral && m.titulo) ok('375: ação e vista continuam na faixa (a lateral é gaveta) e o título da barra não é cortado'); else falha('375 V2: ' + JSON.stringify(m));
     await ctx.close(); }
+  // ---------- 13. Novidades do sistema (25/12): ícone na barra, contador do que a pessoa não leu, lista e leitura guardada no navegador ----------
+  rel.push('13. Novidades — ícone na barra com contador, lista, leitura guardada por pessoa e filtro por acesso');
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3', w: 1440, h: 900, tema: 'light' });
+    await pg.waitForSelector('button[aria-label="Novidades"]', { timeout: 8000 }); await pg.waitForTimeout(1200);
+    const ini = await pg.evaluate(() => { const ub = document.querySelector('#userbox'); const bt = ub.querySelector('button[aria-label="Novidades"]'); const bd = bt.querySelector('.ntf-badge');
+      const ordem = [...ub.querySelectorAll('.ntf-wrap > button')].map(x => x.getAttribute('aria-label') || x.id); const r = bt.getBoundingClientRect(), s = ub.querySelector('button[aria-label="Notificações"]').getBoundingClientRect();
+      return { total: PP_NOVIDADES.itens().length, novas: PP_NOVIDADES.naoLidas().length, selo: bd.hidden ? null : bd.textContent, titulo: bt.title, ordem, alinhado: Math.abs(r.top - s.top) <= 1 && Math.round(r.width) === Math.round(s.width) && Math.round(r.height) === Math.round(s.height) }; });
+    if (ini.total >= 8 && ini.novas === ini.total && ini.selo === (ini.total > 9 ? '9+' : String(ini.total)) && /novidades não lidas/.test(ini.titulo)) ok(`primeiro acesso: ${ini.total} novidades, todas não lidas, selo "${ini.selo}"`); else falha('novidades iniciais: ' + JSON.stringify(ini));
+    if (ini.ordem[0] === 'Novidades' && ini.ordem.indexOf('Menções') < ini.ordem.indexOf('Notificações') && ini.alinhado) ok('ícone entra primeiro na barra, antes do chat, do relógio, do @ e do sino, alinhado e do mesmo tamanho'); else falha('ordem/alinhamento: ' + JSON.stringify(ini));
+    await pg.screenshot({ path: path.join(OUT, 'novidades-selo.png'), clip: { x: 1080, y: 0, width: 360, height: 48 } });
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(300);
+    const ab = await pg.evaluate(() => { const p = document.querySelector('.np-nov-pop'); const its = [...p.querySelectorAll('[data-np-novidade]')]; const r = p.getBoundingClientRect(); const bd = document.querySelector('button[aria-label="Novidades"] .ntf-badge');
+      const datas = its.map(x => x.getAttribute('data-np-novidade').slice(0, 10));
+      return { itens: its.length, marcadas: its.filter(x => x.classList.contains('nova')).length, selo: bd.hidden, dentro: r.left >= 0 && r.right <= innerWidth && r.top >= 0, ordem: datas.every((d, i) => !i || d <= datas[i - 1]), manual: p.querySelector('.ntf-h a')?.getAttribute('href'), alvo: p.querySelector('.ntf-h a')?.target,
+        guardado: JSON.parse(localStorage.getItem('np.novidades.lidas.u-admin') || '[]').length, exp: document.querySelector('button[aria-label="Novidades"]').getAttribute('aria-expanded'), semTravessao: !/—/.test(p.textContent), primeira: its[0].querySelector('b').textContent }; });
+    if (ab.itens === ini.total && ab.marcadas === ini.total && ab.dentro && ab.ordem && ab.exp === 'true') ok(`abrir mostra os ${ab.itens} itens, da mais nova para a mais antiga, com o ponto de "novo" em todos, dentro da tela`); else falha('lista: ' + JSON.stringify(ab));
+    if (ab.selo && ab.guardado === ini.total) ok('abrir a lista zera o contador e grava a leitura no navegador, por pessoa'); else falha('leitura: ' + JSON.stringify(ab));
+    if (ab.manual === 'wiki/#/novidades' && ab.alvo === '_blank' && ab.semTravessao) ok('"Ver tudo no manual" abre a página "O que mudou" do manual em outra aba; textos sem travessão'); else falha('manual: ' + JSON.stringify(ab));
+    await pg.screenshot({ path: path.join(OUT, 'novidades-1440-claro.png') });
+    // Esc fecha e devolve o foco ao ícone
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+    const esc = await pg.evaluate(() => ({ aberto: !!document.querySelector('.np-nov-pop'), foco: document.activeElement?.getAttribute('aria-label') }));
+    if (!esc.aberto && esc.foco === 'Novidades') ok('Esc fecha a lista e devolve o foco ao ícone'); else falha('Esc: ' + JSON.stringify(esc));
+    // reabrir: nada mais aparece como novo
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(250);
+    const re = await pg.evaluate(() => document.querySelectorAll('.np-nov-pop [data-np-novidade].nova').length); if (re === 0) ok('ao reabrir, nenhum item aparece mais como novo'); else falha('reabrir: ' + re + ' novos');
+    // abrir o sino fecha as novidades, e as novidades fecham o sino (uma caixa por vez)
+    await pg.click('button[aria-label="Notificações"]'); await pg.waitForTimeout(250);
+    const um = await pg.evaluate(() => ({ nov: !!document.querySelector('.np-nov-pop'), sino: document.querySelectorAll('.ntf-pop:not(.np-nov-pop)').length }));
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(250);
+    const dois = await pg.evaluate(() => ({ nov: !!document.querySelector('.np-nov-pop'), sino: document.querySelectorAll('.ntf-pop:not(.np-nov-pop)').length }));
+    if (!um.nov && um.sino === 1 && dois.nov && dois.sino === 0) ok('uma caixa por vez: o sino fecha as novidades e as novidades fecham o sino'); else falha('caixas: ' + JSON.stringify({ um, dois }));
+    // item com tela leva à tela e fecha a lista
+    await pg.click('.np-nov-pop [data-np-novidade="2026-12-25-horas-controladoria"]'); await pg.waitForTimeout(600);
+    const foi = await pg.evaluate(() => ({ tab: S.tab, aberto: !!document.querySelector('.np-nov-pop') })); if (foi.tab === 'horas' && !foi.aberto) ok('clicar em um item com tela própria abre a tela (Horas) e fecha a lista'); else falha('ir para a tela: ' + JSON.stringify(foi));
+    // clique fora fecha
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(200); await pg.mouse.click(400, 500); await pg.waitForTimeout(200);
+    const fora = await pg.evaluate(() => !!document.querySelector('.np-nov-pop')); if (!fora) ok('clicar fora fecha a lista'); else falha('clique fora não fechou');
+    // recarregar: a leitura continua guardada
+    await pg.reload({ waitUntil: 'load' }); await pg.waitForSelector('button[aria-label="Novidades"]', { timeout: 15000 }); await pg.waitForTimeout(1500);
+    const dep = await pg.evaluate(() => ({ novas: PP_NOVIDADES.naoLidas().length, selo: document.querySelector('button[aria-label="Novidades"] .ntf-badge').hidden, titulo: document.querySelector('button[aria-label="Novidades"]').title }));
+    if (dep.novas === 0 && dep.selo && dep.titulo === 'Novidades') ok('depois de recarregar a página, o contador continua zerado'); else falha('recarga: ' + JSON.stringify(dep));
+    // item novo publicado depois: só ele conta (simulado tirando um id do que está guardado)
+    await pg.evaluate(() => { const k = 'np.novidades.lidas.u-admin'; const v = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v.slice(1))); });
+    await pg.reload({ waitUntil: 'load' }); await pg.waitForSelector('button[aria-label="Novidades"]', { timeout: 15000 }); await pg.waitForTimeout(1500);
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(250);
+    const so1 = await pg.evaluate(() => [...document.querySelectorAll('.np-nov-pop [data-np-novidade].nova')].length);
+    if (so1 === 1) ok('quando entra uma novidade nova, só ela aparece marcada; as já lidas continuam lidas'); else falha('novidade nova: ' + so1);
+    // armazenamento indisponível: a lista abre e o contador some até recarregar, sem erro
+    await pg.evaluate(() => { PP_NOVIDADES.__x = 1; Storage.prototype.setItem = function () { throw new Error('bloqueado'); }; Storage.prototype.getItem = function () { throw new Error('bloqueado'); }; });
+    await pg.keyboard.press('Escape'); await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(250);
+    const semLs = await pg.evaluate(() => ({ itens: document.querySelectorAll('.np-nov-pop [data-np-novidade]').length, selo: document.querySelector('button[aria-label="Novidades"] .ntf-badge').hidden }));
+    if (semLs.itens === ini.total && semLs.selo) ok('sem armazenamento do navegador (janela anônima), a lista abre inteira e o contador some ao abrir, sem erro'); else falha('sem armazenamento: ' + JSON.stringify(semLs));
+    if (!erros.length) ok('Novidades: sem erros de página'); else falha('erros Novidades: ' + erros.join(' | '));
+    await ctx.close(); }
+  // pessoa sem acesso a Publicações não vê a novidade de Publicações; cada pessoa tem a própria leitura
+  { PERFIS.basico = { id: 'u-bas', nome: 'Teste Básico', papel: 'colaborador', acessos: ['clientes'] };
+    const { ctx, pg, erros } = await contexto(b, { perfil: 'basico', casca: 'v3', w: 1440, h: 900, tema: 'dark' });
+    await pg.waitForSelector('button[aria-label="Novidades"]', { timeout: 8000 }); await pg.waitForTimeout(1200);
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(300);
+    const bas = await pg.evaluate(() => { const its = [...document.querySelectorAll('.np-nov-pop [data-np-novidade]')]; const cs = getComputedStyle(document.querySelector('.np-nov-pop')); const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+      return { ids: its.map(x => x.getAttribute('data-np-novidade')), pub: PP.temAcesso('publicacoes'), fundo: lum(cs.backgroundColor), texto: lum(cs.color), chave: Object.keys(localStorage).filter(k => k.startsWith('np.novidades')) }; });
+    if (!bas.pub && bas.ids.length >= 7 && !bas.ids.includes('2026-12-25-publicacoes-controladoria') && bas.ids.includes('2026-12-25-concluir-sem-horas')) ok(`quem não tem Publicações vê ${bas.ids.length} novidades, sem a de Publicações`); else falha('filtro por acesso: ' + JSON.stringify(bas));
+    if (bas.chave.join() === 'np.novidades.lidas.u-bas') ok('a leitura é guardada por pessoa (chave própria no navegador)'); else falha('chave: ' + JSON.stringify(bas.chave));
+    if (bas.fundo < 0.35 && bas.texto > 0.6) ok('tema escuro: a lista segue as cores do tema'); else falha('escuro: ' + JSON.stringify({ f: bas.fundo, t: bas.texto }));
+    await pg.screenshot({ path: path.join(OUT, 'novidades-1440-escuro.png') });
+    if (!erros.length) ok('Novidades (perfil sem Publicações): sem erros de página'); else falha('erros: ' + erros.join(' | '));
+    await ctx.close(); delete PERFIS.basico; }
+  // celular: o ícone sai da barra (não corta o título) e a entrada fica na gaveta, embaixo de "Buscar"; a lista abre dentro da tela
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3', w: 375, h: 812, tema: 'light' });
+    await pg.waitForSelector('button[aria-label="Novidades"]', { state: 'attached', timeout: 8000 }); await pg.waitForTimeout(1200);
+    const antes = await pg.evaluate(() => { const bt = document.querySelector('button[aria-label="Novidades"]'); const a = document.querySelector('#brandArea'); return { naBarra: bt.getClientRects().length > 0, titulo: a.scrollWidth <= a.clientWidth + 1, rol: document.documentElement.scrollWidth <= innerWidth + 1 }; });
+    await pg.click('#btnSb'); await pg.waitForTimeout(450);
+    const gv = await pg.evaluate(() => { const g = document.querySelector('#np-side .np-nov-gaveta'); const r = g.getBoundingClientRect(); const n = g.querySelector('.np-nov-gav-n'); return { vis: r.width > 0 && r.left >= 0, alt: Math.round(r.height), n: n.hidden ? null : n.textContent, fonte: parseFloat(getComputedStyle(n).fontSize), rot: g.textContent.replace(/\d+\+?/, '').trim() }; });
+    await pg.click('#np-side .np-nov-gaveta'); await pg.waitForTimeout(450);
+    const cel = await pg.evaluate(() => { const p = document.querySelector('.np-nov-pop'); const r = p.getBoundingClientRect(); const hb = document.querySelector('header.top').getBoundingClientRect().bottom; const meio = document.elementFromPoint(r.left + r.width / 2, r.top + 30);
+      return { esq: Math.round(r.left), dir: Math.round(r.right), larg: innerWidth, topo: r.top >= hb, rol: document.documentElement.scrollWidth <= innerWidth + 1, itens: p.querySelectorAll('[data-np-novidade]').length, inteiros: [...p.querySelectorAll('[data-np-novidade]')].every(x => x.scrollHeight <= x.clientHeight + 1 && x.clientHeight >= 44), gaveta: document.querySelector('#app').classList.contains('sb-aberta'), frente: !!meio && p.contains(meio), n: document.querySelector('.np-nov-gav-n').hidden }; });
+    await pg.screenshot({ path: path.join(OUT, 'novidades-375.png') });
+    if (!antes.naBarra && antes.titulo && antes.rol) ok('375: o ícone não ocupa a barra e o título não é cortado'); else falha('375 barra: ' + JSON.stringify(antes));
+    if (gv.vis && gv.n === '8' && gv.fonte >= 12 && gv.rot === 'Novidades' && gv.alt >= 34) ok(`375: a gaveta do menu tem "Novidades" com o contador (${gv.n}), alvo de ${gv.alt} px`); else falha('375 gaveta: ' + JSON.stringify(gv));
+    if (cel.esq >= 0 && cel.dir <= cel.larg && cel.topo && cel.rol && cel.itens >= 8 && cel.inteiros && !cel.gaveta && cel.frente && cel.n) ok(`375: tocar em "Novidades" fecha a gaveta e abre a lista dentro da tela (${cel.esq}–${cel.dir} de ${cel.larg} px), por cima do conteúdo, com cada item inteiro (sem um sobre o outro), e zera o contador`); else falha('375 lista: ' + JSON.stringify(cel));
+    await pg.mouse.click(180, 760); await pg.waitForTimeout(250);
+    const fechou = await pg.evaluate(() => !document.querySelector('.np-nov-pop')); if (fechou) ok('375: tocar fora fecha a lista'); else falha('375: tocar fora não fechou');
+    if (!erros.length) ok('Novidades (375): sem erros de página'); else falha('erros 375: ' + erros.join(' | '));
+    await ctx.close(); }
+  // 768 (tablet) e a casca antiga: o ícone continua na barra e a lista não sai da tela
+  for (const [casca, w] of [['v3', 768], ['v2', 1440], ['v2', 375]]) { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca, w, h: 900, tema: 'light' });
+    await pg.waitForSelector('button[aria-label="Novidades"]', { timeout: 8000 }); await pg.waitForTimeout(1200);
+    await pg.click('button[aria-label="Novidades"]'); await pg.waitForTimeout(300);
+    const t = await pg.evaluate(() => { const r = document.querySelector('.np-nov-pop').getBoundingClientRect(); const meio = document.elementFromPoint(r.left + r.width / 2, r.top + 30); return { esq: Math.round(r.left), dir: Math.round(r.right), larg: innerWidth, frente: !!meio && document.querySelector('.np-nov-pop').contains(meio), gav: !!document.querySelector('.np-nov-gaveta')?.getClientRects().length }; });
+    if (t.esq >= 0 && t.dir <= t.larg && t.frente && !t.gav && !erros.length) ok(`${casca} ${w}: ícone na barra, lista dentro da tela (${t.esq}–${t.dir}) e por cima do conteúdo`); else falha(`${casca} ${w} novidades: ` + JSON.stringify({ t, erros }));
+    await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + (falhas ? `\n\n${falhas} falha(s).` : '\n\nTudo certo.');
   console.log(txt); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); process.exit(falhas ? 1 : 0);

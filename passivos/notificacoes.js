@@ -78,7 +78,7 @@ function montar(){
 .ntf-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .ntf-vazio{padding:18px 14px;color:var(--muted)}
 .ntf-lista{max-height:min(60vh,420px);overflow:auto;display:flex;flex-direction:column}
-.ntf-item{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--fg);padding:10px 12px;cursor:pointer;font:inherit}
+.ntf-item{flex:none;display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--fg);padding:10px 12px;cursor:pointer;font:inherit}
 .ntf-item:hover{background:var(--surface-2)}
 .ntf-item:last-child{border-bottom:0}
 .ntf-dot{width:8px;height:8px;border-radius:50%;background:transparent;margin-top:6px;flex:none}
