@@ -469,19 +469,31 @@ async function wikiPrints(b, pasta) {
   // ========== 3d. Agenda reservada do núcleo Sócios (pedido da sócia, 01/01/2027; migration 0163) ==========
   rel.push('3d. Agenda reservada do núcleo Sócios');
   { // quem NÃO é do núcleo (Caio, jurídico): o banco não entrega os reservados (RLS); chegam só horário e pessoa por agenda_ocupados
-    const OCUP = [{ chave: 'k1', inicio: ts(0, 9), fim: ts(0, 10), dia_inteiro: false, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste' }, { chave: 'k2', inicio: ts(0, 0), fim: ts(1, 0), dia_inteiro: true, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste' }];
+    // k1 e k3 são o mesmo compromisso (g1): o de quem marcou (Ana) e a cópia de uma convidada (Bia). k4 é um compromisso em que quem olha (Caio) também foi convidado.
+    const OCUP = [{ chave: 'k1', inicio: ts(0, 9), fim: ts(0, 10), dia_inteiro: false, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste', grupo: 'g1', original: true, comigo: false },
+      { chave: 'k2', inicio: ts(0, 0), fim: ts(1, 0), dia_inteiro: true, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste', grupo: 'g2', original: true, comigo: false },
+      { chave: 'k3', inicio: ts(0, 9), fim: ts(0, 10), dia_inteiro: false, colaborador_id: 'col-bia', colaborador_nome: 'Bia Teste', grupo: 'g1', original: false, comigo: false },
+      { chave: 'k4', inicio: ts(0, 11), fim: ts(0, 12), dia_inteiro: false, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste', grupo: 'g4', original: true, comigo: true }];
     const ABERTOS = AGENDA.filter(e => e.colaborador_id !== 'col-ana' || ['audiencia', 'pericia', 'prazo'].includes(e.tipo) || e.tarefa_id).map(e => ({ ...e, visivel_equipe: false, reservado: false }));
     const { ctx, pg, erros, escritas, leituras } = await contexto(b, { perfil: 'juridico', casca: 'v3', hash: '#agenda', agenda: ABERTOS, ocupados: OCUP, extraLS: { 'pp-agenda-modo': 'dia', 'pp-agenda-quem': 'equipe', 'pp-agenda-sem-hora': '0' } });
     await pg.waitForFunction(() => document.querySelectorAll('#view-agenda li.np-it[data-id]').length >= 1, null, { timeout: 10000 }).catch(() => {});
     const itens = () => pg.evaluate(() => [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => ({ id: l.dataset.id, txt: l.textContent.replace(/\s+/g, ' ') })));
     const l0 = await itens(); const o1 = l0.find(x => x.id === 'ocup:k1'), o2 = l0.find(x => x.id === 'ocup:k2');
     if (o1 && o2 && /Ocupado/.test(o1.txt) && /reservado/.test(o1.txt) && /dia inteiro/.test(o2.txt) && !l0.some(x => /Reunião R1|Ligação com o banco|Almoço/.test(x.txt))) ok('equipe: o horário de quem é do núcleo aparece como “Ocupado”, com a marca “reservado”, sem assunto (com hora e de dia inteiro)'); else falha('ocupado (lista): ' + JSON.stringify(l0));
+    if (!l0.some(x => x.id === 'ocup:k3') && !l0.some(x => x.id === 'ocup:k4')) ok('toda a equipe: um bloco por compromisso reservado (a cópia da convidada não repete) e nenhum quando quem olha também foi convidado'); else falha('ocupado (agrupar): ' + JSON.stringify(l0.map(x => x.id)));
     if (l0.some(x => x.id === 'e2' && /Audiência de conciliação/.test(x.txt))) ok('equipe: os compromissos abertos continuam com título'); else falha('ocupado (abertos): ' + JSON.stringify(l0.map(x => x.id)));
     if (leituras.some(x => /\/rest\/v1\/rpc\/agenda_ocupados\?/.test(x) && /p_de=/.test(x) && /p_ate=/.test(x))) ok('a tela pede os horários reservados por leitura (GET agenda_ocupados com o período)'); else falha('ocupado (leitura): ' + JSON.stringify(leituras.filter(x => /rpc/.test(x)).slice(0, 4)));
     await pg.click('#view-agenda li.np-it[data-id="ocup:k1"] .np-it-abrir'); await pg.waitForTimeout(400);
     const pn = await pg.evaluate(() => ({ txt: document.querySelector('#view-agenda .np-painel')?.textContent.replace(/\s+/g, ' ') || '', botoes: [...document.querySelectorAll('#view-agenda .np-painel .np-p-pe button, #view-agenda .np-painel .np-p-pe a')].map(x => x.textContent.trim()) }));
     if (/Ocupado/.test(pn.txt) && /Compromisso reservado/.test(pn.txt) && /Agenda de\s*Ana Teste/.test(pn.txt) && !pn.botoes.length) ok('painel do “Ocupado”: quando e de quem, aviso de reservado, nenhum botão (não edita, não inicia cronômetro)'); else falha('ocupado (painel): ' + JSON.stringify(pn));
     await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light-ocupado.png') });
+    // na agenda de uma pessoa da equipe, o bloco reservado dela aparece
+    await pg.evaluate(() => { try { localStorage.setItem('pp-agenda-quem', 'col-bia'); } catch (_) {} }); await pg.reload({ waitUntil: 'load' });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda li.np-it[data-id]').length >= 1, null, { timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(400);
+    const lb = await itens();
+    if (lb.some(x => x.id === 'ocup:k3' && /Ocupado/.test(x.txt)) && !lb.some(x => x.id === 'ocup:k1')) ok('agenda de uma convidada: o horário dela aparece como “Ocupado”'); else falha('ocupado (agenda da convidada): ' + JSON.stringify(lb));
+    await pg.evaluate(() => { try { localStorage.setItem('pp-agenda-quem', 'equipe'); } catch (_) {} }); await pg.reload({ waitUntil: 'load' });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda li.np-it[data-id]').length >= 1, null, { timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(400);
     // grade da semana: o bloco aparece no horário
     await pg.click(':is(#view-agenda, #np-barra-vista) .np-seg button[data-k="semana"]'); await pg.waitForTimeout(700);
     const gr = await pg.evaluate(() => ({ grade: !!document.querySelector('#view-agenda .ag-grade'), chips: [...document.querySelectorAll('#view-agenda .ag-ev.ocupado')].map(c => c.textContent.replace(/\s+/g, ' ').trim()) }));

@@ -14,6 +14,11 @@ begin
 language sql stable security definer set search_path = public as $$
   select p_colab is not null and exists (select 1 from public.colaboradores c where c.id = p_colab and c.nucleo = 'socios') $$$ddl$;
   execute $ddl$revoke all on function public.e_socio(uuid) from public, anon, authenticated$ddl$;
+  execute $ddl$create or replace function public.socios_ids() returns uuid[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(c.id), '{}') from public.colaboradores c where c.nucleo = 'socios' $$$ddl$;
+  execute $ddl$revoke all on function public.socios_ids() from public, anon$ddl$;
+  execute $ddl$grant execute on function public.socios_ids() to authenticated$ddl$;
   execute $ddl$create or replace function public.sou_socio() returns boolean
 language sql stable security definer set search_path = public as $$
   select public.sou_equipe() and exists (
@@ -27,22 +32,24 @@ begin
   -- convite: vale a regra do compromisso original
   if e.convite_de is not null then
     select * into o from public.agenda_eventos where id = e.convite_de;
-    if found and o.convite_de is null then return public.agenda_reservado(o); end if;
+    if found and o.convite_de is null then e := o; end if;
   end if;
-  if e.tarefa_id is not null then return false; end if;
-  if coalesce(e.visivel_equipe, false) then return false; end if;
-  if e.finalidade = 'onboarding' then return false; end if;
-  if e.tipo in ('audiencia', 'pericia', 'prazo') then return false; end if;
-  return public.e_socio(e.colaborador_id);
+  if e.colaborador_id is null or e.tarefa_id is not null or coalesce(e.visivel_equipe, false)
+     or coalesce(e.finalidade, '') = 'onboarding' or e.tipo in ('audiencia', 'pericia', 'prazo') then
+    return false;
+  end if;
+  return exists (select 1 from public.colaboradores c where c.id = e.colaborador_id and c.nucleo = 'socios');
 end $$$ddl$;
   execute $ddl$revoke all on function public.agenda_reservado(public.agenda_eventos) from public, anon$ddl$;
   execute $ddl$grant execute on function public.agenda_reservado(public.agenda_eventos) to authenticated$ddl$;
   execute $ddl$create or replace function public.agenda_pode_ver(e public.agenda_eventos) returns boolean
-language sql stable security definer set search_path = public as $$
-  select public.sou_socio()
-      or (e.colaborador_id is not null and e.colaborador_id = public.meu_colaborador())
-      or (e.created_by is not null and e.created_by = auth.uid())
-      or not public.agenda_reservado(e) $$$ddl$;
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.agenda_reservado(e) then return true; end if;
+  if e.created_by is not null and e.created_by = auth.uid() then return true; end if;
+  if e.colaborador_id is not null and exists (select 1 from public.colaboradores c where c.id = e.colaborador_id and c.perfil_id = auth.uid()) then return true; end if;
+  return public.sou_socio();
+end $$$ddl$;
   execute $ddl$revoke all on function public.agenda_pode_ver(public.agenda_eventos) from public, anon$ddl$;
   execute $ddl$grant execute on function public.agenda_pode_ver(public.agenda_eventos) to authenticated$ddl$;
   execute $ddl$drop policy if exists "agenda: equipe" on public.agenda_eventos$ddl$;
@@ -51,31 +58,51 @@ language sql stable security definer set search_path = public as $$
   execute $ddl$drop policy if exists agenda_upd on public.agenda_eventos$ddl$;
   execute $ddl$drop policy if exists agenda_del on public.agenda_eventos$ddl$;
   execute $ddl$create policy agenda_sel on public.agenda_eventos for select to authenticated
-  using ((select public.sou_equipe()) and ((select public.sou_socio()) or public.agenda_pode_ver(agenda_eventos)))$ddl$;
+  using ((select public.sou_equipe()) and ((select public.sou_socio())
+         or (agenda_eventos.convite_de is null and (agenda_eventos.created_by = (select auth.uid()) or (agenda_eventos.colaborador_id is null or agenda_eventos.tarefa_id is not null or agenda_eventos.visivel_equipe or agenda_eventos.tipo in ('audiencia', 'pericia', 'prazo')
+              or coalesce(agenda_eventos.finalidade, '') = 'onboarding' or agenda_eventos.colaborador_id <> all ((select public.socios_ids())::uuid[]))))
+         or (agenda_eventos.convite_de is not null and public.agenda_pode_ver(agenda_eventos))))$ddl$;
   execute $ddl$create policy agenda_ins on public.agenda_eventos for insert to authenticated
   with check ((select public.sou_equipe()))$ddl$;
   execute $ddl$create policy agenda_upd on public.agenda_eventos for update to authenticated
-  using ((select public.sou_equipe()) and ((select public.sou_socio()) or public.agenda_pode_ver(agenda_eventos)))
+  using ((select public.sou_equipe()) and ((select public.sou_socio())
+         or (agenda_eventos.convite_de is null and (agenda_eventos.created_by = (select auth.uid()) or (agenda_eventos.colaborador_id is null or agenda_eventos.tarefa_id is not null or agenda_eventos.visivel_equipe or agenda_eventos.tipo in ('audiencia', 'pericia', 'prazo')
+              or coalesce(agenda_eventos.finalidade, '') = 'onboarding' or agenda_eventos.colaborador_id <> all ((select public.socios_ids())::uuid[]))))
+         or (agenda_eventos.convite_de is not null and public.agenda_pode_ver(agenda_eventos))))
   with check ((select public.sou_equipe()))$ddl$;
   execute $ddl$create policy agenda_del on public.agenda_eventos for delete to authenticated
-  using ((select public.sou_equipe()) and ((select public.sou_socio()) or public.agenda_pode_ver(agenda_eventos)))$ddl$;
-  execute $ddl$create or replace function public.agenda_ocupados(p_de timestamptz, p_ate timestamptz)
-returns table (chave text, inicio timestamptz, fim timestamptz, dia_inteiro boolean, colaborador_id uuid, colaborador_nome text)
+  using ((select public.sou_equipe()) and ((select public.sou_socio())
+         or (agenda_eventos.convite_de is null and (agenda_eventos.created_by = (select auth.uid()) or (agenda_eventos.colaborador_id is null or agenda_eventos.tarefa_id is not null or agenda_eventos.visivel_equipe or agenda_eventos.tipo in ('audiencia', 'pericia', 'prazo')
+              or coalesce(agenda_eventos.finalidade, '') = 'onboarding' or agenda_eventos.colaborador_id <> all ((select public.socios_ids())::uuid[]))))
+         or (agenda_eventos.convite_de is not null and public.agenda_pode_ver(agenda_eventos))))$ddl$;
+  execute $ddl$drop function if exists public.agenda_ocupados(timestamptz, timestamptz)$ddl$;
+  execute $ddl$create function public.agenda_ocupados(p_de timestamptz, p_ate timestamptz)
+returns table (chave text, inicio timestamptz, fim timestamptz, dia_inteiro boolean, colaborador_id uuid, colaborador_nome text, grupo text, original boolean, comigo boolean)
 language sql stable security definer set search_path = public as $$
-  select md5(e.id::text), e.inicio, e.fim, e.dia_inteiro, e.colaborador_id, co.nome
+  select md5(e.id::text), e.inicio, e.fim, e.dia_inteiro, e.colaborador_id, co.nome,
+         md5(coalesce(e.convite_de, e.id)::text), e.convite_de is null,
+         eu.id is not null and exists (select 1 from public.agenda_eventos m
+                                        where (m.id = coalesce(e.convite_de, e.id) or m.convite_de = coalesce(e.convite_de, e.id))
+                                          and m.colaborador_id = eu.id and not m.cancelado)
     from public.agenda_eventos e
     left join public.colaboradores co on co.id = e.colaborador_id
+    left join (select public.meu_colaborador() as id) eu on true
    where public.sou_equipe() and not public.sou_socio()
      and p_de is not null and p_ate is not null
      and not e.cancelado and e.inicio >= p_de and e.inicio < p_ate
-     and not public.agenda_pode_ver(e)
+     and case when e.convite_de is null then e.created_by is distinct from auth.uid() and not (e.colaborador_id is null or e.tarefa_id is not null or e.visivel_equipe or e.tipo in ('audiencia', 'pericia', 'prazo')
+              or coalesce(e.finalidade, '') = 'onboarding' or e.colaborador_id <> all ((select public.socios_ids())::uuid[]))
+              else not public.agenda_pode_ver(e) end
    order by e.inicio $$$ddl$;
   execute $ddl$revoke all on function public.agenda_ocupados(timestamptz, timestamptz) from public, anon$ddl$;
   execute $ddl$grant execute on function public.agenda_ocupados(timestamptz, timestamptz) to authenticated$ddl$;
   execute $ddl$create or replace view public.v_agenda with (security_invoker = true) as
 select e.id, e.titulo, e.inicio, e.fim, e.dia_inteiro, e.colaborador_id, co.nome as colaborador_nome, e.cliente_id, c.nome as cliente_nome, e.processo_id, p.numero_cnj,
        e.tarefa_id, e.tipo, e.local, e.descricao, e.link, e.origem, e.google_event_id is not null as no_google, e.cancelado, e.sincronizado_em, e.updated_at, e.lead_id,
-       l.nome as lead_nome, e.convite_de, e.recorrencia, e.serie_id, e.visivel_equipe, public.agenda_reservado(e) as reservado
+       l.nome as lead_nome, e.convite_de, e.recorrencia, e.serie_id, e.visivel_equipe,
+       case when e.convite_de is null then not (e.colaborador_id is null or e.tarefa_id is not null or e.visivel_equipe or e.tipo in ('audiencia', 'pericia', 'prazo')
+              or coalesce(e.finalidade, '') = 'onboarding' or e.colaborador_id <> all ((select public.socios_ids())::uuid[]))
+            else public.agenda_reservado(e) end as reservado
   from public.agenda_eventos e
   left join public.colaboradores co on co.id = e.colaborador_id
   left join public.clientes c on c.id = e.cliente_id
@@ -114,7 +141,7 @@ end $$$ddl$;
    order by (select count(*) from public.agenda_eventos e where e.colaborador_id = c.id) desc limit 1;
   select c.perfil_id, c.id into v_eq, v_eq_colab from public.colaboradores c where c.id in (select public.area_pessoas('controladoria')) and c.perfil_id is not null and coalesce(c.ativo, true) and c.nucleo <> 'socios' limit 1;
   select co.perfil_id into v_conv from public.agenda_eventos e join public.agenda_eventos o on o.id = e.convite_de join public.colaboradores co on co.id = e.colaborador_id
-   where not e.cancelado and e.inicio >= de and e.inicio < ate and public.e_socio(o.colaborador_id) and co.nucleo <> 'socios' and co.perfil_id is not null and co.perfil_id <> v_eq limit 1;
+   where not e.cancelado and e.inicio >= de and e.inicio < ate and o.colaborador_id = any (public.socios_ids()) and co.nucleo <> 'socios' and co.perfil_id is not null and co.perfil_id <> v_eq limit 1;
   select count(*) into n_total from public.agenda_eventos e where not e.cancelado and e.inicio >= de and e.inicio < ate;
   select count(*) into n from public.agenda_eventos e where not e.cancelado and e.inicio >= de and e.inicio < ate and public.agenda_reservado(e);
   r := r || format('janela -30d a +90d: %s compromissos, %s reservados | ', n_total, n);
@@ -122,7 +149,7 @@ end $$$ddl$;
     from public.agenda_eventos e where not e.cancelado and e.inicio >= de and e.inicio < ate and public.agenda_reservado(e) group by 1) z;
   r := r || 'reservados por origem: ' || coalesce(x, '-') || ' | ';
   select string_agg(k || ':' || c, ' ' order by k) into x from (select case when e.tarefa_id is not null then 'tarefa' when e.tipo in ('audiencia','pericia','prazo') then e.tipo when e.convite_de is not null then 'convite-da-equipe' else 'outro' end k, count(*) c
-    from public.agenda_eventos e where not e.cancelado and e.inicio >= de and e.inicio < ate and public.e_socio(e.colaborador_id) and not public.agenda_reservado(e) group by 1) z;
+    from public.agenda_eventos e where not e.cancelado and e.inicio >= de and e.inicio < ate and e.colaborador_id = any (public.socios_ids()) and not public.agenda_reservado(e) group by 1) z;
   r := r || 'do nucleo e abertos: ' || coalesce(x, '-') || ' | ';
   t0 := clock_timestamp(); select count(*) into n from public.agenda_eventos e where public.agenda_reservado(e); ms := extract(epoch from clock_timestamp() - t0) * 1000;
   r := r || format('banco todo: %s reservados de %s (%s ms) | ', n, (select count(*) from public.agenda_eventos), round(ms));
@@ -150,6 +177,8 @@ end $$$ddl$;
   r := r || format('EQUIPE ve %s (dos quais reservados %s), ocupados %s de %s pessoas, soma %s de %s, %s ms | ', n, n3, n2, n4, n + n2, n_total, round(ms));
   t0 := clock_timestamp(); execute 'select count(*) from public.agenda_eventos' into n; ms := extract(epoch from clock_timestamp() - t0) * 1000;
   r := r || format('tabela inteira como equipe: %s linhas em %s ms | ', n, round(ms));
+  t0 := clock_timestamp(); execute 'select count(*), count(*) filter (where comigo), count(distinct grupo) from public.agenda_ocupados($1, $2)' into n, n2, n3 using de, ate; ms := extract(epoch from clock_timestamp() - t0) * 1000;
+  r := r || format('ocupados: %s blocos em %s compromissos, %s com quem consulta, %s ms | ', n, n3, n2, round(ms));
   execute 'select count(*) from public.agenda_eventos where id = $1' into n using v_res;
   execute 'with u as (update public.agenda_eventos set local = local where id = $1 returning 1) select count(*) from u' into n2 using v_res;
   execute 'with d as (delete from public.agenda_eventos where id = $1 returning 1) select count(*) from d' into n3 using v_res;
@@ -191,6 +220,8 @@ end $$$ddl$;
   perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
 
   -- ===== definições =====
+  select count(*) into n from public.agenda_eventos e join public.v_agenda v on v.id = e.id where v.reservado is distinct from public.agenda_reservado(e);
+  r := r || format('coluna reservado x regra: %s divergencias no banco todo | ', n);
   select count(*) into n from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace where ns.nspname = 'public' and p.proname in ('agenda_participantes', 'agenda_repetir', 'agenda_serie_cancelar') and position('agenda_pode_ver' in pg_get_functiondef(p.oid)) > 0;
   select string_agg(polname || '/' || polcmd::text, ',' order by polname) into x from pg_policy where polrelid = 'public.agenda_eventos'::regclass;
   r := r || format('funcoes com a conferencia %s de 3 | politicas %s | visao %s | resumo para logados %s',

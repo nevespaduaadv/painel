@@ -22,7 +22,7 @@ function prazoParaEvento(z){const d=parseD(z.prazo);return {id:"prazo:"+z.origem
    vista: audiência, perícia e prazo, o que vem de tarefa e o que a pessoa marcar como "Mostrar detalhes para a equipe". */
 const eSocio=id=>!!id&&A.colab.find(c=>c.id===id)?.nucleo==="socios";
 const TIPO_ABERTO=["audiencia","pericia","prazo"];
-const ocupadoParaEvento=x=>({id:"ocup:"+x.chave,titulo:"Ocupado",inicio:x.inicio,fim:x.fim,dia_inteiro:!!x.dia_inteiro,colaborador_id:x.colaborador_id,colaborador_nome:x.colaborador_nome,tipo:"reservado",origem:"reservado",ocupado:true});
+const ocupadoParaEvento=x=>({id:"ocup:"+x.chave,titulo:"Ocupado",inicio:x.inicio,fim:x.fim,dia_inteiro:!!x.dia_inteiro,colaborador_id:x.colaborador_id,colaborador_nome:x.colaborador_nome,tipo:"reservado",origem:"reservado",ocupado:true,grupo:x.grupo||null,copia:x.original===false,comigo:x.comigo===true});
 async function carregar(){
   if(A.carregando)return;A.carregando=true;
   try{const {ini,fim}=intervalo();const de=addD(ini,-7),ate=addD(fim,7);
@@ -76,7 +76,11 @@ const nomesPart=ev=>partsDe(ev).map(x=>String(x.colaborador_nome||"").split(" ")
 function visiveis(){
   const meu=meuColab();
   const todos=todosItens();const originais=A.quem==="equipe"?new Set(A.eventos.filter(x=>!x.convite_de).map(x=>x.id)):null;
-  return todos.filter(ev=>!(originais&&ev.convite_de&&originais.has(ev.convite_de))&&(A.semHora||!semHorario(ev))&&(A.quem==="equipe"||(A.quem==="minha"?(!meu||ev.colaborador_id===meu.id||!ev.colaborador_id):ev.colaborador_id===A.quem)));
+  /* reservados, na visão de toda a equipe: um bloco por compromisso (o de quem marcou), não um por convidado; e nenhum quando quem olha também
+     foi convidado, porque a cópia dele já está na lista. Na agenda de uma pessoa, o bloco dela aparece sempre. */
+  const gruposOrig=originais?new Set(A.ocupados.filter(x=>!x.copia&&x.grupo).map(x=>x.grupo)):null;
+  const ocupadoRepetido=ev=>!!gruposOrig&&ev.ocupado&&(ev.comigo||(ev.copia&&ev.grupo&&gruposOrig.has(ev.grupo)));
+  return todos.filter(ev=>!ocupadoRepetido(ev)&&!(originais&&ev.convite_de&&originais.has(ev.convite_de))&&(A.semHora||!semHorario(ev))&&(A.quem==="equipe"||(A.quem==="minha"?(!meu||ev.colaborador_id===meu.id||!ev.colaborador_id):ev.colaborador_id===A.quem)));
 }
 function abrir(ev){
   if(ev.ocupado){

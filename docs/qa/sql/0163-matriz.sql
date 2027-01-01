@@ -95,6 +95,17 @@ select pg_temp.entra('22222222-2222-2222-2222-222222222222');
 set local role authenticated;
 select pg_temp.confere('C1. quem marcou o 06 vê o 06; o convite reservado do 07 não aparece', pg_temp.vejo() = '02,03,05,06,08,08,09,10', pg_temp.vejo());
 select pg_temp.confere('C2. "Ocupado" mostra quem é do núcleo e também o convidado do 07', pg_temp.ocupados() = '01:Adm,04:Adm,07:Adm,07:Jur,11:Adm', pg_temp.ocupados());
+select pg_temp.confere('C2b. os dois blocos do 07 vêm no mesmo grupo: um é o original, o outro a cópia; nenhum é "comigo" para quem não foi convidado',
+  (select count(distinct o.grupo) = 1 and count(*) = 2 and count(*) filter (where o.original) = 1 and count(*) filter (where o.comigo) = 0
+     from public.agenda_ocupados(date_trunc('day', now()) + interval '1 day', date_trunc('day', now()) + interval '2 days') o
+    where o.inicio = date_trunc('day', now()) + interval '1 day 7 hours'));
+reset role;
+select pg_temp.entra('44444444-4444-4444-4444-444444444444');
+set local role authenticated;
+select pg_temp.confere('C2c. para o convidado do 07, o bloco de quem marcou vem como "comigo"',
+  (select count(*) = 1 and bool_and(o.comigo) and bool_and(o.original)
+     from public.agenda_ocupados(date_trunc('day', now()) + interval '1 day', date_trunc('day', now()) + interval '2 days') o
+    where o.inicio = date_trunc('day', now()) + interval '1 day 7 hours'));
 reset role;
 select pg_temp.entra('33333333-3333-3333-3333-333333333333');
 set local role authenticated;
@@ -135,6 +146,10 @@ select pg_temp.confere('E3. reunião, compromisso e outro de quem é do núcleo 
 select pg_temp.confere('E4. compromisso da equipe nunca é reservado, mesmo sem a marca', not public.agenda_reservado(e))
   from public.agenda_eventos e where e.id = '00000000-0000-4000-8000-00000000e005';
 
+select pg_temp.confere('E5. a coluna "reservado" da visão (caminho rápido) diz o mesmo que a regra, linha a linha',
+  not exists (select 1 from public.agenda_eventos e join public.v_agenda v on v.id = e.id where e.titulo like 'TM-%' and v.reservado is distinct from public.agenda_reservado(e)),
+  (select string_agg(left(e.titulo, 5), ',') from public.agenda_eventos e join public.v_agenda v on v.id = e.id where e.titulo like 'TM-%' and v.reservado is distinct from public.agenda_reservado(e)));
+
 -- ===== F. mudança de núcleo vale na hora; inativo e quem não tem login =====
 -- (núcleo e situação da ficha só mudam pela administradora: a sessão é a dela, com o papel do banco)
 select pg_temp.entra('11111111-1111-1111-1111-111111111111');
@@ -156,6 +171,7 @@ select pg_temp.confere('F3. quem não tem login não chama nada disso',
   not has_function_privilege('anon', 'public.agenda_ocupados(timestamptz, timestamptz)', 'execute') and not has_function_privilege('anon', 'public.sou_socio()', 'execute')
   and not has_function_privilege('anon', 'public.agenda_pode_ver(public.agenda_eventos)', 'execute') and not has_function_privilege('anon', 'public.agenda_reservado(public.agenda_eventos)', 'execute')
   and not has_function_privilege('anon', 'public.e_socio(uuid)', 'execute') and not has_function_privilege('authenticated', 'public.e_socio(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.socios_ids()', 'execute')
   and not has_function_privilege('authenticated', 'public.resumo_diario_texto(uuid)', 'execute'));
 select pg_temp.confere('F4. a visão segue as regras de quem consulta',
   (select reloptions::text from pg_class where oid = 'public.v_agenda'::regclass) like '%security_invoker=true%');
