@@ -64,7 +64,7 @@ const AVISOS = [
 ];
 const PERFIS = { admin: { id: 'u-admin', nome: 'Ana Teste', papel: 'admin', acessos: [] }, juridico: { id: 'u-jur', nome: 'Caio Teste', papel: 'colaborador', acessos: ['juridico', 'clientes'] } };
 const sessao = (perfil) => ({ access_token: 'lab', refresh_token: 'lab', token_type: 'bearer', expires_in: 86400, expires_at: Math.floor(Math.max(Date.now(), AGORA.getTime()) / 1000) + 86400 * 365, user: { id: perfil.id, email: perfil.id + '@lab', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' } });
-async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', hash = '#painel', extraLS = {}, cron = false, dsf = 1, agendaExtra = [] } = {}) {
+async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, tema = 'light', hash = '#painel', extraLS = {}, cron = false, dsf = 1, agendaExtra = [], agenda = null, ocupados = [] } = {}) {
   const P = PERFIS[perfil]; const s = sessao(P); const escritas = []; const erros = []; const leituras = [];
   const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, deviceScaleFactor: dsf, hasTouch: w < 900, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' });
   await ctx.clock.install({ time: AGORA }); // Date/Timers do navegador partem do instante fixo e correm normalmente
@@ -73,19 +73,19 @@ async function contexto(b, { perfil = 'admin', casca = 'v3', w = 1440, h = 900, 
     const req = rota.request(); const u = new URL(req.url()); const p = u.pathname; const m = req.method(); const unico = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
     const json = (b, status = 200, extra = {}) => rota.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'content-range': '0-0/0', ...extra }, body: JSON.stringify(b) });
     if (m === 'GET') leituras.push(p + u.search);
-    if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS' && !p.startsWith('/auth/')) { escritas.push(m + ' ' + p + u.search + ' ' + (req.postData() || '').slice(0, 200));
+    if (m !== 'GET' && m !== 'HEAD' && m !== 'OPTIONS' && !p.startsWith('/auth/')) { escritas.push(m + ' ' + p + u.search + ' ' + (req.postData() || '').slice(0, 400));
       if (m === 'POST' && p.startsWith('/rest/v1/avisos_leituras')) { try { const c = JSON.parse(req.postData() || '{}'); const a = AVISOS.find(x => x.id === c.aviso_id); if (a) a.lida = true; } catch (_) {} }
       if (m === 'POST' && p.startsWith('/rest/v1/rpc/agenda_participantes')) { let n = 0; try { n = (JSON.parse(req.postData() || '{}').p_colabs || []).length; } catch (_) {} return json({ ok: true, convidados: n, novos: n, retirados: 0 }); } /* 07/12: participantes da agenda */
       return json(m === 'POST' && /rpc/.test(p) ? null : (m === 'POST' ? (unico ? { id: 'novo-' + Date.now() } : [{ id: 'novo-' + Date.now() }]) : []), m === 'POST' ? 201 : 200); }
     if (p.startsWith('/auth/v1/user')) return json(s.user); if (p.startsWith('/auth/v1/token')) return json(s); if (p.startsWith('/auth/v1/logout')) return json({}, 204);
-    if (p.startsWith('/realtime/')) return rota.abort(); if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
+    if (p.startsWith('/realtime/')) return rota.abort(); if (p.startsWith('/rest/v1/rpc/agenda_ocupados')) return json(ocupados); /* 0163: horários reservados, só horário e pessoa */ if (p.startsWith('/rest/v1/rpc/')) return json(m === 'POST' ? [] : null);
     if (p.startsWith('/rest/v1/perfis')) return json(unico ? P : [P]);
     if (p.startsWith('/rest/v1/clientes')) return json(CLIENTES, 200, { 'content-range': `0-${CLIENTES.length - 1}/${CLIENTES.length}` });
     if (p.startsWith('/rest/v1/colaboradores')) { const pid = (u.searchParams.get('perfil_id') || '').replace('eq.', ''); const l = pid ? COLAB.filter(x => x.perfil_id === pid) : COLAB; if (unico) return l[0] ? json(l[0]) : json({ message: 'nenhum', code: 'PGRST116' }, 406); return json(l); }
     if (p.startsWith('/rest/v1/lembretes')) { if (m === 'GET') return json(lemFalha ? { message: 'falhou' } : lemLista, lemFalha ? 500 : 200); return json([], 201); }
     if (p.startsWith('/rest/v1/v_prazos')) return json(PRAZOS);
     if (p.startsWith('/rest/v1/v_tarefas')) { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const l = id ? TAREFAS.filter(t => t.id === id) : TAREFAS; return unico ? (l[0] ? json(l[0]) : json(null)) : json(l); }
-    if (p.startsWith('/rest/v1/v_agenda')) return json([...AGENDA, ...agendaExtra].filter(e => !e.cancelado));
+    if (p.startsWith('/rest/v1/v_agenda')) return json([...(agenda || AGENDA), ...agendaExtra].filter(e => !e.cancelado));
     if (p.startsWith('/rest/v1/agenda_eventos')) { const de = /^eq\.(.+)$/.exec(u.searchParams.get('convite_de') || '')?.[1]; return json(de ? agendaExtra.filter(e => e.convite_de === de && !e.cancelado).map(e => ({ colaborador_id: e.colaborador_id })) : []); }
     if (p.startsWith('/rest/v1/feriados')) return json(FERIADOS);
     if (p.startsWith('/rest/v1/tarefa_eventos')) return json(EVENTOS);
@@ -464,6 +464,72 @@ async function wikiPrints(b, pasta) {
     await pg.fill('#modalHost #ag-tit', 'Reunião de alinhamento do jurídico'); await pg.click('#modalHost .ag-part-c:has-text("Bia Teste")'); await pg.waitForTimeout(150);
     await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light-participantes.png') });
     if (!erros.length) ok('participantes: sem erro de script'); else falha('participantes erros: ' + JSON.stringify(erros.slice(0, 3)));
+    await ctx.close(); }
+
+  // ========== 3d. Agenda reservada do núcleo Sócios (pedido da sócia, 01/01/2027; migration 0163) ==========
+  rel.push('3d. Agenda reservada do núcleo Sócios');
+  { // quem NÃO é do núcleo (Caio, jurídico): o banco não entrega os reservados (RLS); chegam só horário e pessoa por agenda_ocupados
+    const OCUP = [{ chave: 'k1', inicio: ts(0, 9), fim: ts(0, 10), dia_inteiro: false, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste' }, { chave: 'k2', inicio: ts(0, 0), fim: ts(1, 0), dia_inteiro: true, colaborador_id: 'col-ana', colaborador_nome: 'Ana Teste' }];
+    const ABERTOS = AGENDA.filter(e => e.colaborador_id !== 'col-ana' || ['audiencia', 'pericia', 'prazo'].includes(e.tipo) || e.tarefa_id).map(e => ({ ...e, visivel_equipe: false, reservado: false }));
+    const { ctx, pg, erros, escritas, leituras } = await contexto(b, { perfil: 'juridico', casca: 'v3', hash: '#agenda', agenda: ABERTOS, ocupados: OCUP, extraLS: { 'pp-agenda-modo': 'dia', 'pp-agenda-quem': 'equipe', 'pp-agenda-sem-hora': '0' } });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda li.np-it[data-id]').length >= 1, null, { timeout: 10000 }).catch(() => {});
+    const itens = () => pg.evaluate(() => [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => ({ id: l.dataset.id, txt: l.textContent.replace(/\s+/g, ' ') })));
+    const l0 = await itens(); const o1 = l0.find(x => x.id === 'ocup:k1'), o2 = l0.find(x => x.id === 'ocup:k2');
+    if (o1 && o2 && /Ocupado/.test(o1.txt) && /reservado/.test(o1.txt) && /dia inteiro/.test(o2.txt) && !l0.some(x => /Reunião R1|Ligação com o banco|Almoço/.test(x.txt))) ok('equipe: o horário de quem é do núcleo aparece como “Ocupado”, com a marca “reservado”, sem assunto (com hora e de dia inteiro)'); else falha('ocupado (lista): ' + JSON.stringify(l0));
+    if (l0.some(x => x.id === 'e2' && /Audiência de conciliação/.test(x.txt))) ok('equipe: os compromissos abertos continuam com título'); else falha('ocupado (abertos): ' + JSON.stringify(l0.map(x => x.id)));
+    if (leituras.some(x => /\/rest\/v1\/rpc\/agenda_ocupados\?/.test(x) && /p_de=/.test(x) && /p_ate=/.test(x))) ok('a tela pede os horários reservados por leitura (GET agenda_ocupados com o período)'); else falha('ocupado (leitura): ' + JSON.stringify(leituras.filter(x => /rpc/.test(x)).slice(0, 4)));
+    await pg.click('#view-agenda li.np-it[data-id="ocup:k1"] .np-it-abrir'); await pg.waitForTimeout(400);
+    const pn = await pg.evaluate(() => ({ txt: document.querySelector('#view-agenda .np-painel')?.textContent.replace(/\s+/g, ' ') || '', botoes: [...document.querySelectorAll('#view-agenda .np-painel .np-p-pe button, #view-agenda .np-painel .np-p-pe a')].map(x => x.textContent.trim()) }));
+    if (/Ocupado/.test(pn.txt) && /Compromisso reservado/.test(pn.txt) && /Agenda de\s*Ana Teste/.test(pn.txt) && !pn.botoes.length) ok('painel do “Ocupado”: quando e de quem, aviso de reservado, nenhum botão (não edita, não inicia cronômetro)'); else falha('ocupado (painel): ' + JSON.stringify(pn));
+    await pg.screenshot({ path: path.join(OUT, 'agenda-1440-light-ocupado.png') });
+    // grade da semana: o bloco aparece no horário
+    await pg.click(':is(#view-agenda, #np-barra-vista) .np-seg button[data-k="semana"]'); await pg.waitForTimeout(700);
+    const gr = await pg.evaluate(() => ({ grade: !!document.querySelector('#view-agenda .ag-grade'), chips: [...document.querySelectorAll('#view-agenda .ag-ev.ocupado')].map(c => c.textContent.replace(/\s+/g, ' ').trim()) }));
+    if (!gr.grade) { await pg.evaluate(() => { const bt = [...document.querySelectorAll(':is(#view-agenda, #np-barra-vista) .np-seg button')].find(x => x.dataset.k === 'grade'); bt && bt.click(); }); await pg.waitForTimeout(600); }
+    const gr2 = await pg.evaluate(() => [...document.querySelectorAll('#view-agenda .ag-ev.ocupado')].map(c => c.textContent.replace(/\s+/g, ' ').trim()));
+    if (gr2.length === 2 && gr2.every(c => /Ocupado/.test(c)) && gr2.some(c => /^09:00 Ocupado/.test(c))) ok('grade da semana: dois blocos “Ocupado” (um às 09:00, um de dia inteiro)'); else falha('ocupado (grade): ' + JSON.stringify(gr2));
+    // formulário: a caixa só existe quando a agenda é de alguém do núcleo
+    await pg.evaluate(() => { const bt = [...document.querySelectorAll('#np-acao button, #view-agenda button, #np-barra-vista button, .np-topo button')].find(x => /^\+?\s*Compromisso$/.test(x.textContent.trim())); bt && bt.click(); }); await pg.waitForTimeout(500);
+    const cx = () => pg.evaluate(() => { const f = document.querySelector('#modalHost #ag-vis'), c = document.querySelector('#modalHost #ag-visivel'); return { existe: !!f, oculto: !f || f.hidden || getComputedStyle(f).display === 'none', marcado: !!c?.checked, travado: !!c?.disabled, nota: document.querySelector('#modalHost #ag-vis-nota')?.textContent || '', dono: document.querySelector('#modalHost #ag-colab')?.selectedOptions[0]?.textContent }; });
+    const c0 = await cx();
+    if (c0.existe && c0.oculto && c0.dono === 'Caio Teste') ok('novo compromisso na agenda de alguém da equipe: sem a caixa “Mostrar detalhes para a equipe”'); else falha('caixa (equipe): ' + JSON.stringify(c0));
+    await pg.fill('#modalHost #ag-tit', 'Compromisso aberto da equipe'); const n0 = escritas.length;
+    await pg.evaluate(() => { document.querySelector('#modalHost .btn.primary').click(); }); await pg.waitForTimeout(800);
+    const i0 = escritas.slice(n0).find(x => /^POST \/rest\/v1\/agenda_eventos/.test(x)) || '';
+    if (/"colaborador_id":"col-caio"/.test(i0) && !/visivel_equipe/.test(i0)) ok('gravar na agenda da equipe: não envia visivel_equipe'); else falha('caixa (gravar equipe): ' + i0);
+    await pg.waitForTimeout(300); await pg.evaluate(() => { const bt = [...document.querySelectorAll('#np-acao button, #view-agenda button, #np-barra-vista button, .np-topo button')].find(x => /^\+?\s*Compromisso$/.test(x.textContent.trim())); bt && bt.click(); }); await pg.waitForTimeout(500);
+    await pg.selectOption('#modalHost #ag-colab', 'col-ana'); await pg.waitForTimeout(150); const c1 = await cx();
+    if (!c1.oculto && !c1.marcado && !c1.travado && /^Reservado: só o núcleo Sócios/.test(c1.nota)) ok('trocar a agenda para alguém do núcleo: a caixa aparece desmarcada, com o aviso de reservado'); else falha('caixa (núcleo): ' + JSON.stringify(c1));
+    await pg.selectOption('#modalHost #ag-tipo', 'audiencia'); await pg.waitForTimeout(150); const c2 = await cx();
+    if (c2.travado && /ficam sempre à vista/.test(c2.nota)) ok('tipo Audiência: a caixa trava e avisa que fica sempre à vista'); else falha('caixa (audiência): ' + JSON.stringify(c2));
+    await pg.selectOption('#modalHost #ag-tipo', 'reuniao'); await pg.check('#modalHost #ag-visivel'); await pg.waitForTimeout(150); const c3 = await cx();
+    await pg.fill('#modalHost #ag-tit', 'Reunião geral'); const n1 = escritas.length;
+    await pg.evaluate(() => { document.querySelector('#modalHost .btn.primary').click(); }); await pg.waitForTimeout(800);
+    const i1 = escritas.slice(n1).find(x => /^POST \/rest\/v1\/agenda_eventos/.test(x)) || '';
+    if (c3.marcado && /Toda a equipe vê/.test(c3.nota) && /"colaborador_id":"col-ana"/.test(i1) && /"visivel_equipe":true/.test(i1)) ok('marcar a caixa e salvar: grava visivel_equipe = true'); else falha('caixa (gravar aberto): ' + JSON.stringify({ c3, i1 }));
+    if (!erros.length) ok('agenda reservada (equipe): sem erro de script'); else falha('agenda reservada erros: ' + JSON.stringify(erros.slice(0, 3)));
+    await ctx.close(); }
+  { // quem É do núcleo (Ana): vê tudo; o painel diz o que está reservado; o cronômetro não leva o título para as horas
+    const TUDO = AGENDA.map(e => ({ ...e, visivel_equipe: false, reservado: e.colaborador_id === 'col-ana' && !['audiencia', 'pericia', 'prazo'].includes(e.tipo) && !e.tarefa_id }));
+    const { ctx, pg, erros, escritas } = await contexto(b, { casca: 'v3', hash: '#agenda', agenda: TUDO, extraLS: { 'pp-agenda-modo': 'dia', 'pp-agenda-quem': 'minha', 'pp-agenda-sem-hora': '0' } });
+    await pg.waitForFunction(() => document.querySelectorAll('#view-agenda li.np-it[data-id]').length >= 1, null, { timeout: 10000 }).catch(() => {});
+    const l0 = await pg.evaluate(() => [...document.querySelectorAll('#view-agenda li.np-it[data-id]')].map(l => ({ id: l.dataset.id, txt: l.textContent.replace(/\s+/g, ' ') })));
+    if (l0.some(x => x.id === 'e1' && /Reunião R1/.test(x.txt)) && !l0.some(x => /^ocup:/.test(x.id))) ok('núcleo: vê os próprios compromissos com título; nenhum “Ocupado”'); else falha('núcleo (lista): ' + JSON.stringify(l0));
+    await pg.click('#view-agenda li.np-it[data-id="e1"] .np-it-abrir'); await pg.waitForTimeout(400);
+    const pn = await pg.evaluate(() => document.querySelector('#view-agenda .np-painel')?.textContent.replace(/\s+/g, ' ') || '');
+    if (/Visibilidade\s*Reservado: o restante da equipe vê só “Ocupado”/.test(pn)) ok('painel do compromisso reservado: linha “Visibilidade” diz o que a equipe vê'); else falha('núcleo (painel): ' + pn.slice(0, 400));
+    await pg.click('#view-agenda .np-painel .np-p-pe button:has-text("Editar")'); await pg.waitForTimeout(700);
+    const f0 = await pg.evaluate(() => { const f = document.querySelector('#modalHost #ag-vis'), c = document.querySelector('#modalHost #ag-visivel'); return { visivel: !!f && !f.hidden, marcado: !!c?.checked }; });
+    const n0 = escritas.length; await pg.check('#modalHost #ag-visivel'); await pg.evaluate(() => { document.querySelector('#modalHost .btn.primary').click(); }); await pg.waitForTimeout(800);
+    const p0 = escritas.slice(n0).find(x => /^PATCH \/rest\/v1\/agenda_eventos\?id=eq\.e1/.test(x)) || '';
+    if (f0.visivel && !f0.marcado && /"visivel_equipe":true/.test(p0)) ok('editar um reservado e marcar a caixa: PATCH com visivel_equipe = true'); else falha('núcleo (editar): ' + JSON.stringify({ f0, p0 }));
+    await pg.waitForTimeout(400); await pg.click('#view-agenda li.np-it[data-id="e1"] .np-it-abrir'); await pg.waitForTimeout(400);
+    const temCron = await pg.evaluate(() => !!document.querySelector('#view-agenda .np-painel .np-cron-evento'));
+    if (temCron) { const n1 = escritas.length; await pg.click('#view-agenda .np-painel .np-cron-evento'); await pg.waitForTimeout(900);
+      const r1 = escritas.slice(n1).find(x => /rpc\/ts_cronometro_iniciar/.test(x)) || '';
+      if (/"p_descricao":"Compromisso reservado"/.test(r1) && !/Reunião R1/.test(r1)) ok('cronômetro em compromisso reservado: as horas nascem como “Compromisso reservado”, sem o título'); else falha('núcleo (cronômetro): ' + JSON.stringify(escritas.slice(n1)).slice(0, 500)); }
+    else falha('núcleo (cronômetro): botão do cronômetro não apareceu no painel');
+    if (!erros.length) ok('agenda reservada (núcleo): sem erro de script'); else falha('agenda reservada núcleo erros: ' + JSON.stringify(erros.slice(0, 3)));
     await ctx.close(); }
 
   // ========== 4. Avisos V3.1 ==========

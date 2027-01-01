@@ -624,7 +624,7 @@
       el("tbody", {}, ...grupos.flatMap((g) => {
         const a0 = g.a, tot = g.itens.reduce((x, y) => x + +y.horas, 0), nPend = g.itens.filter((x) => x.status === "pendente").length;
         const titulo = a0.tarefa_id ? [el("span", { class: "np-num" }, a0.tarefa_numero ? "#" + a0.tarefa_numero + " " : ""), window.PP_TAREFAS?.abrir ? el("button", { type: "button", class: "np-link", title: "Abrir a tarefa", onclick: () => window.PP_TAREFAS.abrir(a0.tarefa_id) }, a0.tarefa_titulo || "Tarefa") : (a0.tarefa_titulo || "Tarefa")]
-          : a0.evento_id ? ["Compromisso: ", a0.evento_titulo || "sem título"] : ["Sem tarefa"];
+          : a0.evento_id ? ["Compromisso: ", a0.evento_titulo || "reservado"] : ["Sem tarefa"]; /* sem título = compromisso reservado do núcleo Sócios (0163): quem aprova vê as horas, não o assunto */
         const ctx = [a0.colaborador_nome, a0.tarefa_id && a0.tarefa_aberta_por ? "aberta por " + a0.tarefa_aberta_por : null,
           a0.tarefa_id ? (a0.tarefa_status === "concluida" ? "concluída" + (a0.tarefa_concluida_em ? " em " + fmt(String(a0.tarefa_concluida_em).slice(0, 10)) : "") : a0.tarefa_status === "cancelada" ? "cancelada" : "em aberto") : null,
           `${g.itens.length} lançamento(s) · ${hFmt(tot)}`].filter(Boolean).join(" · ");
@@ -724,19 +724,21 @@
   /* 19/12 (sócia): o compromisso da agenda ganha o cronômetro, como a tarefa, no lugar do "Lançar horas". Compromisso que espelha uma tarefa
      conta o tempo na tarefa. O botão mostra "Parar cronômetro" quando é este compromisso que está contando. */
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /* compromisso reservado do núcleo Sócios (0163): o título não vai para o lançamento, que a controladoria lê ao aprovar */
+  const descEv = (e) => e && e.reservado === true ? "Compromisso reservado" : (String((e && e.titulo) || "").replace(/^PRAZO FATAL:\s*/, "") || null);
   function botaoCronEvento(e) {
     const rot = el("span", {}, "Iniciar cronômetro");
     const meuAqui = () => { const c = H.cron; return !!c && ((e.tarefa_id && c.tarefa_id === e.tarefa_id) || (!e.tarefa_id && c.evento_id && c.evento_id === e.id)); };
     const pintar = () => { const on = meuAqui(); rot.textContent = on ? "Parar cronômetro" : "Iniciar cronômetro"; b.title = on ? "Para a contagem, grava as horas e pergunta o que foi feito" : "Conta em seu nome o tempo deste compromisso"; b.setAttribute("aria-pressed", String(on)); };
     const b = NPUI.btn(rot, { cls: "np-cron-evento", onclick: async () => { if (b.disabled) return; b.disabled = true;
       try { await cronAtual();
-        if (meuAqui()) { await pararEDetalhar({ descricao: String(e.titulo || "").replace(/^PRAZO FATAL:\s*/, "") || null }); }
+        if (meuAqui()) { await pararEDetalhar({ descricao: descEv(e) }); }
         else {
           if (!meu()) throw new Error("Seu usuário não está vinculado a um colaborador. Peça à gestão para salvar o seu perfil em Pessoas e acessos.");
           if (H.cron) { const ok = await npConfirmar({ titulo: "Trocar o que está contando?", mensagem: "Você já está com um cronômetro ligado. Deseja parar lá, gravando o tempo, e iniciar neste compromisso?", confirmar: "Parar lá e iniciar aqui" }); if (!ok) return; await pararDireto({}); }
           const cod = (re) => H.ativ.find((x) => x.ativa && re.test(x.codigo + " " + x.nome))?.codigo;
           const { data, error } = await SB.rpc("ts_cronometro_iniciar", { p_cliente: e.cliente_id || null, p_tarefa: e.tarefa_id || null, p_processo: e.processo_id || null,
-            p_atividade: (e.tipo === "audiencia" && cod(/audi/i)) || (e.tipo === "reuniao" && cod(/reuni/i)) || null, p_descricao: String(e.titulo || "").replace(/^PRAZO FATAL:\s*/, "") || null,
+            p_atividade: (e.tipo === "audiencia" && cod(/audi/i)) || (e.tipo === "reuniao" && cod(/reuni/i)) || null, p_descricao: descEv(e),
             p_evento: !e.tarefa_id && UUID.test(String(e.id || "")) ? e.id : null });
           if (error) throw new Error(error.message);
           H.cron = data; inval(); toast("Cronômetro ligado neste compromisso.");

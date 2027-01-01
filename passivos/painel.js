@@ -46,7 +46,10 @@ const addDia=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const hojeD=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
 async function carregarAgendaMes(ini,fim,quieto){
   const chave=isoD(ini);if(D.cal.chave===chave||D.cal.carregando)return;D.cal.carregando=true;
-  try{const {data,error}=await SB.from("v_agenda").select("id,titulo,inicio,fim,dia_inteiro,colaborador_id,colaborador_nome,cliente_nome,tipo,origem,tarefa_id,lead_id,link").gte("inicio",ini.toISOString()).lt("inicio",fim.toISOString()).eq("cancelado",false).order("inicio");
+  /* "reservado" (0163) diz ao cronômetro do compromisso para não levar o título ao lançamento de horas; se a coluna ainda não existir, a leitura segue sem ela */
+  try{const CAMPOS="id,titulo,inicio,fim,dia_inteiro,colaborador_id,colaborador_nome,cliente_nome,tipo,origem,tarefa_id,lead_id,link";
+    const ler=c=>SB.from("v_agenda").select(c).gte("inicio",ini.toISOString()).lt("inicio",fim.toISOString()).eq("cancelado",false).order("inicio");
+    let {data,error}=await ler(CAMPOS+",reservado");if(error)({data,error}=await ler(CAMPOS));
     if(error)throw error;D.cal.agenda=data||[];D.cal.chave=chave}
   catch(e){console.warn("painel agenda",e)}finally{D.cal.carregando=false}
   if(!quieto&&S.tab==="painel")render();

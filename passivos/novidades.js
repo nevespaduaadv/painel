@@ -11,6 +11,8 @@
 (() => {
 "use strict";
 const ITENS = [
+  { id: "2027-01-01-agenda-reservada", data: "2027-01-01", titulo: "Agenda: compromissos do núcleo Sócios ficam reservados",
+    texto: "Na Agenda, os compromissos de quem é do núcleo Sócios aparecem para o restante da equipe como “Ocupado” no horário, sem o assunto. Audiência, perícia, prazo e o que vem de tarefa continuam à vista. A agenda da equipe não muda.", tela: "agenda", manual: "agenda" },
   { id: "2026-12-25-ctrl-k", data: "2026-12-25", titulo: "Ctrl+K: buscar e criar de qualquer tela",
     texto: "Ctrl+K abre a busca de qualquer lugar. Ela também entende comandos: digite “tarefa” e escolha “Nova tarefa”, ou o nome de uma tela para ir até ela. Na lateral, a seta ao lado do botão de criar abre as outras criações.", manual: "novidades" },
   { id: "2026-12-25-calculadora-prazo", data: "2026-12-25", titulo: "Calculadora de prazo ao lado do Prazo fatal",
