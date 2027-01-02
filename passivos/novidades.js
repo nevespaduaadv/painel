@@ -11,6 +11,8 @@
 (() => {
 "use strict";
 const ITENS = [
+  { id: "2027-01-01-relatorios", data: "2027-01-01", titulo: "Relatórios: monte o seu, em Excel ou PDF timbrado",
+    texto: "Nova tela em Equipe e gestão. Escolha a base (Tarefas e prazos ou Processos), marque as colunas, filtre, ordene e agrupe. Sai em Excel ou em PDF com a logo do escritório, e o formato pode ser guardado como modelo, só para você ou para toda a equipe.", tela: "relatorios", manual: "relatorios" },
   { id: "2027-01-01-cliente-interno", data: "2027-01-01", titulo: "Carteira sem o cliente interno do escritório",
     texto: "O cliente “Neves Pádua Advocacia”, usado para horas e tarefas de trabalho interno, saiu da lista e das contagens da Carteira e do Acompanhamento PJ. Ele continua disponível ao escolher o cliente em tarefas, horas e agenda, e aparece na busca.", tela: "clientes" },
   { id: "2027-01-01-agenda-reservada", data: "2027-01-01", titulo: "Agenda: compromissos do núcleo Sócios ficam reservados",

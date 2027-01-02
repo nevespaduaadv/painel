@@ -172,6 +172,13 @@
   "em": "equipe"
  },
  {
+  "tab": "relatorios",
+  "label": "Relatórios",
+  "cls": "np-v3-only area-equipe",
+  "hash": "",
+  "em": "equipe"
+ },
+ {
   "tab": "ponto",
   "label": "Ponto (gestão)",
   "cls": "area-equipe",

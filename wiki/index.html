@@ -395,6 +395,7 @@ ${tabela(['Antes','Agora'],[
  ['Comercial (leads) e Atendimento','Saíram do sistema; do comercial fica só a '+ir('conhecimento','Base de conhecimento')]])}
 <h2>Novo</h2>
 <ul>
+<li><b>Relatórios: monte o seu, em Excel ou PDF timbrado</b> (01/01): em ${ir('relatorios','Equipe e gestão › Relatórios')}, escolha a base (Tarefas e prazos ou Processos), marque as colunas, filtre, ordene e agrupe. Sai em Excel ou em PDF com a logo do escritório. O formato pode ser guardado como modelo, só para você ou para toda a equipe. Cada pessoa gera com os dados que já enxerga nas telas.</li>
 <li><b>Carteira sem o cliente interno do escritório</b> (01/01): o cliente “Neves Pádua Advocacia”, usado para horas e tarefas de trabalho interno, saiu da lista e das contagens da Carteira e do Acompanhamento PJ. Continua disponível ao escolher o cliente em tarefas, horas e agenda, e aparece na busca.</li>
 <li><b>Agenda: compromissos do núcleo Sócios ficam reservados</b> (01/01): na ${ir('agenda','Agenda')}, o restante da equipe vê ${ui('Ocupado')} no horário, sem o assunto. Audiência, perícia, prazo e o que vem de tarefa continuam à vista; ${ui('Mostrar detalhes para a equipe')}, no formulário, abre um compromisso a todos. A agenda da equipe não muda. ${ir('agenda','Ver Quem vê o quê')}.</li>
 <li><b>Ctrl+K: buscar e criar de qualquer tela</b> (25/12): ${ui('Ctrl K')} abre a busca de qualquer lugar, mesmo com o cursor em um campo (a tecla ${ui('/')} continua valendo). Além de clientes, contratos e processos, a busca entende comandos: digite “tarefa” e escolha ${ui('Nova tarefa')}, ou o nome de uma tela para ir até ela. Aberta sem texto, ela lista o que você pode criar. Na lateral, a seta ao lado do botão de criar da tela abre as outras criações (compromisso, cliente, negociação), sem sair de onde você está.</li>
@@ -1086,6 +1087,20 @@ ${passos(['Marque os lançamentos conferidos.','Clique em '+ui('Aprovar marcados
 <h2>Configurações</h2>
 <p>O catálogo de atividades, as tabelas de valor por hora e os dados por cliente (tabela, horas contratadas e honorário) são mantidos por quem gere as horas e pelas sócias.</p>
 ${shot('horas-config',['Catálogo de atividades.','Cobrável por padrão.','Ativa.','Atividade e código.'],'Atividades')}
+`});
+
+P.push({id:'relatorios',g:'Equipe e gestão',t:'Relatórios',lead:'Monte um relatório escolhendo a base, as colunas, os filtros, a ordem e o agrupamento; baixe em Excel ou gere o PDF timbrado; guarde o formato como modelo.',cam:'Equipe e gestão > Relatórios',sys:'relatorios',quem:'toda a equipe (cada pessoa com os dados que já enxerga nas telas)',kw:'relatório relatórios construtor colunas filtros período agrupar ordenar excel pdf timbrado modelo modelos salvar compartilhar exportar planilha tarefas processos',rel:['tarefas','processos','horas'],h:`
+<h2>Como montar</h2>
+<ol><li>Escolha a base: ${ui('Tarefas e prazos')} ou ${ui('Processos')}. Processos só aparece para quem acessa a tela de Processos.</li><li>Em ${ui('Colunas')}, marque o que deve sair. ${ui('Padrão')} volta ao conjunto inicial.</li><li>Em ${ui('Filtros e ordem')}, escolha o período (por prazo ideal, prazo fatal, criação ou conclusão), a situação, o responsável e o cliente. As listas só oferecem o que existe nos dados.</li><li>Escolha ${ui('Ordenar por')} e, se quiser, ${ui('Agrupar por')}: o relatório sai em blocos, cada um com a contagem.</li><li>Confira a ${ui('Prévia')}: ela mostra as 30 primeiras linhas e o total.</li></ol>
+<h2>Excel e PDF</h2>
+<ul><li>${ui('Baixar Excel')}: todas as linhas do relatório, com data como data e valor como número, para filtrar e somar.</li><li>${ui('Gerar PDF')}: abre a janela de impressão com a logo do escritório, o título, os filtros usados, a data e quem emitiu. Escolha ${ui('Salvar como PDF')} na impressora. Com mais de 8 colunas a folha em pé fica apertada; para muitas colunas, prefira o Excel.</li><li>${ui('Título do relatório')} é o que aparece no topo do PDF e no nome do arquivo.</li><li>${ui('Atualizar dados')} lê de novo a base, para pegar o que mudou depois que a tela foi aberta.</li></ul>
+<h2>Modelos</h2>
+<p>${ui('Salvar modelo…')} guarda o formato com um nome: colunas, filtros, ordem e agrupamento. Marque ${ui('Disponível para toda a equipe')} para que os colegas também o vejam em ${ui('Modelo')}.</p>
+${regra('O modelo guarda só o formato. Os dados são lidos na hora, com o acesso de quem está gerando: um modelo da equipe não mostra a ninguém o que a pessoa já não vê nas telas.')}
+<ul><li>Só quem criou altera ou exclui o próprio modelo. Modelo da equipe também pode ser alterado ou excluído pelas sócias.</li><li>Em um modelo de outra pessoa, ${ui('Salvar modelo…')} cria uma cópia sua.</li></ul>
+<h2>O que cada pessoa enxerga</h2>
+<ul><li>Tarefas: o mesmo recorte de ${ir('tarefas','Tarefas e prazos')}. Sócias veem tudo; quem acompanha as tarefas da equipe vê as dos núcleos que acompanha; os demais, as próprias e as que abriram.</li><li>Processos: todos os processos, para quem tem acesso à tela de ${ir('processos','Processos')}.</li></ul>
+${nota('Nesta primeira versão há duas bases. Clientes, Publicações, Horas e Agenda entram nas próximas etapas. Os relatórios de horas continuam em Horas › Relatórios.')}
 `});
 
 P.push({id:'gestao-visao',g:'Equipe e gestão',t:'Visão geral da gestão',m:'Visão geral',lead:'O painel da gestão: alertas da operação, produtividade da equipe e as movimentações de tarefas.',cam:'Equipe e gestão > Visão geral',sys:'visao',quem:'gestão e sócias',kw:'gestão visão geral alertas prazos vencidos carteira jurídico financeiro equipe produtividade horas movimentações tarefas canceladas prazo alterado responsável trocado',rel:['equipe','growth','horas'],h:`
