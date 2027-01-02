@@ -221,7 +221,7 @@ function cardDividas(c,st){
   else sec.append(el("div",{class:"tbl"},el("table",{},el("thead",{},el("tr",{},el("th",{},"Banco"),el("th",{},"Tipo"),el("th",{class:"num"},"Valor"),el("th",{},"Atraso"),el("th",{},"Avalista"),el("th",{},"Garantia"),el("th",{},"Contrato"),el("th",{},"Processo"),el("th",{}))),
     el("tbody",{},ds.map(d=>el("tr",{},el("td",{},el("b",{},d.banco),d.observacoes?el("div",{class:"note"},d.observacoes):null),el("td",{},d.tipo||"—"),el("td",{class:"num"},d.valor!=null?BRL(+d.valor):"—"),
       el("td",{},d.atraso_meses==null?"—":d.atraso_meses===0?el("span",{class:"pill g"},"em dia"):el("span",{class:"pill "+(d.atraso_meses>=6?"e3":"e2")},d.atraso_meses+" m")),
-      el("td",{},d.avalista?el("span",{},el("b",{},d.avalista_nome||"sim"),d.avalista_cpf?el("div",{class:"note"},d.avalista_cpf):null,d.avalista_tem_bens===true?el("div",{class:"note"},"tem bens"):null):"não"),
+      el("td",{},d.avalista?el("span",{},el("b",{},d.avalista_nome||"sim"),d.avalista_cpf?el("div",{class:"note"},typeof mascaraDoc==="function"?mascaraDoc(d.avalista_cpf):"••••"):null,d.avalista_tem_bens===true?el("div",{class:"note"},"tem bens"):null):"não"),
       el("td",{},d.garantia?el("span",{class:"pill e3",title:d.garantia_descricao||""},d.garantia_descricao||"sim"):"não"),el("td",{},SN(d.contrato_em_maos)),el("td",{},SN(d.processo)),
       el("td",{class:"r"},edita?el("button",{class:"btn sm",onclick:()=>formDivida(c,d)},"Editar"):null)))))));
   return sec;
