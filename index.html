@@ -2968,6 +2968,13 @@ td input:not([type="checkbox"]):not([type="radio"]){width:84px;padding:4px 6px;b
 .empty h3{color:var(--fg);margin-bottom:6px}
 .toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--navy);color:var(--on-dark);padding:10px 16px;border-radius:var(--r);font-size:14px;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .ro .edit-only{display:none!important}
+/* Pré-visualização como cliente (blindagem PR 1): banner fixo no fluxo, lista lateral e downloads fora */
+.previa-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--navy);color:var(--on-dark);padding:10px 18px;font-size:13.5px;font-weight:600}
+.previa-banner[hidden]{display:none!important}
+.previa-banner .sp{flex:1}
+.previa-banner .btn{background:transparent;color:var(--on-dark);border:1px solid var(--gold);padding:5px 12px;font-size:13px}
+body.previa-cliente .side,body.previa-cliente a[download]{display:none!important}
+body.previa-cliente .grid{grid-template-columns:1fr}
 @media (prefers-reduced-motion:no-preference){.row,.btn,.tab{transition:background .12s}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
@@ -3043,6 +3050,7 @@ td input:not([type="checkbox"]):not([type="radio"]){width:84px;padding:4px 6px;b
   <label class="switch edit-only"><input type="checkbox" id="viewClient"> Visão do cliente</label>
   <div class="userbox" id="userbox" hidden><span id="userName"></span><button class="btn" id="btnSair">Sair</button></div>
 </header>
+<div class="previa-banner" id="previaBanner" role="status" hidden><span>Pré-visualização como cliente — somente leitura<span id="previaNome"></span></span><span class="sp"></span><button class="btn" id="previaSair" type="button">Sair da pré-visualização</button></div>
 
 <div class="wrap">
   <div id="view-clientes" class="grid">
@@ -3372,7 +3380,7 @@ window.__PP_LOGIN = new Promise(resolve=>{
     PP.podeTratarPub=PP.perfil.papel==="admin"||PP.controladoria;
     PP.escopoTarefas=()=>PP.perfil.papel==="admin"?{tudo:true}:(PP.perfil.acessos||[]).includes("tarefas_equipe")?{tudo:false,nucleos:["juridico","acordos","acompanhamento_pj"]}:{tudo:false,nucleos:null};
     PP.TAB_AREA["kb-comercial"]="comercial";PP.TAB_AREA["mkt-producao"]="marketing";PP.TAB_AREA["mkt-automacoes"]="marketing";PP.TABS_DESLIGADAS=new Set(["leads","comercial","automacoes","atendimento","ponto","espelho","importar-advbox"])/* 26/11 (22h21, sócia): Espelho (beta) e Importar do ADVBox saem do sistema */;
-    /* 26/11: acesso "ferramentas" abre só as telas da página Ferramentas, sem o restante do Jurídico */PP.TABS_FERRAMENTAS=["superendividamento","pecas","autenticador","revisional"];PP.temAcesso=tab=>{if(PP.TABS_DESLIGADAS.has(tab))return false;const a=PP.TAB_AREA[tab];if(!a)return true;if(PP.perfil.papel==="admin")return true;if(a==="admin")return false;/* 01/01/2027 (sócia): Relatórios é de toda a equipe (área "geral"); o que cada pessoa vê lá dentro segue o acesso da tela de origem de cada base */if(a==="geral")return PP.perfil.papel==="colaborador";if(PP.TABS_FERRAMENTAS.includes(tab)&&(PP.perfil.acessos||[]).includes("ferramentas"))return true;if(a==="config_gestao")return (PP.perfil.acessos||[]).includes("equipe")||(PP.perfil.acessos||[]).includes("config_gestao");if(a==="controle")return (PP.perfil.acessos||[]).includes("tarefas_equipe")&&(PP.perfil.acessos||[]).includes("juridico");if(a==="superendividamento")return (PP.perfil.acessos||[]).includes("juridico")||(PP.perfil.acessos||[]).includes("superendividamento");return (PP.perfil.acessos||[]).includes(a)};
+    /* 26/11: acesso "ferramentas" abre só as telas da página Ferramentas, sem o restante do Jurídico */PP.TABS_FERRAMENTAS=["superendividamento","pecas","autenticador","revisional"];PP.temAcesso=tab=>{if(typeof S!=="undefined"&&S.previaCliente)return tab==="clientes";if(PP.TABS_DESLIGADAS.has(tab))return false;const a=PP.TAB_AREA[tab];if(!a)return true;if(PP.perfil.papel==="admin")return true;if(a==="admin")return false;/* 01/01/2027 (sócia): Relatórios é de toda a equipe (área "geral"); o que cada pessoa vê lá dentro segue o acesso da tela de origem de cada base */if(a==="geral")return PP.perfil.papel==="colaborador";if(PP.TABS_FERRAMENTAS.includes(tab)&&(PP.perfil.acessos||[]).includes("ferramentas"))return true;if(a==="config_gestao")return (PP.perfil.acessos||[]).includes("equipe")||(PP.perfil.acessos||[]).includes("config_gestao");if(a==="controle")return (PP.perfil.acessos||[]).includes("tarefas_equipe")&&(PP.perfil.acessos||[]).includes("juridico");if(a==="superendividamento")return (PP.perfil.acessos||[]).includes("juridico")||(PP.perfil.acessos||[]).includes("superendividamento");return (PP.perfil.acessos||[]).includes(a)};
     for(const a of PP.AREAS)if(!PP.temAcesso({clientes:"clientes",juridico:"processos",comercial:"kb-comercial",marketing:"marketing",financeiro:"financeiro",equipe:"equipe",growth:"growth",atendimento:"atendimento",superendividamento:"superendividamento"}[a]))document.body.classList.add("sem-"+a);
     if(!PP.temAcesso("publicacoes"))document.body.classList.add("sem-controle");
     if(!PP.temAcesso(S.tab))S.tab="painel";
@@ -3583,7 +3591,7 @@ function curva(c,cart,mesesAFrente=18){
 }
 
 /* ---------- Estado ---------- */
-const S={db:null,dbStatus:"pending",user:null,canWrite:null,clientes:[],contratos:[],historico:[],regras:structuredClone(REGRAS_PADRAO),sel:null,tab:"clientes",sub:"geral",clientView:false,q:""};
+const S={db:null,dbStatus:"pending",user:null,canWrite:null,clientes:[],contratos:[],historico:[],regras:structuredClone(REGRAS_PADRAO),sel:null,tab:"clientes",sub:"geral",clientView:false,previaCliente:null,q:""};
 /* 29/11: append/replaceChildren/prepend nativos escrevem “null” na tela quando recebem null ou undefined
    (ex.: cond ? el(...) : null). Aqui esses valores são descartados em todo o sistema, como o el() já faz. */
 (()=>{for(const P of [Element.prototype,DocumentFragment.prototype])for(const m of ["append","prepend","replaceChildren"]){const f=P[m];if(typeof f!=="function"||f.__np)continue;const g=function(...a){return f.apply(this,a.some(x=>x==null||x===false)?a.filter(x=>x!=null&&x!==false):a)};g.__np=true;P[m]=g}})();
@@ -3630,15 +3638,41 @@ const ico=(name,label)=>{const t=document.createElementNS("http://www.w3.org/200
 // Transforma texto com emoji em [texto, svg, texto...]; se o texto for só o ícone, o SVG recebe aria-label pelo title do botão
 const textoComIcones=(txt,label)=>{if(typeof txt!=="string"||!ICO_RE.test(txt))return[txt];ICO_RE.lastIndex=0;const out=[];let i=0;for(const m of txt.matchAll(ICO_RE)){if(m.index>i)out.push(txt.slice(i,m.index));out.push(ico(ICO_EMOJI[m[1]],txt.trim()===m[0].trim()?label:null));i=m.index+m[0].length}if(i<txt.length)out.push(txt.slice(i));return out};
 // Exportação genérica (CSV com ; e BOM — abre direto no Excel). colunas: [{k:"campo",t:"Título",f:v=>texto}] ou ["campo",...]
-const exportarCSV=(nome,linhas,colunas)=>{const cols=colunas.map(c=>typeof c==="string"?{k:c,t:c}:c);const esc=v=>{if(v==null)return"";v=typeof v==="object"?JSON.stringify(v):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const exportarCSV=(nome,linhas,colunas)=>{if(S.previaCliente){toast("Pré-visualização somente leitura: exportação desligada");return}const cols=colunas.map(c=>typeof c==="string"?{k:c,t:c}:c);const esc=v=>{if(v==null)return"";v=typeof v==="object"?JSON.stringify(v):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const txt="\uFEFF"+[cols.map(c=>c.t).join(";"),...linhas.map(l=>cols.map(c=>esc(c.f?c.f(l[c.k],l):l[c.k])).join(";"))].join("\r\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"}));a.download=`${nome}-${new Date().toISOString().slice(0,10)}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
-const btnExportar=(nome,getLinhas,colunas,label="Exportar")=>el("button",{class:"btn sm",title:"Baixa a lista atual (com os filtros aplicados) em CSV, para abrir no Excel",onclick:()=>{const ls=getLinhas();if(!ls.length){toast("Nada para exportar");return}exportarCSV(nome,ls,colunas);toast(`${ls.length} linha(s) exportada(s)`)}},"Exportar CSV");
+const btnExportar=(nome,getLinhas,colunas,label="Exportar")=>S.previaCliente?el("span",{hidden:"","aria-hidden":"true"}):el("button",{class:"btn sm",title:"Baixa a lista atual (com os filtros aplicados) em CSV, para abrir no Excel",onclick:()=>{const ls=getLinhas();if(!ls.length){toast("Nada para exportar");return}exportarCSV(nome,ls,colunas);toast(`${ls.length} linha(s) exportada(s)`)}},"Exportar CSV");
 const el=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="html")e.innerHTML=v;else if(v!=null)e.setAttribute(k,v)}for(const k of kids.flat()){if(k==null)continue;if(k.nodeType){e.append(k);continue}for(const p of textoComIcones(String(k),attrs.title||attrs["aria-label"]))e.append(p.nodeType?p:document.createTextNode(p))}return e};
 // Tabelas criadas sem o wrapper .tbl ganham um (rolagem horizontal no celular, sem quebrar o layout)
 new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;const ts=n.matches?.("table")?[n]:[...(n.querySelectorAll?.("table")||[])];for(const t of ts){if(t.parentElement?.closest(".tbl")||t.classList.contains("tbl-inline"))continue;const w=document.createElement("div");w.className="tbl";t.replaceWith(w);w.append(t)}}}).observe(document.documentElement,{childList:true,subtree:true});
 let toastT;const toast=m=>{const t=$("#toast");t.replaceChildren(...textoComIcones(String(m)).map(p=>p.nodeType?p:document.createTextNode(p)));t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)};
 const readOnly=()=>S.clientView||S.canWrite===false;
+/* ---------- Pré-visualização como cliente (blindagem PR 1) ----------
+   Estado próprio (S.previaCliente = id do cliente), separado do login real de cliente e do link por token
+   (esses ligam S.clientView + .modo-cliente e não passam por aqui). A prévia só entra a partir da ficha de um
+   cliente selecionado, trava a navegação na área dele e sai sem recarregar. Não muda a identidade da consulta:
+   continua sendo a sessão da equipe com a tela restrita — a fronteira de dados segue sendo a RLS/token. */
+const previaCliente=()=>!!S.previaCliente;
+const SUBS_PREVIA=["resumo","geral","contratos","reserva","timeline","processos"];
+function entrarPreviaCliente(){
+  if(document.body.classList.contains("modo-cliente")||S.previaCliente)return false;
+  const c=S.clientes.find(x=>x.id===S.sel);
+  if(!c){const vc=$("#viewClient");if(vc)vc.checked=false;toast("Abra a ficha de um cliente para ver como ele vê");return false}
+  S._previaVolta={tab:S.tab,sel:S.sel,sub:S.sub,sub2:S.sub2,q:S.q};
+  S.previaCliente=c.id;S.clientView=true;S.tab="clientes";S.sel=c.id;
+  if(!SUBS_PREVIA.includes(S.sub))S.sub="resumo";
+  const vc=$("#viewClient");if(vc)vc.checked=true;
+  render();return true;
+}
+function sairPreviaCliente(){
+  if(!S.previaCliente)return false;
+  const volta=S._previaVolta||{};
+  S.previaCliente=null;S._previaVolta=null;S.clientView=false;
+  const vc=$("#viewClient");if(vc)vc.checked=false;
+  S.tab=volta.tab||"clientes";S.sel=volta.sel??S.sel;S.sub=volta.sub||S.sub;S.sub2=volta.sub2;S.q=volta.q||"";
+  render();return true;
+}
+window.PP_PREVIA={ativa:previaCliente,entrar:entrarPreviaCliente,sair:sairPreviaCliente};
 
 const SVGNS="http://www.w3.org/2000/svg";
 const sv=(tag,attrs={},...kids)=>{const e=document.createElementNS(SVGNS,tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!=null)e.setAttribute(k,v)}for(const k of kids.flat()){if(k==null)continue;e.append(k.nodeType?k:document.createTextNode(k))}return e};
@@ -3653,7 +3687,7 @@ const NAV=[{tab:"painel",label:"Hoje",cls:"edit-only"},{tab:"tarefas",label:"Tar
   {grupo:"comercial",label:"Comercial",cls:"edit-only area-comercial",itens:[{tab:"conhecimento",label:"Base de conhecimento",cls:"area-comercial",hash:"#conhecimento/area:comercial",sel:()=>window.PP_KB?.area==="comercial"}]},{grupo:"marketing",label:"Marketing",cls:"edit-only area-marketing",itens:[{tab:"marketing",label:"Pautas de conteúdo",cls:"area-marketing"},{tab:"conhecimento",label:"Base de conhecimento",cls:"area-marketing",hash:"#conhecimento/area:marketing",sel:()=>window.PP_KB?.area==="marketing"}]},{tab:"financeiro",tabs:["financeiro","faturamento","estoque","inventario"],label:"Financeiro",cls:"edit-only area-financeiro"},{grupo:"equipe",label:"Equipe",cls:"edit-only area-equipe",itens:[{tab:"equipe",alt:["usuarios"],label:"Pessoas e acessos",cls:"area-equipe"},{tab:"horas",label:"Horas",cls:"area-equipe"},{tab:"relatorios",label:"Relatórios",cls:"np-v3-only area-equipe"},{tab:"ponto",label:"Ponto (gestão)",cls:"area-equipe"},{tab:"requisicoes",label:"Requisições (gestão)",cls:"area-equipe"}]},{grupo:"gestao",label:"Gestão",cls:"edit-only gestao-only",itens:[{tab:"visao",label:"Visão geral",cls:"admin-only"},{tab:"growth",label:"Growth",cls:"area-growth"},{tab:"espelho",label:"Espelho (beta)",cls:"admin-only espelho-only"},{tab:"importar-advbox",label:"Importar do ADVBox",cls:"admin-only"},{tab:"config-gestao",label:"Configurações",cls:"area-equipe"}]}];
 const ROTAS=["clientes","historico","regras","calibracao"];window.PP_ROTAS=ROTAS;
 const AREA_DE={};for(const n of NAV){if(n.tab)AREA_DE[n.tab]=n.label;if(n.itens)for(const i of n.itens)AREA_DE[i.tab]=n.label}
-function irPara(tab){if(tab==="clientes"&&!readOnly()){S.sel=null;S.q=""}S.tab=tab;try{localStorage.setItem("pp-tab",tab)}catch(_){}fecharSb();render()}
+function irPara(tab){if(S.previaCliente&&tab!=="clientes")return;if(tab==="clientes"&&!readOnly()){S.sel=null;S.q=""}S.tab=tab;try{localStorage.setItem("pp-tab",tab)}catch(_){}fecharSb();render()}
 function fecharSb(){$("#app")?.classList.remove("sb-aberta")}
 /* Ícones do menu (traço, 24×24) por aba/grupo */
 const ICONES={atendimento:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
@@ -3691,11 +3725,12 @@ const icone=k=>{const d=ICONES[k]||'<circle cx="12" cy="12" r="3"/>';const s=doc
 const itemNav=(i,ativo)=>{
   const chave=i.icone||i.tab||(i.link&&i.link.includes("gestao")?"gestao":"portal");
   const rotulo=i.tab==="clientes"&&readOnly()?"Minha área":i.label;
-  if(i.link)return el("a",{class:"tab "+(i.cls||""),href:i.link},icone(chave),el("span",{},rotulo));
-  return el("button",{class:"tab "+(i.cls||""),role:"tab","aria-selected":String(!!ativo),"data-tab":i.tab,title:rotulo,onclick:()=>{if(i.hash){fecharSb();try{history.pushState(null,"",i.hash)}catch(_){}if(typeof aplicarHash==="function"&&aplicarHash()){try{localStorage.setItem("pp-tab",i.tab)}catch(_){}render()}return}irPara(i.tab)}},icone(chave),el("span",{},rotulo),i.cnt?el("em",{class:"cnt"},String(i.cnt)):null);
+  if(i.link)return el("a",{class:"tab "+(i.cls||""),href:i.link,onclick:S.previaCliente?e=>e.preventDefault():null},icone(chave),el("span",{},rotulo));
+  return el("button",{class:"tab "+(i.cls||""),role:"tab","aria-selected":String(!!ativo),"data-tab":i.tab,title:rotulo,onclick:()=>{if(S.previaCliente&&i.tab!=="clientes")return;if(i.hash){fecharSb();try{history.pushState(null,"",i.hash)}catch(_){}if(typeof aplicarHash==="function"&&aplicarHash()){try{localStorage.setItem("pp-tab",i.tab)}catch(_){}render()}return}irPara(i.tab)}},icone(chave),el("span",{},rotulo),i.cnt?el("em",{class:"cnt"},String(i.cnt)):null);
 };
 function renderNav(){
   const nav=$("#nav");nav.replaceChildren();
+  if(S.previaCliente){const cli=NAV.find(n=>n.tab==="clientes");if(cli)nav.append(itemNav(cli,S.tab==="clientes"));const b=$("#brandArea");if(b)b.textContent="Minha área";document.title="Minha área — Neves Pádua Advocacia";return}
   const ativo=i=>(i.tabs?i.tabs.includes(S.tab):(S.tab===i.tab||(i.alt||[]).includes(S.tab)))&&(!i.sel||i.sel());
   const fim=[];
   let fechados={};try{fechados=JSON.parse(localStorage.getItem("pp-grupos")||"{}")}catch(_){}
@@ -3728,6 +3763,7 @@ function renderNav(){
   const fechar=()=>{if(res){res.remove();res=null}idx=-1};
   const ir=h=>{fechar();inp.value="";try{history.pushState(null,"",h)}catch(_){}if(typeof aplicarHash==="function"&&aplicarHash()){document.body.classList.remove("ro");render()}};
   const buscar=()=>{
+    if(S.previaCliente){fechar();return}
     const q=norm(inp.value.trim());fechar();if(q.length<2)return;
     const cls=(S.clientes||[]).filter(c=>norm(c.nome).includes(q)||norm(c.cnpj).includes(q)||norm(c.nome_fantasia).includes(q)).slice(0,6);
     const kts=(S.contratos||[]).filter(k=>norm(k.banco).includes(q)||norm(k.numero).includes(q)).slice(0,5);
@@ -3746,26 +3782,36 @@ function renderNav(){
   inp.addEventListener("input",buscar);inp.addEventListener("focus",buscar);
   inp.addEventListener("keydown",e=>{const ops=res?[...res.querySelectorAll("[role=option]")]:[];if(e.key==="Escape"){fechar();inp.blur()}else if(e.key==="ArrowDown"&&ops.length){e.preventDefault();idx=(idx+1)%ops.length;ops.forEach((o,i)=>o.setAttribute("aria-selected",String(i===idx)))}else if(e.key==="ArrowUp"&&ops.length){e.preventDefault();idx=(idx-1+ops.length)%ops.length;ops.forEach((o,i)=>o.setAttribute("aria-selected",String(i===idx)))}else if(e.key==="Enter"&&ops.length){e.preventDefault();(ops[idx]||ops[0]).click()}});
   document.addEventListener("click",e=>{if(!box.contains(e.target))fechar()});
-  document.addEventListener("keydown",e=>{if(e.key==="/"&&!/input|textarea|select/i.test(e.target.tagName)&&!e.target.isContentEditable){e.preventDefault();inp.focus()}});
+  document.addEventListener("keydown",e=>{if(e.key==="/"&&!S.previaCliente&&!/input|textarea|select/i.test(e.target.tagName)&&!e.target.isContentEditable){e.preventDefault();inp.focus()}});
 })();
 function hashAtual(){return S.tab==="clientes"?"#clientes"+(S.sel?"/"+encodeURIComponent(S.sel)+(S.sub?"/"+S.sub:""):""):"#"+S.tab}
 function aplicarHash(){
   const h=(location.hash||"").slice(1);if(!h)return false;
   const [tab,id,sub]=h.split("/");if(!ROTAS.includes(tab))return false;
+  if(S.previaCliente){ /* na prévia só a rota do próprio cliente; qualquer outra é recusada e o render restaura o hash */
+    if(tab!=="clientes")return false;
+    if(id&&decodeURIComponent(id)!==S.previaCliente)return false;
+    S.tab="clientes";S.sel=S.previaCliente;if(sub&&SUBS_PREVIA.includes(sub))S.sub=sub;
+    return true;
+  }
   if(tab!=="clientes"&&readOnly())return false;
   S.tab=tab;if(tab==="clientes"){if(id&&!readOnly())S.sel=decodeURIComponent(id);if(sub)S.sub=sub}
   return true;
 }
 let _hashInicial=true;
-function syncHash(){const h=hashAtual();const atual=(location.hash||"").slice(1).split("/")[0];if(atual&&!ROTAS.includes(atual))return; /* rota de módulo ainda não registrado: preserva */ const inicial=_hashInicial;_hashInicial=false;if(location.hash===h)return;try{if(inicial||!location.hash)history.replaceState(null,"",h);else history.pushState(null,"",h)}catch(_){}}
-window.addEventListener("popstate",()=>{if(aplicarHash()){document.body.classList.remove("ro");render()}});
+function syncHash(){const h=hashAtual();const atual=(location.hash||"").slice(1).split("/")[0];if(S.previaCliente){if(location.hash!==h)try{history.replaceState(null,"",h)}catch(_){}return}if(atual&&!ROTAS.includes(atual))return; /* rota de módulo ainda não registrado: preserva */ const inicial=_hashInicial;_hashInicial=false;if(location.hash===h)return;try{if(inicial||!location.hash)history.replaceState(null,"",h);else history.pushState(null,"",h)}catch(_){}}
+window.addEventListener("popstate",()=>{if(aplicarHash()){document.body.classList.remove("ro");render()}else if(S.previaCliente)render()});
+window.addEventListener("hashchange",()=>{if(S.previaCliente&&!aplicarHash())render()});
 function breadcrumb(c){
   const voltar=()=>{S.sel=null;render()};
   return el("div",{class:"crumbs"},el("button",{class:"btn sm btn-voltar",onclick:voltar},"← Clientes"),el("button",{class:"crumb-cli",onclick:voltar},"Clientes"),el("span",{class:"sep crumb-cli"},"›"),el("span",{},c.nome),S.sub?[el("span",{class:"sep"},"›"),el("span",{},({resumo:"Resumo",geral:"Passivos",contratos:"Contratos",reserva:"Reserva de quitação",timeline:"Timeline",processos:"Processos",tarefas:"Tarefas",negociacoes:"Negocial",notas:"Notas internas",dossie:"Dossiê",cliente:"Cadastro",passivos:"Passivos",financeiro:"Financeiro"})[S.sub]||S.sub)]:null);
 }
 
 function render(){
+  if(S.previaCliente){S.tab="clientes";S.sel=S.previaCliente;if(!SUBS_PREVIA.includes(S.sub))S.sub="resumo"}
   document.body.classList.toggle("ro",readOnly());
+  document.body.classList.toggle("previa-cliente",!!S.previaCliente);
+  const pb=$("#previaBanner");if(pb){pb.hidden=!S.previaCliente;const pn=$("#previaNome");if(pn)pn.textContent=S.previaCliente?" · "+(S.clientes.find(x=>x.id===S.previaCliente)?.nome||""):""}
   renderNav();
   $("#view-clientes").classList.toggle("has-sel",S.tab==="clientes"&&!!S.sel);
   $("#view-clientes").hidden=S.tab!=="clientes";$("#view-historico").hidden=S.tab!=="historico";$("#view-regras").hidden=S.tab!=="regras";$("#view-calibracao").hidden=S.tab!=="calibracao";
@@ -3794,7 +3840,7 @@ const clienteInterno=c=>/^neves\s+p[aá]dua/i.test(String((c&&c.nome)||"").trim(
 window.PP_CLIENTE_INTERNO=clienteInterno;
 function renderList(){
   const host=$("#clientList");host.replaceChildren();
-  if(S.sel)return;
+  if(S.previaCliente||S.sel)return;
   const m=$("#main");m.replaceChildren();
   const q=S.q.toLowerCase();
   const daCarteira=S.clientes.filter(c=>!clienteInterno(c));
@@ -3843,7 +3889,7 @@ function renderMain(){
   if(!readOnly())m.append(breadcrumb(c));
   m.append(el("div",{class:"head"},
     el("div",{},el("div",{class:"eyebrow"},c.cidade||c.segmento?[c.segmento,c.cidade&&(c.cidade+(c.uf?"/"+c.uf:""))].filter(Boolean).join(" · "):"Cliente"),el("h1",{class:"display"},c.nome),el("div",{class:"sub"},[c.cnpj?`${c.tipo_pessoa==="PF"?"CPF":"CNPJ"} ${fmtDoc(c.cnpj)}`:null,c.responsavel?`Responsável: ${c.responsavel}`:null,`Atualizado em ${fmtD(hoje())}`].filter(Boolean).join(" · "))),
-    el("div",{class:"actions edit-only"},(window.PP_MOD&&window.PP_MOD.acoesCliente)?window.PP_MOD.acoesCliente(c):null,el("button",{class:"btn sm",onclick:()=>openClientForm(c)},"Editar cliente"),c.tipo_pessoa==="PF"&&!ks.length?null:el("button",{class:"btn sm primary",onclick:()=>openContractForm({clienteId:c.id})},"+ Contrato"))));
+    el("div",{class:"actions edit-only"},(window.PP_MOD&&window.PP_MOD.acoesCliente)?window.PP_MOD.acoesCliente(c):null,el("button",{class:"btn sm",onclick:()=>entrarPreviaCliente()},"Ver como cliente"),el("button",{class:"btn sm",onclick:()=>openClientForm(c)},"Editar cliente"),c.tipo_pessoa==="PF"&&!ks.length?null:el("button",{class:"btn sm primary",onclick:()=>openContractForm({clienteId:c.id})},"+ Contrato"))));
 
   /* Sub-abas da página do cliente. Timeline e Processos são fornecidos pelo módulo da carteira (window.PP_MOD) quando conectado ao Supabase. */
   const MOD=window.PP_MOD||{};const cnt=MOD.contagens?MOD.contagens(c):{};
@@ -4633,7 +4679,10 @@ async function removeEvent(c,e){if(!needDb())return;const tl=(c.timeline||[]).fi
 
 /* ---------- Boot ---------- */
 $("#q").oninput=e=>{S.q=e.target.value;renderList()};
-$("#viewClient").onchange=e=>{S.clientView=e.target.checked;if(S.clientView){S.tab="clientes"}render()};
+$("#viewClient").onchange=e=>{if(e.target.checked)entrarPreviaCliente();else sairPreviaCliente()};
+$("#previaSair").onclick=()=>sairPreviaCliente();
+/* na prévia, nenhum download/exportação sai da tela (botões de módulo incluídos) */
+document.addEventListener("click",e=>{if(!S.previaCliente)return;const b=e.target.closest?.("button,a");if(!b||b.id==="previaSair")return;if(b.hasAttribute?.("download")||/^(exportar|baixar|download)\b/i.test((b.textContent||"").trim())){e.preventDefault();e.stopPropagation();toast("Pré-visualização somente leitura: download desligado")}},true);
 $("#btnNewClient").onclick=()=>openClientForm({});$("#btnNewClient").disabled=true;
 try{const t=localStorage.getItem("pp-tab");if(t&&ROTAS.includes(t))S.tab=t}catch(_){}
 aplicarHash();
@@ -4734,9 +4783,9 @@ async function renderUsuarios(){
 }
 { const _render=render; render=function(){ _render(); const u=$("#view-usuarios"); if(u){u.hidden=S.tab!=="usuarios"; if(S.tab==="usuarios")renderUsuarios()} }; }
 </script>
-<script>{const _r=render;render=function(){if(PP.perfil&&PP.temAcesso&&!PP.temAcesso(S.tab)){S.tab="painel";try{localStorage.setItem("pp-tab","painel")}catch(_){}}_r()}}</script>
+<script>{const _r=render;render=function(){if(PP.perfil&&PP.temAcesso&&!PP.temAcesso(S.tab)){S.tab=S.previaCliente?"clientes":"painel";if(!S.previaCliente)try{localStorage.setItem("pp-tab","painel")}catch(_){}}_r()}}</script>
 <script>
-PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["historico","core"],["planilha","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["novidades","core"],["relatorios","core"],["painel","core"],["equipe","core"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=mydt48bk";PP.modulosCarregados=new Set();
+PP.MODULOS=[["carteira","core","cliente"],["mencoes","core"],["historico","core"],["planilha","core"],["tarefas","core"],["prazos","core"],["feriados","core"],["agenda","core"],["notificacoes","core"],["novidades","core"],["relatorios","core"],["painel","core"],["equipe","core"],["pessoas","equipe"],["responsaveis","equipe"],["rh","equipe"],["dnd","core"],["ficha","core","cliente"],["acompanhamento-pj","clientes"],["fluxo","juridico"],["monitoramento-sync","juridico"],["publicacoes","juridico"],["processos","juridico"],["pastas","juridico","clientes"],["publicacoes-tratamento","juridico"],["processo-ficha","juridico","clientes"],["processo-sync","juridico","clientes"],["timesheet","core"],["autenticador","juridico","clientes","ferramentas"],["marketing","marketing"],["marketing-producao","marketing"],["ferramentas","core"],["growth","growth"],["financeiro","financeiro"],["central-cobrancas","financeiro"],["financeiro-controle","financeiro"],["faturamento","financeiro"],["dossie","core"],["estoque","financeiro"],["inventario","financeiro"],["perfil","core"],["avisos","core"],["ponto","core"],["requisicoes","core"],["providencias","clientes"],["config-gestao","core"],["protecao","clientes"],["chat","core"],["gestao","admin"],["transferencia","admin"],["docx-contrato","comercial"],["fechamento","comercial"],["revisional","juridico","ferramentas"],["pecas","juridico","superendividamento","ferramentas"],["superendividamento","juridico","superendividamento","ferramentas"],["documentos","core"],["conhecimento","core"],["espelho","admin"],["importar-advbox","admin"],["clientes-visao","clientes"],["carteira-v3","clientes"],["ficha-v3","clientes"],["ficha-pf","core"],["hubs","core"],["np-ui","core"],["casca","core"]];PP.MODULOS_V="?v=myduvgn5";PP.modulosCarregados=new Set();
 PP.carregarModulos=async function(extra){
   const p=PP.perfil||{};const areas=new Set(extra||[]);
   if(p.papel==="cliente")areas.add("cliente");

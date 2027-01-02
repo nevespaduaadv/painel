@@ -265,6 +265,7 @@
   // DESIGN.md §4: fixos sem grupo = Hoje, Tarefas e prazos, Agenda, Avisos; Clientes é GRUPO (Carteira, Acompanhamento PJ).
   // Na visão do cliente (somente leitura) "Clientes" continua item único ("Minha área"), como sempre foi.
   const soLeitura = () => { try { return readOnly(); } catch (_) { return false; } };
+  const emPrevia = () => { try { return !!S.previaCliente; } catch (_) { return false; } };
   const FIXOS_BASE = ["painel", "tarefas", "agenda", "avisos"];
   const FILHOS = {};
   const HUBS = (window.PP_HUBS && window.PP_HUBS.HUBS) || {};
@@ -280,6 +281,8 @@
   };
   function modelo() {
     const itens = NAV.filter(n => n.tab || n.link), grupos = NAV.filter(n => n.grupo), byTab = t => itens.find(i => i.tab === t);
+    /* pré-visualização como cliente: a árvore só tem "Minha área" — nenhum grupo/aba interno, perfil ou link */
+    if (emPrevia()) { const cli = byTab("clientes"); return { fixos: cli ? [cli] : [], perfil: null, grupos: [], finais: [], links: [] }; }
     const hub = (chave, label, icone) => { const h = HUBS[chave]; const it = itens.find(i => i.tabs && h && i.tabs.some(t => h.tabs.some(([x]) => x === t))); if (!h || !it) return null;
       // abas de hub sem acesso não entram no modelo (não existem na árvore, no flyout nem na árvore de acessibilidade)
       return { id: chave, label, icone, cls: it.cls || "", hubTab: it.tab, itens: h.tabs.filter(([t]) => it.tabs.includes(t) && acesso(t) && t !== "historico").map(([t, l]) => ({ tab: t, label: l, cls: "" })) }; };
@@ -434,7 +437,7 @@
     const conta = el("button", { type: "button", class: "np-conta", "aria-label": "Conta: perfil, visão do cliente e sair", title: "Conta", "aria-haspopup": "menu", "aria-expanded": "false", onclick: (e) => {
       const vc = $("#viewClient"), sair = $("#btnSair"); let ro = false; try { ro = readOnly(); } catch (_) {}
       NPUI.pop(e.currentTarget, [perfilBtn ? { label: "Meu perfil", onclick: () => perfilBtn.click() } : null,
-        (vc && !ro) ? { label: vc.checked ? "Sair da visão do cliente" : "Ver como o cliente", onclick: () => vc.click() } : null,
+        (vc && (emPrevia() || !ro)) ? { label: emPrevia() ? "Sair da visão do cliente" : "Ver como o cliente", onclick: () => vc.click() } : null,
         sair ? { label: "Sair", onclick: () => sair.click() } : null], { role: "menu", label: "Conta", refoco: e.currentTarget });
     } }, ico('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'));
     eu.replaceChildren(el("div", { style: "flex:1;min-width:0" }, m.links.length ? el("div", { class: "np-links edit-only" }, m.links.map(l => el("a", { href: l.link }, l.label))) : "", perfilBtn || ""), conta);
