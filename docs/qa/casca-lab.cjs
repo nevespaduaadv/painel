@@ -546,6 +546,55 @@ function diffPng(a, b) { let d = 0; for (let i = 0; i < a.data.length; i += 4) i
     await pg.keyboard.press('Control+k'); await pg.waitForTimeout(300);
     const v2 = await pg.evaluate(() => ({ cmd: !!document.querySelector('.np-cmd'), mais: !!document.querySelector('.np-acao-mais') })); if (!v2.cmd && !v2.mais) ok('casca antiga: sem comandos e sem "▾" (nada muda)'); else falha('V2 comandos: ' + JSON.stringify(v2));
     await ctx.close(); }
+  // ---------- 15. pré-visualização como cliente (blindagem PR 1) ----------
+  rel.push('15. pré-visualização como cliente: exige ficha, menu restrito, banner/sair, rota interna recusada');
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v3', w: 1440, h: 900, tema: 'light' });
+    const vis = `(e)=>{for(let x=e;x;x=x.parentElement){if(getComputedStyle(x).display==='none'||x.hidden)return false}return e.getClientRects().length>0}`;
+    // sem cliente selecionado, não entra (e avisa), sem mostrar a lista como "visão do cliente"
+    await pg.evaluate(() => { S.tab = 'clientes'; S.sel = null; render(); }); await pg.waitForTimeout(500);
+    const semSel = await pg.evaluate(() => { document.querySelector('#viewClient').click(); return { previa: S.previaCliente, clientView: S.clientView, banner: !document.querySelector('#previaBanner').hidden, toast: document.querySelector('#toast').textContent }; });
+    if (!semSel.previa && !semSel.clientView && !semSel.banner && /ficha de um cliente/.test(semSel.toast)) ok('sem cliente selecionado a prévia não entra e avisa para abrir a ficha'); else falha('prévia sem seleção: ' + JSON.stringify(semSel));
+    // entra a partir da ficha do cliente fictício c1
+    await pg.evaluate(() => { S.tab = 'clientes'; S.sel = 'c1'; S.sub = 'geral'; render(); }); await pg.waitForTimeout(600);
+    const entrou = await pg.evaluate((src) => { const vis = eval(src); const b = [...document.querySelectorAll('#main button')].find(x => x.textContent.trim() === 'Ver como cliente' && vis(x)); if (b) b.click(); return { botao: !!b }; }, vis);
+    await pg.waitForTimeout(500);
+    const dentro = await pg.evaluate((src) => { const vis = eval(src);
+      const tabs = [...document.querySelectorAll('#np-side .tab[data-tab]')].filter(vis).map(e => e.dataset.tab);
+      const grupos = [...document.querySelectorAll('#np-tree .np-gh')].filter(vis).map(e => e.textContent.trim());
+      const exportar = [...document.querySelectorAll('button,a')].filter(e => vis(e) && /^(exportar|baixar|download)\b/i.test(e.textContent.trim())).length;
+      const subs = [...document.querySelectorAll('#main .subtab')].filter(vis).map(e => e.textContent.trim());
+      return { previa: S.previaCliente, tab: S.tab, sel: S.sel, banner: vis(document.querySelector('#previaBanner')), bannerTxt: document.querySelector('#previaBanner').textContent.trim(), sairVis: vis(document.querySelector('#previaSair')), tabs, grupos, exportar, subs, lista: vis(document.querySelector('#clientList')), hash: location.hash, temAcessoFin: PP.temAcesso('financeiro'), temAcessoCli: PP.temAcesso('clientes') };
+    }, vis);
+    if (entrou.botao && dentro.previa === 'c1' && dentro.tab === 'clientes' && dentro.sel === 'c1' && dentro.banner && /Pré-visualização como cliente — somente leitura/.test(dentro.bannerTxt) && dentro.sairVis) ok('entra pela ficha: banner fixo com Sair visível, na área do cliente selecionado'); else falha('entrar na prévia: ' + JSON.stringify({ entrou, dentro }));
+    if (JSON.stringify(dentro.tabs) === '["clientes"]' && !dentro.grupos.length && !dentro.exportar && !dentro.lista && !dentro.temAcessoFin && dentro.temAcessoCli && !dentro.subs.some(s => /Tarefas|Negociações|Notas internas/.test(s))) ok('menu restrito a "Minha área", sem grupos internos, sem Exportar/download, sem lista de clientes e sem sub-abas internas'); else falha('menu/exportar na prévia: ' + JSON.stringify(dentro));
+    // menu da conta oferece sair (e não Meu perfil)
+    await pg.click('.np-conta'); await pg.waitForTimeout(350);
+    const conta = await pg.evaluate(() => [...document.querySelectorAll('#np-pop [role="menuitem"]')].map(x => x.textContent.trim()));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+    if (conta.includes('Sair da visão do cliente') && !conta.includes('Meu perfil')) ok('menu da conta na prévia: "Sair da visão do cliente" presente, sem "Meu perfil"'); else falha('menu da conta na prévia: ' + JSON.stringify(conta));
+    // rota interna por hash, por irPara e por troca direta de aba: tudo recusado, hash restaurado
+    await pg.evaluate(() => { location.hash = '#financeiro'; }); await pg.waitForTimeout(450);
+    const rotaHash = await pg.evaluate(() => ({ tab: S.tab, sel: S.sel, previa: S.previaCliente, hash: location.hash }));
+    await pg.evaluate(() => { irPara('agenda'); S.tab = 'tarefas'; render(); location.hash = '#clientes/c2'; }); await pg.waitForTimeout(450);
+    const rotaDireta = await pg.evaluate(() => ({ tab: S.tab, sel: S.sel, previa: S.previaCliente, hash: location.hash, banner: !document.querySelector('#previaBanner').hidden }));
+    if (rotaHash.tab === 'clientes' && rotaHash.sel === 'c1' && rotaHash.hash.startsWith('#clientes/c1') && rotaDireta.tab === 'clientes' && rotaDireta.sel === 'c1' && rotaDireta.previa === 'c1' && rotaDireta.banner) ok('rota interna (#financeiro, irPara, troca de aba, outro cliente no hash) é recusada e o hash volta ao cliente da prévia'); else falha('rota interna na prévia: ' + JSON.stringify({ rotaHash, rotaDireta }));
+    // sair pelo banner restaura a visão da administradora sem recarregar
+    await pg.click('#previaSair'); await pg.waitForTimeout(500);
+    const fora = await pg.evaluate((src) => { const vis = eval(src); const tabs = [...document.querySelectorAll('#np-side .tab[data-tab]')].filter(vis).map(e => e.dataset.tab);
+      return { previa: S.previaCliente, clientView: S.clientView, tab: S.tab, sel: S.sel, banner: !document.querySelector('#previaBanner').hidden, switchOff: !document.querySelector('#viewClient').checked, tabs }; }, vis);
+    if (!fora.previa && !fora.clientView && !fora.banner && fora.switchOff && fora.sel === 'c1' && fora.tabs.includes('tarefas') && fora.tabs.length > 5) ok('sair pelo banner restaura menu e ficha da administradora, sem recarregar'); else falha('sair da prévia: ' + JSON.stringify(fora));
+    if (!erros.length) ok('prévia (V3.1): sem erros de página'); else falha('erros na prévia V3.1: ' + erros.join(' | '));
+    await ctx.close(); }
+  // casca antiga (V2): mesmo comportamento no menu lateral clássico
+  { const { ctx, pg, erros } = await contexto(b, { perfil: 'admin', casca: 'v2', w: 1440, h: 900, tema: 'light' });
+    await pg.evaluate(() => { S.tab = 'clientes'; S.sel = 'c2'; S.sub = 'geral'; render(); }); await pg.waitForTimeout(500);
+    await pg.evaluate(() => document.querySelector('#viewClient').click()); await pg.waitForTimeout(500);
+    const dentro = await pg.evaluate(() => { const vis = (e) => { for (let x = e; x; x = x.parentElement) { if (getComputedStyle(x).display === 'none' || x.hidden) return false; } return e.getClientRects().length > 0; };
+      return { previa: S.previaCliente, tabs: [...document.querySelectorAll('#sb .tab[data-tab]')].filter(vis).map(e => e.dataset.tab), banner: vis(document.querySelector('#previaBanner')) }; });
+    await pg.click('#previaSair'); await pg.waitForTimeout(500);
+    const fora = await pg.evaluate(() => ({ previa: S.previaCliente, sel: S.sel, banner: !document.querySelector('#previaBanner').hidden }));
+    if (dentro.previa === 'c2' && JSON.stringify(dentro.tabs) === '["clientes"]' && dentro.banner && !fora.previa && fora.sel === 'c2' && !fora.banner && !erros.length) ok('casca antiga (V2): prévia entra pela ficha, menu só com "Minha área", banner/sair funcionam'); else falha('prévia V2: ' + JSON.stringify({ dentro, fora, erros }));
+    await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + (falhas ? `\n\n${falhas} falha(s).` : '\n\nTudo certo.');
   console.log(txt); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); process.exit(falhas ? 1 : 0);
