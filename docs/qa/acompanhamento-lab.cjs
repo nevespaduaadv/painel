@@ -155,6 +155,10 @@ const rel = []; let falhas = 0; const ok = (m) => rel.push('  ok    ' + m); cons
     if (l4.prazo === 'sem reunião agendada' && l4.d === '—') ok('linha c4 (mensal sem data): "sem reunião agendada", sem inventar data'); else falha('linha c4: ' + JSON.stringify(l4));
     await pg.evaluate(() => window.PP_ACOMP.filtro({ escopo: 'todos' })); await pg.waitForTimeout(250); const g2 = await grupos(pg);
     if (JSON.stringify(g2.sem_acomp) === JSON.stringify(['c6']) && JSON.stringify(g2.encerrado) === JSON.stringify(['c7'])) ok('"Todos os clientes": grupos "Sem acompanhamento iniciado" [c6] e "Encerrados" [c7] aparecem; cliente encerrado sem acompanhamento não entra'); else falha('todos: ' + JSON.stringify(g2));
+    /* 01/01/2027 (sócia): o cliente interno do escritório não entra na carteira de acompanhamento */
+    await pg.evaluate(() => { S.clientes = [...S.clientes, { ...S.clientes.find(c => c.id === 'c6'), id: 'c-int', nome: 'Neves Pádua Advocacia' }]; window.PP_ACOMP.filtro({ escopo: 'todos' }); }); await pg.waitForTimeout(250); const g3 = await grupos(pg);
+    if (JSON.stringify(g3.sem_acomp) === JSON.stringify(['c6']) && !Object.values(g3).flat().includes('c-int')) ok('cliente interno ("Neves Pádua…"): não aparece em "Sem acompanhamento iniciado" nem em outro grupo'); else falha('cliente interno: ' + JSON.stringify(g3));
+    await pg.evaluate(() => { S.clientes = S.clientes.filter(c => c.id !== 'c-int'); window.PP_ACOMP.filtro({ escopo: 'todos' }); }); await pg.waitForTimeout(200);
     await ctx.close(); }
   // ---------- 3. painel ----------
   rel.push('3. painel: dados reais do cliente selecionado');

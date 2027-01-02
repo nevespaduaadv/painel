@@ -92,6 +92,14 @@ const ordenado = (a, sinal) => a.every((x, i) => !i || sinal * a[i - 1].localeCo
     if (r.rol <= 1 && r.n === 8 && !erros.length) ok(`375 px ${tema}: 8 clientes, sem rolagem lateral, sem erros`); else falha(`375 ${tema}: ` + JSON.stringify([r, erros]).slice(0, 200));
     await pg.screenshot({ path: path.join(OUT, `carteira-375-${tema}.png`) }); await ctx.close();
   }
+  /* 01/01/2027 (sócia): o cliente interno do escritório fica fora da lista e dos quadros da Carteira; continua no cadastro */
+  { const { ctx, pg, erros } = await abrirCarteira(b, {});
+    await pg.evaluate(() => { S.clientes = [...S.clientes, { ...S.clientes[0], id: 'c-int', nome: 'Neves Pádua Advocacia' }]; render(); }); await pg.waitForTimeout(500);
+    const e = await estadoLista(pg);
+    const t = await pg.evaluate(() => ({ cadastro: S.clientes.some(c => c.id === 'c-int'), interno: window.PP_CLIENTE_INTERNO({ nome: '  neves  padua adv' }), outro: window.PP_CLIENTE_INTERNO({ nome: 'Padaria Neves' }), registro: window.PP_CARTEIRA_V3.registro('c-int') }));
+    if (e.resumo === 'Todos os clientes 8* | Carteira PF 1 | Carteira PJ 7' && e.nomes.length === 8 && !e.nomes.some(n => /Neves Pádua/.test(n)) && t.cadastro && t.interno && !t.outro && !t.registro && !erros.length) ok('cliente interno ("Neves Pádua…"): fora da lista e dos quadros (8 clientes), ainda no cadastro; outro cliente com "Neves" no nome não é afetado'); else falha('cliente interno: ' + JSON.stringify({ r: e.resumo, n: e.nomes, t, erros }).slice(0, 500));
+    await ctx.close();
+  }
   /* 25/12: carteira sem nenhum cliente diz para que serve e oferece cadastrar o primeiro */
   { const { ctx, pg, erros } = await abrirCarteira(b, {});
     await pg.evaluate(() => { S.clientes = []; render(); }); await pg.waitForTimeout(500);

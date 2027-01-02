@@ -11,6 +11,8 @@
 (() => {
 "use strict";
 const ITENS = [
+  { id: "2027-01-01-cliente-interno", data: "2027-01-01", titulo: "Carteira sem o cliente interno do escritório",
+    texto: "O cliente “Neves Pádua Advocacia”, usado para horas e tarefas de trabalho interno, saiu da lista e das contagens da Carteira e do Acompanhamento PJ. Ele continua disponível ao escolher o cliente em tarefas, horas e agenda, e aparece na busca.", tela: "clientes" },
   { id: "2027-01-01-agenda-reservada", data: "2027-01-01", titulo: "Agenda: compromissos do núcleo Sócios ficam reservados",
     texto: "Na Agenda, os compromissos de quem é do núcleo Sócios aparecem para o restante da equipe como “Ocupado” no horário, sem o assunto. Audiência, perícia, prazo e o que vem de tarefa continuam à vista. A agenda da equipe não muda.", tela: "agenda", manual: "agenda" },
   { id: "2026-12-25-ctrl-k", data: "2026-12-25", titulo: "Ctrl+K: buscar e criar de qualquer tela",
