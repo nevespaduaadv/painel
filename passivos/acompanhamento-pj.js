@@ -378,7 +378,8 @@ const diaCiclo=a=>a?.onb_data?Math.round((new Date(hojeISO())-new Date(diaISO(a.
 /* registros da carteira: uma linha por cliente visível (S.clientes) que tenha acompanhamento ou seja cliente PJ ativo */
 function registrosA3(){
   const porCli=new Map((A3.lista||[]).map(a=>[a.cliente_id,a]));const pendPor=new Map();for(const t of A3.pend){const l=pendPor.get(t.cliente_id)||[];l.push(t);pendPor.set(t.cliente_id,l)}
-  return (S.clientes||[]).map(c=>{const a0=porCli.get(c.id)||null;const iniciado=!!(a0&&a0.fase);const a=iniciado?a0:null;const prox=proximaDe(a);const d=prox?diasAte(prox.data):null;const pend=pendPor.get(c.id)||[];
+  /* o cliente interno do escritório fica fora da carteira de acompanhamento (01/01/2027) */
+  return (S.clientes||[]).filter(c=>!window.PP_CLIENTE_INTERNO?.(c)).map(c=>{const a0=porCli.get(c.id)||null;const iniciado=!!(a0&&a0.fase);const a=iniciado?a0:null;const prox=proximaDe(a);const d=prox?diasAte(prox.data):null;const pend=pendPor.get(c.id)||[];
     const grupo=!iniciado?"sem_acomp":(a.fase==="encerrado")?"encerrado":d==null?"sem_data":d<0?"vencida":d<=6?"semana":a.fase==="mensal"?"mensal":"proxima";
     return {c,a,iniciado,prox,dias:d,pend,grupo,resp:(A.colab||[]).find(x=>x.id===c.resp_estrategico_id)||null}})
     .filter(r=>r.iniciado||r.c.status!=="encerrado");

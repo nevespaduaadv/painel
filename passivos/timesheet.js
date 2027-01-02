@@ -88,7 +88,7 @@
        - "É de processo?" tem de ser respondido; com "Sim", escolhe-se o processo (já filtrado pelo cliente); com "Não", o campo some;
        - o campo Atividade saiu (repetia "o que foi feito"); a atividade que um lançamento antigo já tem é mantida.
        Trabalho interno do escritório vai no cliente interno (Neves Pádua), se ele existir no cadastro. */
-    const clienteInterno = () => (S.clientes || []).find((c) => /^neves\s+p[aá]dua/i.test(String(c.nome || "").trim()));
+    const clienteInterno = () => (S.clientes || []).find((c) => (window.PP_CLIENTE_INTERNO || ((x) => /^neves\s+p[aá]dua/i.test(String(x.nome || "").trim())))(c));
     let eProc = (a.processo_id || tarefa?.processo_id) ? "sim" : (a.id && !aoParar ? "nao" : null);
     const rSim = el("input", { type: "radio", name: "h-eproc", id: "h-eproc-sim", value: "sim", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" }), rNao = el("input", { type: "radio", name: "h-eproc", id: "h-eproc-nao", value: "nao", style: "width:16px;height:16px;margin:0;accent-color:var(--gold)" });
     rSim.checked = eProc === "sim"; rNao.checked = eProc === "nao";

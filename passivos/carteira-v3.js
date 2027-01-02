@@ -52,7 +52,8 @@
     const vis = window.PP_CLIENTES_VISAO?.dados?.() || null;
     const visPor = new Map((vis?.lista || []).map((c) => [c.id, c])); const passPor = new Map((vis?.pass || []).map((p) => [p.cliente_id, p]));
     const prazPor = new Map(); for (const t of K.prazos || []) { const l = prazPor.get(t.cliente_id) || []; l.push(t); prazPor.set(t.cliente_id, l); }
-    return (S.clientes || []).map((c) => {
+    /* o cliente interno do escritório fica fora da lista e dos quadros (01/01/2027); segue no cadastro, nas escolhas de cliente e na busca */
+    return (S.clientes || []).filter((c) => !window.PP_CLIENTE_INTERNO?.(c)).map((c) => {
       const ks = (S.contratos || []).filter((x) => x.clienteId === c.id && x.situacao !== "quitado");
       const total = ks.reduce((s, x) => s + (+x.saldoAtual || +x.valorOriginal || 0), 0);
       const atraso = ks.filter((x) => x.dataInicioAtraso).length; const neg = ks.filter((x) => ["negociacao", "acordo"].includes(x.situacao)).length;

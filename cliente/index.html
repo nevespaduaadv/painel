@@ -966,21 +966,27 @@ function tabela({cols,rows,onRow,vazio="Nada por aqui.",acts,foot}){
 }
 const ICO={abrir:'<path d="M5 12h14M13 6l6 6-6 6"/>',lixeira:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',editar:'<path d="M4 20h4l10-10-4-4L4 16z"/>',link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',revisional:'<path d="M12 3v18M5 7l7-4 7 4"/>',mais:'<path d="M12 5v14M5 12h14"/>'};
 const btnIco=(k,title,onclick,cls="")=>el("button",{class:"btn sm icon "+cls,title,"aria-label":title,onclick,html:`<svg viewBox="0 0 24 24">${ICO[k]||ICO.abrir}</svg>`});
+/* 01/01/2027 (sócia): o cliente interno do escritório ("Neves Pádua…", usado para horas e tarefas de trabalho interno) não entra na lista nem nas
+   contagens da Carteira e do Acompanhamento PJ. Continua no cadastro, nas escolhas de cliente (tarefas, horas, agenda), na busca e na Visão geral
+   da gestão. É reconhecido pelo nome, como a tela de Horas já fazia. */
+const clienteInterno=c=>/^neves\s+p[aá]dua/i.test(String((c&&c.nome)||"").trim());
+window.PP_CLIENTE_INTERNO=clienteInterno;
 function renderList(){
   const host=$("#clientList");host.replaceChildren();
   if(S.sel)return;
   const m=$("#main");m.replaceChildren();
   const q=S.q.toLowerCase();
-  const info=S.clientes.map(c=>{const ks=S.contratos.filter(x=>x.clienteId===c.id&&x.situacao!=="quitado");const total=ks.reduce((s,x)=>s+(+x.saldoAtual||+x.valorOriginal||0),0);const atraso=ks.filter(x=>x.dataInicioAtraso).length;const neg=ks.filter(x=>["negociacao","acordo"].includes(x.situacao)).length;return {c,ks,total,atraso,neg}});
+  const daCarteira=S.clientes.filter(c=>!clienteInterno(c));
+  const info=daCarteira.map(c=>{const ks=S.contratos.filter(x=>x.clienteId===c.id&&x.situacao!=="quitado");const total=ks.reduce((s,x)=>s+(+x.saldoAtual||+x.valorOriginal||0),0);const atraso=ks.filter(x=>x.dataInicioAtraso).length;const neg=ks.filter(x=>["negociacao","acordo"].includes(x.situacao)).length;return {c,ks,total,atraso,neg}});
   const cs=info.filter(x=>!q||(x.c.nome||"").toLowerCase().includes(q)||(x.c.cnpj||"").includes(q)).sort((a,b)=>(a.c.nome||"").localeCompare(b.c.nome||""));
   const totalCart=info.reduce((s,x)=>s+x.total,0),emAtraso=info.filter(x=>x.atraso).length;
-  m.append(el("div",{class:"head"},el("div",{},el("div",{class:"eyebrow"},"Carteira"),el("h1",{},"Clientes"),el("div",{class:"sub"},`${S.clientes.length} cliente${S.clientes.length===1?"":"s"} · ${BRL(totalCart)} em contratos ativos`)),
+  m.append(el("div",{class:"head"},el("div",{},el("div",{class:"eyebrow"},"Carteira"),el("h1",{},"Clientes"),el("div",{class:"sub"},`${daCarteira.length} cliente${daCarteira.length===1?"":"s"} · ${BRL(totalCart)} em contratos ativos`)),
     el("div",{class:"actions"},btnExportar("clientes",()=>cs.map(x=>({...x.c,_total:x.total,_contratos:x.ks.length,_atraso:x.atraso,_neg:x.neg})),[{k:"nome",t:"Cliente"},{k:"nome_fantasia",t:"Nome fantasia"},{k:"cnpj",t:"CNPJ"},{k:"tipo_pessoa",t:"Tipo"},{k:"cidade",t:"Cidade"},{k:"uf",t:"UF"},{k:"segmento",t:"Segmento"},{k:"servico",t:"Serviço"},{k:"status",t:"Status"},{k:"etapa_fluxo",t:"Etapa"},{k:"responsavel",t:"Responsável"},{k:"data_fechamento",t:"Fechamento",f:v=>v?String(v).slice(0,10).split("-").reverse().join("/"):""},{k:"_contratos",t:"Contratos ativos"},{k:"_total",t:"Saldo em contratos",f:v=>String(Math.round(v*100)/100).replace(".",",")},{k:"_atraso",t:"Contratos em atraso"},{k:"_neg",t:"Em negociação"},{k:"adimplente",t:"Adimplente",f:v=>v==null?"":v?"sim":"não"}]),el("button",{class:"btn primary edit-only",disabled:S.db?null:"",onclick:()=>openClientForm({})},"+ Novo cliente"))));
   const K=(l,v,h)=>el("div",{class:"card kpi"},el("div",{class:"l"},l),el("div",{class:"v"},v),el("div",{class:"h"},h));
-  m.append(el("div",{class:"kpis"},K("Clientes ativos",String(S.clientes.length),""),K("Saldo em carteira",BRL(totalCart),`${info.reduce((s,x)=>s+x.ks.length,0)} contratos ativos`),K("Com contrato em atraso",String(emAtraso),emAtraso?"clientes com ao menos um atraso":"nenhum")));
+  m.append(el("div",{class:"kpis"},K("Clientes ativos",String(daCarteira.length),""),K("Saldo em carteira",BRL(totalCart),`${info.reduce((s,x)=>s+x.ks.length,0)} contratos ativos`),K("Com contrato em atraso",String(emAtraso),emAtraso?"clientes com ao menos um atraso":"nenhum")));
   const busca=el("input",{class:"search",placeholder:"Filtrar por nome ou CNPJ…",value:S.q,oninput:e=>{S.q=e.target.value;renderList()}});
   const sit=x=>x.atraso?el("span",{class:"pill e3"},`${x.atraso} em atraso`):x.neg?el("span",{class:"pill c"},"Em negociação"):x.ks.length?el("span",{class:"pill e1"},"Em dia"):el("span",{class:"pill g"},"Sem contratos");
-  const card=el("div",{class:"card"},el("div",{class:"tbl-tools"},busca,el("div",{class:"sp"}),el("span",{class:"note"},`${cs.length} de ${S.clientes.length}`)));
+  const card=el("div",{class:"card"},el("div",{class:"tbl-tools"},busca,el("div",{class:"sp"}),el("span",{class:"note"},`${cs.length} de ${daCarteira.length}`)));
   if(!S.clientes.length)card.append(el("div",{class:"empty"},S.db?"Nenhum cliente cadastrado. Use “Novo cliente” para começar.":S.dbStatus==="pending"?"Conectando ao banco de dados…":"Banco de dados indisponível nesta visualização."));
   else card.append(tabela({cols:[
       {label:"Cliente",r:x=>el("div",{},el("span",{class:"t"},x.c.nome||"(sem nome)"),el("span",{class:"sub"},[x.c.cnpj?fmtDoc(x.c.cnpj):null,x.c.cidade?x.c.cidade+(x.c.uf?"/"+x.c.uf:""):null,x.c.segmento].filter(Boolean).join(" · ")))},
@@ -1826,7 +1832,7 @@ render();
   db.collection("contratos").onSnapshot(s=>{S.contratos=s.docs.map(d=>({id:d.id,...d.data()}));render()},e=>console.warn(e));
 })();
 </script>
-<script src="../passivos/carteira.js?v=mydj6mtk"></script>
-<script src="../passivos/ficha.js?v=mydj6mtk"></script>
+<script src="../passivos/carteira.js?v=mydq4jfq"></script>
+<script src="../passivos/ficha.js?v=mydq4jfq"></script>
 </body>
 </html>
