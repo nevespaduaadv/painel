@@ -546,6 +546,8 @@ const ico=(name,label)=>{const t=document.createElementNS("http://www.w3.org/200
 // Transforma texto com emoji em [texto, svg, texto...]; se o texto for só o ícone, o SVG recebe aria-label pelo title do botão
 const textoComIcones=(txt,label)=>{if(typeof txt!=="string"||!ICO_RE.test(txt))return[txt];ICO_RE.lastIndex=0;const out=[];let i=0;for(const m of txt.matchAll(ICO_RE)){if(m.index>i)out.push(txt.slice(i,m.index));out.push(ico(ICO_EMOJI[m[1]],txt.trim()===m[0].trim()?label:null));i=m.index+m[0].length}if(i<txt.length)out.push(txt.slice(i));return out};
 // Exportação genérica (CSV com ; e BOM — abre direto no Excel). colunas: [{k:"campo",t:"Título",f:v=>texto}] ou ["campo",...]
+/* DECISÃO PENDENTE (blindagem, 02/01/2027): o CSV mantém o CPF/CNPJ completo, como sempre foi.
+   Se a decisão for mascarar também, é só acrescentar f:mascaraDoc na coluna do documento de cada exportação. */
 const exportarCSV=(nome,linhas,colunas)=>{if(S.previaCliente){toast("Pré-visualização somente leitura: exportação desligada");return}const cols=colunas.map(c=>typeof c==="string"?{k:c,t:c}:c);const esc=v=>{if(v==null)return"";v=typeof v==="object"?JSON.stringify(v):String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const txt="\uFEFF"+[cols.map(c=>c.t).join(";"),...linhas.map(l=>cols.map(c=>esc(c.f?c.f(l[c.k],l):l[c.k])).join(";"))].join("\r\n");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/csv;charset=utf-8"}));a.download=`${nome}-${new Date().toISOString().slice(0,10)}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
@@ -671,7 +673,7 @@ function renderNav(){
   const buscar=()=>{
     if(S.previaCliente){fechar();return}
     const q=norm(inp.value.trim());fechar();if(q.length<2)return;
-    const cls=(S.clientes||[]).filter(c=>norm(c.nome).includes(q)||norm(c.cnpj).includes(q)||norm(c.nome_fantasia).includes(q)).slice(0,6);
+    const qd0=q.replace(/\D/g,"");const cls=(S.clientes||[]).filter(c=>norm(c.nome).includes(q)||norm(c.cnpj).includes(q)||(qd0.length>=3&&String(c.cnpj||"").replace(/\D/g,"").includes(qd0))||norm(c.nome_fantasia).includes(q)).slice(0,6);
     const kts=(S.contratos||[]).filter(k=>norm(k.banco).includes(q)||norm(k.numero).includes(q)).slice(0,5);
     const lds=(window.PP_LEADS?.lista?.()||[]).filter(l=>norm(l.nome).includes(q)||norm(l.empresa).includes(q)||norm(l.telefone).includes(q)).slice(0,5);
     const qd=q.replace(/\D/g,"");
@@ -679,7 +681,7 @@ function renderNav(){
     if(!cls.length&&!kts.length&&!lds.length&&!prs.length)return;
     res=el("div",{class:"res",role:"listbox"});
     const grupo=(t,items)=>{if(!items.length)return;res.append(el("div",{class:"grp-h"},t));items.forEach(i=>res.append(i))};
-    grupo("Clientes",cls.map(c=>el("button",{role:"option",onclick:()=>ir("#clientes/"+encodeURIComponent(c.id))},c.nome,el("small",{},[c.cnpj,c.cidade].filter(Boolean).join(" · ")))));
+    grupo("Clientes",cls.map(c=>el("button",{role:"option",onclick:()=>ir("#clientes/"+encodeURIComponent(c.id))},c.nome,el("small",{},[c.cnpj?mascaraDoc(c.cnpj):null,c.cidade].filter(Boolean).join(" · ")))));
     grupo("Contratos",kts.map(k=>{const c=(S.clientes||[]).find(x=>x.id===k.clienteId);return el("button",{role:"option",onclick:()=>ir("#clientes/"+encodeURIComponent(k.clienteId)+"/contratos")},(k.banco||"Banco")+" · "+(typeof PRODUTOS!=="undefined"&&PRODUTOS[k.produto]||k.produto||""),el("small",{},[c?.nome,k.numero].filter(Boolean).join(" · ")))}));
     grupo("Processos",prs.map(p=>el("button",{role:"option",onclick:()=>{if(p.cliente_id&&window.PP_CARTEIRA){fechar();inp.value="";window.PP_CARTEIRA.abrirProcesso(p.cliente_id,p.id)}else ir("#processos/"+p.id)}},(p.numero_cnj||"(sem número)")+(p.tipo_acao?" · "+p.tipo_acao:""),el("small",{},[p.cliente_nome||"fora da base",p.parte_contraria?"× "+p.parte_contraria:null,p.tribunal].filter(Boolean).join(" · ")))));
     grupo("Leads",lds.map(l=>el("button",{role:"option",onclick:()=>ir("#leads/"+l.id)},l.nome||l.empresa||"Lead",el("small",{},[l.empresa,l.telefone].filter(Boolean).join(" · ")))));
@@ -751,7 +753,7 @@ function renderList(){
   const q=S.q.toLowerCase();
   const daCarteira=S.clientes.filter(c=>!clienteInterno(c));
   const info=daCarteira.map(c=>{const ks=S.contratos.filter(x=>x.clienteId===c.id&&x.situacao!=="quitado");const total=ks.reduce((s,x)=>s+(+x.saldoAtual||+x.valorOriginal||0),0);const atraso=ks.filter(x=>x.dataInicioAtraso).length;const neg=ks.filter(x=>["negociacao","acordo"].includes(x.situacao)).length;return {c,ks,total,atraso,neg}});
-  const cs=info.filter(x=>!q||(x.c.nome||"").toLowerCase().includes(q)||(x.c.cnpj||"").includes(q)).sort((a,b)=>(a.c.nome||"").localeCompare(b.c.nome||""));
+  const qd=q.replace(/\D/g,"");const cs=info.filter(x=>!q||(x.c.nome||"").toLowerCase().includes(q)||(x.c.cnpj||"").includes(q)||(qd.length>=3&&String(x.c.cnpj||"").replace(/\D/g,"").includes(qd))).sort((a,b)=>(a.c.nome||"").localeCompare(b.c.nome||""));
   const totalCart=info.reduce((s,x)=>s+x.total,0),emAtraso=info.filter(x=>x.atraso).length;
   m.append(el("div",{class:"head"},el("div",{},el("div",{class:"eyebrow"},"Carteira"),el("h1",{},"Clientes"),el("div",{class:"sub"},`${daCarteira.length} cliente${daCarteira.length===1?"":"s"} · ${BRL(totalCart)} em contratos ativos`)),
     el("div",{class:"actions"},btnExportar("clientes",()=>cs.map(x=>({...x.c,_total:x.total,_contratos:x.ks.length,_atraso:x.atraso,_neg:x.neg})),[{k:"nome",t:"Cliente"},{k:"nome_fantasia",t:"Nome fantasia"},{k:"cnpj",t:"CNPJ"},{k:"tipo_pessoa",t:"Tipo"},{k:"cidade",t:"Cidade"},{k:"uf",t:"UF"},{k:"segmento",t:"Segmento"},{k:"servico",t:"Serviço"},{k:"status",t:"Status"},{k:"etapa_fluxo",t:"Etapa"},{k:"responsavel",t:"Responsável"},{k:"data_fechamento",t:"Fechamento",f:v=>v?String(v).slice(0,10).split("-").reverse().join("/"):""},{k:"_contratos",t:"Contratos ativos"},{k:"_total",t:"Saldo em contratos",f:v=>String(Math.round(v*100)/100).replace(".",",")},{k:"_atraso",t:"Contratos em atraso"},{k:"_neg",t:"Em negociação"},{k:"adimplente",t:"Adimplente",f:v=>v==null?"":v?"sim":"não"}]),el("button",{class:"btn primary edit-only",disabled:S.db?null:"",onclick:()=>openClientForm({})},"+ Novo cliente"))));
@@ -762,7 +764,7 @@ function renderList(){
   const card=el("div",{class:"card"},el("div",{class:"tbl-tools"},busca,el("div",{class:"sp"}),el("span",{class:"note"},`${cs.length} de ${daCarteira.length}`)));
   if(!S.clientes.length)card.append(el("div",{class:"empty"},S.db?"Nenhum cliente cadastrado. Use “Novo cliente” para começar.":S.dbStatus==="pending"?"Conectando ao banco de dados…":"Banco de dados indisponível nesta visualização."));
   else card.append(tabela({cols:[
-      {label:"Cliente",r:x=>el("div",{},el("span",{class:"t"},x.c.nome||"(sem nome)"),el("span",{class:"sub"},[x.c.cnpj?fmtDoc(x.c.cnpj):null,x.c.cidade?x.c.cidade+(x.c.uf?"/"+x.c.uf:""):null,x.c.segmento].filter(Boolean).join(" · ")))},
+      {label:"Cliente",r:x=>el("div",{},el("span",{class:"t"},x.c.nome||"(sem nome)"),el("span",{class:"sub"},[x.c.cnpj?mascaraDoc(x.c.cnpj):null,x.c.cidade?x.c.cidade+(x.c.uf?"/"+x.c.uf:""):null,x.c.segmento].filter(Boolean).join(" · ")))},
       {label:"Contratos",r:x=>String(x.ks.length),num:true,w:"90px"},
       {label:"Saldo",r:x=>BRL(x.total),num:true,w:"140px"},
       {label:"Situação",r:x=>sit(x),w:"150px"},
@@ -986,6 +988,10 @@ function renderDashboard(P,R){
 }
 function arcPath(cx,cy,r,a0,a1){const x0=cx+r*Math.cos(a0),y0=cy+r*Math.sin(a0),x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1);const big=(a1-a0)>Math.PI?1:0;return `M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${big} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`}
 const fmtDoc=v=>{const d=String(v||"").replace(/\D/g,"");return d.length===14?d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,"$1.$2.$3/$4-$5"):d.length===11?d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,"$1.$2.$3-$4"):String(v||"")};
+/* Blindagem (02/01/2027): em lista/busca o documento aparece mascarado — só o fim, para conferência.
+   Completo só em tela de detalhe autorizado e formulário de edição. A busca continua usando o dado inteiro. */
+const mascaraDoc=v=>{const d=String(v||"").replace(/\D/g,"");if(!d)return"";if(d.length===11)return"***.***."+d.slice(6,9)+"-"+d.slice(9);if(d.length===14)return"**.***.***/"+d.slice(8,12)+"-"+d.slice(12);return d.length<=4?"••••":"••••"+d.slice(-4)};
+window.mascaraDoc=mascaraDoc;
 const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+"…":s;
 
 function contractCard(k,p,R){

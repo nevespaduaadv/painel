@@ -71,8 +71,10 @@ const lateral = (pg) => pg.evaluate(() => document.documentElement.scrollWidth -
   rel.push('2. Casca antiga igual à produção');
   { const { ctx, pg, erros } = await abrir(b, { casca: 'v2' }); const v2 = await pg.evaluate((V) => ({ kpis: !!document.querySelector(V + ' .kpis'), linhas: document.querySelectorAll(V + ' table tbody tr').length, nova: [...document.querySelectorAll(V + ' button')].some(x => /Nova cobrança/.test(x.textContent)), v3: !!document.querySelector(V + ' .np-toolbar'), subs: [...document.querySelectorAll(V + ' .tabs .tab')].map(x => x.textContent.trim()) }), V);
     if (v2.kpis && v2.linhas === 4 && v2.nova && !v2.v3 && v2.subs.includes('Central de Cobranças') && !erros.length) ok('Cobranças (Asaas): indicadores, tabela com as 4 abertas, "+ Nova cobrança" e a Central de Cobranças, como na produção'); else falha('V2: ' + JSON.stringify([v2, erros.slice(0, 2)])); await ctx.close(); }
-  for (const sub of ['clientes', 'conta']) { const { ctx, pg, erros } = await abrir(b, { sub, casca: 'v2' }); const v2 = await pg.evaluate((V) => ({ head: document.querySelector(V + ' .head h1')?.textContent, v3: !!document.querySelector(V + ' .np-toolbar'), abas: document.querySelectorAll(V + ' .tabs .tab').length }), V);
-    if (v2.head && !v2.v3 && v2.abas === 4 && !erros.length) ok(`"${v2.head}" como na produção`); else falha('V2 ' + sub + ': ' + JSON.stringify([v2, erros.slice(0, 2)])); await ctx.close(); }
+  for (const sub of ['clientes', 'conta']) { const { ctx, pg, erros } = await abrir(b, { sub, casca: 'v2' }); const v2 = await pg.evaluate((V) => ({ head: document.querySelector(V + ' .head h1')?.textContent, v3: !!document.querySelector(V + ' .np-toolbar'), abas: document.querySelectorAll(V + ' .tabs .tab').length, texto: document.querySelector(V)?.textContent || '' }), V);
+    if (v2.head && !v2.v3 && v2.abas === 4 && !erros.length) ok(`"${v2.head}" como na produção`); else falha('V2 ' + sub + ': ' + JSON.stringify([v2.head, v2.v3, v2.abas, erros.slice(0, 2)]));
+    if (sub === 'clientes') { if (/\*\*\.\*\*\*\.\*\*\*\/0001-00/.test(v2.texto) && !/00\.000\.000\/0001-00/.test(v2.texto)) ok('tabela de clientes Asaas com CPF/CNPJ mascarado (blindagem PR 2)'); else falha('clientes Asaas sem máscara'); }
+    await ctx.close(); }
   await b.close(); srv.close();
   const txt = rel.join('\n') + '\n\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
