@@ -114,6 +114,7 @@
     atendimento: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     automacoes: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
     feriados: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 15h6"/>',
+    relatorios: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 17v-3M12 17v-6M16 17v-2"/>',
     regras: '<path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/>',
     calibracao: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
     usuarios: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M17 11h6"/>',
@@ -295,7 +296,8 @@
          seções de Configurações — as rotas continuam existindo, só não são itens da árvore; Configurações fica aceso dentro delas. */
       { id: "equipe", label: "Equipe e gestão", icone: "equipe", cls: "", itens: deGrupos(["equipe", "gestao"]).filter(i => !FORA_MENU.has(i.tab) && !PP.TABS_DESLIGADAS?.has(i.tab)).map(i => (i.tab === "config-gestao" ? { ...i, alt: CFG_SECOES } : i))
           /* 09/12 (sócia): Horas é de toda a equipe e Configurações tem acesso próprio; os dois seguem PP.temAcesso, não a classe da área Equipe */
-          .filter(i => (i.tab !== "horas" && i.tab !== "config-gestao") || acesso(i.tab)).map(i => (i.tab === "horas" || i.tab === "config-gestao" ? { ...i, cls: "edit-only" } : i)) },
+          /* 01/01/2027 (sócia): Relatórios também é de toda a equipe; cada base segue o acesso da tela de origem */
+          .filter(i => (i.tab !== "horas" && i.tab !== "relatorios" && i.tab !== "config-gestao") || acesso(i.tab)).map(i => (i.tab === "horas" || i.tab === "relatorios" || i.tab === "config-gestao" ? { ...i, cls: "edit-only" } : i)) },
       { id: "marketing", label: "Marketing", icone: "marketing", cls: "", itens: deGrupos(["marketing"]).filter(i => i.tab === "marketing").map(i => ({ ...i, label: "Pauta de conteúdo" })) }].filter(g => g && g.itens.length);
     const FERR_TABS = ["revisional", "superendividamento", "pecas", "autenticador", "conhecimento"]; // 26/11 (11h30): Monitoramento volta para o grupo Jurídico
     // Financeiro (19/11, 12h — decisão das sócias): só as quatro páginas da especificação do setor. Estoque e Inventário passam para o grupo
