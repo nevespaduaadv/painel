@@ -106,6 +106,24 @@ const ordenado = (a, sinal) => a.every((x, i) => !i || sinal * a[i - 1].localeCo
     const v0 = await pg.evaluate(() => { const v = document.querySelector('#np-carteira .np-vazio, #view-clientes .np-vazio'); return v ? { h: v.querySelector('h3').textContent, p: v.querySelector('p').textContent, a: v.querySelector('button.lnk')?.textContent || null } : null; });
     if (v0 && v0.h === 'Nenhum cliente cadastrado' && /carteira do escritório/.test(v0.p) && v0.a === 'Cadastrar o primeiro cliente' && !erros.length) ok('carteira vazia: diz para que serve e oferece "Cadastrar o primeiro cliente"'); else falha('carteira vazia: ' + JSON.stringify({ v0, erros }).slice(0, 300));
     await ctx.close(); }
+  /* 02/01/2027 (blindagem PR 2): CPF/CNPJ mascarado em busca e lista; completo só no detalhe */
+  rel.push('3. Máscara de CPF/CNPJ (blindagem)');
+  { const { ctx, pg, erros } = await abrirCarteira(b, {});
+    const u = await pg.evaluate(() => ({ cpf: mascaraDoc('123.456.789-09'), cnpj: mascaraDoc('00.000.000/0001-00'), vazio: mascaraDoc(''), curto: mascaraDoc('123'), solto: mascaraDoc('123456') }));
+    if (u.cpf === '***.***.789-09' && u.cnpj === '**.***.***/0001-00' && u.vazio === '' && u.curto === '••••' && u.solto === '••••3456') ok('mascaraDoc: CPF ***.***.789-09, CNPJ **.***.***/0001-00, vazio/curto sem vazar'); else falha('mascaraDoc: ' + JSON.stringify(u));
+    await pg.fill('#buscaGlobal', '00000000000101'); await pg.waitForTimeout(500);
+    const bg = await pg.evaluate(() => document.querySelector('#busca .res')?.textContent || '');
+    if (/\*\*\.\*\*\*\.\*\*\*\/0001-01/.test(bg) && !/00\.000\.000\/0001-01/.test(bg)) ok('busca global por CNPJ encontra o cliente e mostra mascarado'); else falha('busca global: ' + bg.slice(0, 200));
+    const lista = await pg.evaluate(() => document.querySelector('#np-carteira')?.textContent || '');
+    if (!/00\.000\.000\/0001-0\d/.test(lista)) ok('lista da carteira sem documento completo'); else falha('lista com documento completo');
+    await pg.evaluate(() => { S.sel = 'c1'; S.sub = null; render(); }); await pg.waitForTimeout(500);
+    const ficha = await pg.evaluate(() => document.querySelector('#main')?.textContent || '');
+    if (/00\.000\.000\/0001-01/.test(ficha) && !erros.length) ok('ficha (detalhe autorizado) mantém o documento completo'); else falha('ficha sem documento completo: ' + erros.join(' | ').slice(0, 200));
+    await ctx.close(); }
+  { const { ctx, pg, erros } = await abrirCarteira(b, { casca: 'v2' }); await pg.waitForTimeout(600);
+    const t = await pg.evaluate(() => document.querySelector('#main')?.textContent || '');
+    if (/\*\*\.\*\*\*\.\*\*\*\/0001-01/.test(t) && !/00\.000\.000\/0001-01/.test(t) && !erros.length) ok('lista V2 mostra o documento mascarado'); else falha('lista V2: ' + t.slice(0, 200) + ' ' + erros.join(' | ').slice(0, 150));
+    await ctx.close(); }
   await b.close(); srv.close && srv.close();
   const txt = rel.join('\n') + '\n\n' + (falhas ? `${falhas} falha(s).` : 'Tudo certo.'); fs.writeFileSync(path.join(OUT, 'relatorio.txt'), txt); console.log(txt); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

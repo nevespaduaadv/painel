@@ -138,6 +138,7 @@
     C({ label: f.ordem === "za" ? "Z–A" : "A–Z", on: false, title: f.ordem === "za" ? "Ordem decrescente (Z–A). Clique para crescente." : "Ordem crescente (A–Z). Clique para decrescente.", onclick: () => { f.ordem = f.ordem === "za" ? "az" : "za"; renderList(); } });
     return { chips, fixos: [] };
   }
+  /* Decisão da Neves (blindagem, 02/01/2027): CSV com documento completo; para mascarar um dia, f: mascaraDoc na coluna cnpj. */
   const COLS_CSV = [{ k: "nome", t: "Cliente" }, { k: "nome_fantasia", t: "Nome fantasia" }, { k: "cnpj", t: "CNPJ" }, { k: "tipo_pessoa", t: "Tipo" }, { k: "cidade", t: "Cidade" }, { k: "uf", t: "UF" }, { k: "segmento", t: "Segmento" }, { k: "servico", t: "Serviço" }, { k: "status", t: "Status" }, { k: "etapa_fluxo", t: "Etapa" }, { k: "responsavel", t: "Responsável" }, { k: "data_fechamento", t: "Fechamento", f: (v) => v ? String(v).slice(0, 10).split("-").reverse().join("/") : "" }];
   function exportar(regs) { if (typeof exportarCSV !== "function") return; const ls = regs.map((r) => ({ ...r.c, _total: r.total, _contratos: r.ks.length, _atraso: r.atraso, _neg: r.neg })); if (!ls.length) { toast("Nada para exportar"); return; } exportarCSV("clientes", ls, COLS_CSV); toast(`${ls.length} linha(s) exportada(s)`); }
 
@@ -174,7 +175,7 @@
     const c = r.c; const pass = r.sitB;
     const frentes = [["Estratégico", c.resp_estrategico_id], ["Jurídico", c.resp_juridico_id], ["Negocial", c.resp_negocial_id]].filter(([, id]) => id).map(([f, id]) => `${f}: ${nomeColab(id) || "—"}`).join(" · ");
     const props = NPUI.props([
-      [c.tipo_pessoa === "PF" || r.tipo === "PF" ? "CPF" : "CNPJ", c.cnpj ? (typeof fmtDoc === "function" ? fmtDoc(c.cnpj) : c.cnpj) : el("span", { class: "np-sem" }, "—")],
+      [c.tipo_pessoa === "PF" || r.tipo === "PF" ? "CPF" : "CNPJ", c.cnpj ? (typeof mascaraDoc === "function" ? mascaraDoc(c.cnpj) : "••••") : el("span", { class: "np-sem" }, "—")],
       ["Cidade", c.cidade ? c.cidade + (c.uf && !/\/\w\w$/.test(c.cidade) ? "/" + c.uf : "") : el("span", { class: "np-sem" }, "—")],
       c.segmento ? ["Segmento", c.segmento] : null,
       ["Responsável", respDe(c) || el("span", { class: "np-sem" }, "—")],
